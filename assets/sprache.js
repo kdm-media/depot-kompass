@@ -44,6 +44,12 @@ function trKern(kern, l) {
     if (d[vorlage] != null) { let i = 0; return d[vorlage].replace(/#/g, () => zahlen[i++] ?? "#"); }
   }
   for (const [re, ers] of UEB_MUSTER[l] || []) { re.lastIndex = 0; if (re.test(kern)) { re.lastIndex = 0; return kern.replace(re, ers); } }
+  // 0.89 (F1): Rechner in CHF/£/CA$/USDT - wie die Dollar-Fassung uebersetzen und das Zeichen zuruecktauschen
+  const fw = kern.match(/CA\$|CHF|£|USDT/);
+  if (fw && !kern.includes("$", fw[0] === "CA$" ? kern.indexOf("CA$") + 3 : 0)) {
+    const r = trKern(kern.split(fw[0]).join("$"), l);
+    if (r != null) return r.split("$").join(fw[0]);
+  }
   // Zeilen einzeln (Meldungen mit \n)
   if (kern.includes("\n")) {
     const teile = kern.split("\n").map((z) => trKern(z.trim(), l) ?? z);

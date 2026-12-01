@@ -49,30 +49,46 @@ function dzZahl(a, n = 2) {
   return Number((neg ? "-" : "") + (n ? t.slice(0, -n) + "." + t.slice(-n) : t));
 }
 
-// ------------------------------------------------------------ Waehrung der Rechner (0.53): Euro oder Dollar
-// Die Rechnung selbst ist waehrungsneutral (alle Eingaben in EINER Waehrung). Bei Dollar wird nur das Zeichen
-// getauscht; mit dem Kurs "1 € = x $" kommt zu den Hauptwerten zusaetzlich der Euro-Betrag ("≈ … €").
-let NK_W = "eur";
-// 0.77: ohne eigene Wahl im Rechner gilt die Einstellung „Währung der Rechner“ (alles ausser Euro = Dollar-Modus)
-const nkUsd = (r) => r && r.waehrung ? r.waehrung === "usd" : !!(typeof EIN === "function" && EIN().rechnerWaehrung && EIN().rechnerWaehrung !== "EUR");
-const nkZahl = (x, n = 2) => fmt({ minimumFractionDigits: n, maximumFractionDigits: n }).format(x);
-const geld = (x) => NK_W !== "usd" ? eurFix(x) : ui.verdeckt ? "••••• $" : x == null || isNaN(x) ? "–" : nkZahl(x) + "\u00a0$";
-const geldVz = (x) => NK_W !== "usd" ? eurVzFix(x) : ui.verdeckt ? "••••• $" : x == null ? "–" : (x > 0 ? "+" : "") + nkZahl(x) + "\u00a0$";
-const kursW = (x) => NK_W !== "usd" ? kursEFix(x) : verstecktAuch("kurse") ? "••••• $" : x == null || isNaN(x) ? "–" : nkZahl(x) + "\u00a0$";
-const geld0 = (x) => NK_W !== "usd" ? fEur0.format(x) : nkZahl(x, 0) + "\u00a0$";
-const nkW = (r) => nkUsd(r) ? "$" : "€";
-/** "≈ 925,93 €" - nur bei Dollar und wenn ein Euro-Dollar-Kurs da ist (Feld oder zuletzt geladener Kurs). */
-function inEuro(r, ...werte) {
-  if (r.waehrung !== "usd") return "";
-  const k = zahl(r.usdKurs) || EIN().eurUsd?.kurs;
-  if (!(k > 0)) return `<p class="klein">Für die Umrechnung in Euro den Kurs „1 € = … $“ eintragen oder oben 🔄 antippen.</p>`;
-  return `<p class="klein nk-euro">Umgerechnet (1 € = ${fZahl.format(rund(k, 4))} $): ${werte.filter((w) => w[1] != null).map(([n, v]) => `${n} ≈ ${eurFix(v / k)}`).join(" · ")}</p>`;
+// ------------------------------------------------------------ Waehrung der Rechner (0.53, 0.89 alle Waehrungen)
+// Die Rechnung selbst ist waehrungsneutral (alle Eingaben in EINER Waehrung). In Fremdwaehrung wird das Zeichen
+// getauscht; mit dem Kurs "1 € = x CHF" kommt zu den Hauptwerten zusaetzlich der Euro-Betrag ("≈ … €").
+// 0.89 (F1): CHF, GBP, CAD und USDT laufen nicht mehr als Dollar, sondern mit eigenem Zeichen und eigenem Kurs.
+const NK_WAEHRUNGEN = ["EUR", "USD", "CHF", "GBP", "CAD", "USDT"];
+const NK_SYM = { EUR: "€", USD: "$", CHF: "CHF", GBP: "£", CAD: "CA$", USDT: "USDT" };
+let NK_W = "EUR";
+/** Waehrung eines Rechners: eigene Wahl (alt "eur"/"usd", neu auch "chf" …), sonst Einstellung „Währung der Rechner“. */
+function nkCode(r) {
+  const w = String((r && r.waehrung) || (typeof EIN === "function" && EIN().rechnerWaehrung) || "EUR").toUpperCase();
+  return NK_WAEHRUNGEN.includes(w) ? w : "EUR";
 }
-/** Wahl € / $ + Kursfeld */
+/** true = nicht Euro (Name bleibt aus 0.53, gemeint ist jede Fremdwaehrung). */
+const nkUsd = (r) => nkCode(r) !== "EUR";
+const nkSym = (w = NK_W) => NK_SYM[w] || w;
+/** Feldname fuer den Kurs "1 € = x …" - Dollar behaelt das alte Feld usdKurs. */
+const nkKursFeld = (w) => w === "USD" ? "usdKurs" : "kurs" + w;
+/** Zuletzt geladener Kurs 1 € = x (Kurse & Daten aktualisieren). */
+const nkKursStand = (w) => w === "USD" ? EIN().eurUsd : (EIN().eurFx || {})[w];
+const nkZahl = (x, n = 2) => fmt({ minimumFractionDigits: n, maximumFractionDigits: n }).format(x);
+const geld = (x) => NK_W === "EUR" ? eurFix(x) : ui.verdeckt ? "•••••\u00a0" + nkSym() : x == null || isNaN(x) ? "–" : nkZahl(x) + "\u00a0" + nkSym();
+const geldVz = (x) => NK_W === "EUR" ? eurVzFix(x) : ui.verdeckt ? "•••••\u00a0" + nkSym() : x == null ? "–" : (x > 0 ? "+" : "") + nkZahl(x) + "\u00a0" + nkSym();
+const kursW = (x) => NK_W === "EUR" ? kursEFix(x) : verstecktAuch("kurse") ? "•••••\u00a0" + nkSym() : x == null || isNaN(x) ? "–" : nkZahl(x) + "\u00a0" + nkSym();
+const geld0 = (x) => NK_W === "EUR" ? fEur0.format(x) : nkZahl(x, 0) + "\u00a0" + nkSym();
+const nkW = (r) => nkSym(nkCode(r));
+/** "≈ 925,93 €" - nur in Fremdwaehrung und wenn ein Kurs da ist (Feld oder zuletzt geladener Kurs). */
+function inEuro(r, ...werte) {
+  const w = nkCode(r);
+  if (w === "EUR") return "";
+  const k = zahl(r[nkKursFeld(w)]) || nkKursStand(w)?.kurs;
+  if (!(k > 0)) return `<p class="klein">Für die Umrechnung in Euro den Kurs „1 € = … ${nkSym(w)}“ eintragen oder oben 🔄 antippen.</p>`;
+  return `<p class="klein nk-euro">Umgerechnet (1 € = ${fZahl.format(rund(k, 4))} ${nkSym(w)}): ${werte.filter((x) => x[1] != null).map(([n, v]) => `${n} ≈ ${eurFix(v / k)}`).join(" · ")}</p>`;
+}
+/** Wahl € / $ (+ die Waehrung aus den Einstellungen bzw. die gewaehlte) + Kursfeld */
 function waehrungWahl(attrWahl, attrFeld, r) {
-  const k = EIN().eurUsd;
-  return `<div class="reiter">${["eur", "usd"].map((w) => `<button type="button" ${attrWahl}="waehrung" data-wert="${w}" class="${(nkUsd(r) ? "usd" : "eur") === w ? "aktiv" : ""}">${w === "eur" ? "Euro €" : "Dollar $"}</button>`).join("")}</div>
-    ${nkUsd(r) ? `<label>Kurs: 1 € = … $ (für die Umrechnung)<input ${attrFeld}="usdKurs" inputmode="decimal" value="${esc(r.usdKurs ?? "")}" placeholder="${k ? fZahl.format(rund(k.kurs, 4)) + " (vom " + datum(k.datum) + ")" : "z. B. 1,08"}"></label>` : ""}`;
+  const w = nkCode(r), k = nkKursStand(w), ein = String(EIN().rechnerWaehrung || "EUR").toUpperCase();
+  const knoepfe = [...new Set(["EUR", "USD", NK_WAEHRUNGEN.includes(ein) ? ein : "EUR", w])];
+  const name = { EUR: "Euro €", USD: "Dollar $", CHF: "Franken CHF", GBP: "Pfund £", CAD: "Kanada CA$", USDT: "USDT" };
+  return `<div class="reiter">${knoepfe.map((x) => `<button type="button" ${attrWahl}="waehrung" data-wert="${x.toLowerCase()}" class="${w === x ? "aktiv" : ""}">${name[x]}</button>`).join("")}</div>
+    ${w !== "EUR" ? `<label>Kurs: 1 € = … ${nkSym(w)} (für die Umrechnung)<input ${attrFeld}="${nkKursFeld(w)}" inputmode="decimal" value="${esc(r[nkKursFeld(w)] ?? "")}" placeholder="${k ? fZahl.format(rund(k.kurs, 4)) + " (vom " + datum(k.datum) + ")" : "z. B. 1,08"}"></label>` : ""}`;
 }
 
 // ------------------------------------------------------------ Rechnung
@@ -215,7 +231,7 @@ function vergleichRechnen(r) {
 
 // ------------------------------------------------------------ Oberflaeche (Notizen-Seite, wie der Hebel-Rechner)
 function nachkaufErgebnis(r = ui.nachkauf || {}) {
-  NK_W = nkUsd(r) ? "usd" : "eur";
+  NK_W = nkCode(r);
   const x = nachkaufRechnen(r);
   if (x.fehler.length) return `<p class="klein" style="margin:8px 0 0">${x.fehler.map(esc).join("<br>")}</p>`;
   const s = (v) => ui.verdeckt ? "•••" : v == null ? "–" : fmt({ maximumFractionDigits: x.st }).format(v);
@@ -255,7 +271,7 @@ function nachkaufErgebnis(r = ui.nachkauf || {}) {
 
 /** 0.79: Vergleich A (sofort) / B (Limit) / B + 2. Tranche als Tabelle, Unterschied und Balken der Ø-Kurse. */
 function vergleichErgebnis(r = ui.nachkauf || {}) {
-  NK_W = nkUsd(r) ? "usd" : "eur";
+  NK_W = nkCode(r);
   const x = vergleichRechnen(r);
   if (x.fehlt) return `<p class="klein" style="margin:6px 0 0">Für den Vergleich fehlt noch: ${esc(x.fehlt.join(", "))}.</p>`;
   const s = (v) => ui.verdeckt ? "•••" : v == null ? "–" : fmt({ maximumFractionDigits: x.st }).format(v);
@@ -546,7 +562,7 @@ function anteilGesamtportfolio(groesse, r) {
 }
 
 function posgrErgebnis(r = ui.posgr || {}) {
-  NK_W = nkUsd(r) ? "usd" : "eur";
+  NK_W = nkCode(r);
   const x = positionRechnen(r);
   if (x.fehler.length) return `<p class="klein" style="margin:8px 0 0">${x.fehler.map(esc).join("<br>")}</p>`;
   const s = rechnerStk(x.st), basis = typeof hebelBasisListe === "function" ? hebelBasisListe().find((b) => b.key === r.basis) : null, sw = basis ? schwankung(basis.punkte) : null;
@@ -622,7 +638,7 @@ function posgrRechner() {
 }
 
 function gewinnErgebnis(r = ui.gewinn || {}) {
-  NK_W = nkUsd(r) ? "usd" : "eur";
+  NK_W = nkCode(r);
   const x = gewinnmitnahmeRechnen(r);
   if (x.fehler.length) return `<p class="klein" style="margin:8px 0 0">${x.fehler.map(esc).join("<br>")}</p>`;
   const s = rechnerStk(x.st), farbe = (v) => v > 0 ? "plus-t" : v < 0 ? "minus-t" : "leise-t";

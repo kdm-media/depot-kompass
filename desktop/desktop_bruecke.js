@@ -51,7 +51,8 @@
     onvistaFinder: (t, w, f, id) => netz("onvistaFinder", [t, w, f], id), stimmung: (w, id) => netz("stimmung", [w], id),
     krypto: (art, sym, id) => netz("krypto", [art, sym], id),   // 0.78
     updatePruefen: (id) => netz("update", [], id), istDesktop: () => true,   // 0.83
-    chartZeitraum: (t, z, id) => netz("chartZeitraum", [t, z], id),   // 0.70 (bildSpeichern gibt es am Desktop nicht: Teilen = Herunterladen)
+    chartZeitraum: (t, z, id) => netz("chartZeitraum", [t, z], id),
+    tageskurse: (t, v, id) => netz("tageskurse", [t, v], id),   // 0.89 Binance USDT/USDC-Paare   // 0.70 (bildSpeichern gibt es am Desktop nicht: Teilen = Herunterladen)
     // 0.69: Teilen = Datei herunterladen (Bild, Text), Kopieren = Zwischenablage
     teilen: (name, mime, inhalt, istB64) => {
       try {

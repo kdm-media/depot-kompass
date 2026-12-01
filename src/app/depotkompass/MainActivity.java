@@ -547,6 +547,21 @@ public class MainActivity extends Activity {
                     + "?range=1y&interval=1wk&events=div", id);
         }
 
+        /** 0.89: Tageskurse ab einem Datum - Binance-Import rechnet USDT/USDC-Paare damit in Euro um.
+         *  Nur Krypto-/Waehrungs-Ticker gegen Euro (z. B. USDT-EUR), Datum JJJJ-MM-TT, 3 Tage Vorlauf. */
+        @JavascriptInterface
+        public void tageskurse(final String ticker, final String von, final String id) {
+            if (ticker == null || !ticker.matches("[A-Z0-9]{2,10}-EUR") || von == null || !von.matches("\\d{4}-\\d{2}-\\d{2}")) { antworten(id, ""); return; }
+            long p1;
+            try {
+                java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT);
+                f.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+                p1 = f.parse(von).getTime() / 1000 - 3 * 86400;
+            } catch (Exception e) { antworten(id, ""); return; }
+            abrufen("https://query1.finance.yahoo.com/v8/finance/chart/" + Uri.encode(ticker) + "?period1=" + p1
+                    + "&period2=" + (System.currentTimeMillis() / 1000 + 86400) + "&interval=1d", id);
+        }
+
         /** Zeitraum im Hebel-Chart (ab 0.70): nur feste Zeitraeume - bis 1 Jahr Tageskurse, 5 Jahre Wochenkurse. */
         @JavascriptInterface
         public void chartZeitraum(final String ticker, final String z, final String id) {

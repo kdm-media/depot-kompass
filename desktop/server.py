@@ -275,6 +275,15 @@ def netz_abruf(art: str, a: list) -> str:
         if not p or not a[0] or len(a[0]) > 40:
             return ""
         u = f"https://query1.finance.yahoo.com/v8/finance/chart/{q(a[0], safe='')}?{p}"
+    elif art == "tageskurse":
+        # 0.89 wie MainActivity.tageskurse: nur Ticker gegen Euro (USDT-EUR …), Datum JJJJ-MM-TT, 3 Tage Vorlauf
+        if len(a) < 2 or not re.fullmatch(r"[A-Z0-9]{2,10}-EUR", a[0] or "") or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", a[1] or ""):
+            return ""
+        try:
+            p1 = int((datetime.strptime(a[1], "%Y-%m-%d") - datetime(1970, 1, 1)).total_seconds()) - 3 * 86400
+        except ValueError:
+            return ""
+        u = f"https://query1.finance.yahoo.com/v8/finance/chart/{q(a[0], safe='')}?period1={p1}&period2={int(time.time()) + 86400}&interval=1d"
     elif art == "yahooNews":
         u = f"https://query1.finance.yahoo.com/v1/finance/search?quotesCount=0&newsCount=10&q={q(a[0])}"
     elif art == "googleNews":

@@ -929,6 +929,34 @@ async function rechnen() {
     S.news = news0; S.watchlist = wl0; ui.newsFilter = filter0;
     if (abo0 === undefined) delete S.einstellungen.adhocAbo; else S.einstellungen.adhocAbo = abo0;
   }
+  // 0.89: F7 Hebel-Anzeige 1,01 · F5 Ad-hoc-Abo ohne Ticker · F1 Rechner-Waehrungen mit eigenem Zeichen/Kurs
+  {
+    pruefe(hebelAnzeige(1) === "1,01" && hebelAnzeige("") === "1,01" && hebelAnzeige("2.5") === "2,5" && hebelAnzeige("10") === "10", `F7: hebelAnzeige ${hebelAnzeige(1)}/${hebelAnzeige("")}/${hebelAnzeige("2.5")}`);
+    const nz0 = newsZiele, verdeckt0 = ui.verdeckt; ui.verdeckt = false;
+    newsZiele = () => [["ohneticker", { name: "Ohneticker AG", ticker: "" }], ["mitticker", { name: "Mitticker AG", ticker: "MTAG" }]];
+    const karte = newsHinweisKarte();
+    newsZiele = nz0;
+    pruefe(/Ohneticker AG<\/span><span class="klein warn-t">erst Ticker suchen/.test(karte) && !karte.includes('data-adhoc="Ohneticker AG"') && karte.includes('data-adhoc="Mitticker AG"'), "F5: Ad-hoc-Abo ohne Ticker muss Hinweis statt Haken zeigen");
+    const rw0 = S.einstellungen.rechnerWaehrung, fx0 = S.einstellungen.eurFx;
+    pruefe(nkCode({ waehrung: "chf" }) === "CHF" && nkCode({ waehrung: "usd" }) === "USD" && nkCode({ waehrung: "eur" }) === "EUR" && nkCode({ waehrung: "xyz" }) === "EUR", "F1: nkCode aus eigener Wahl");
+    S.einstellungen.rechnerWaehrung = "GBP";
+    pruefe(nkCode({}) === "GBP" && nkW({}) === "£" && nkUsd({}), "F1: Einstellung GBP -> Rechner in £");
+    S.einstellungen.rechnerWaehrung = "EUR"; pruefe(nkCode({}) === "EUR" && !nkUsd({}), "F1: Einstellung EUR");
+    NK_W = "CHF"; const g = geld(12.5); NK_W = "EUR";
+    pruefe(/12,50\u00a0CHF$/.test(g), `F1: geld in CHF = ${g}`);
+    const ie = inEuro({ waehrung: "chf", kursCHF: "0,94" }, ["Budget", 94]);
+    pruefe(/1 € = 0,94 CHF/.test(ie) && /Budget ≈ 100,00/.test(ie), `F1: inEuro CHF = ${ie.replace(/<[^>]+>/g, "")}`);
+    S.einstellungen.eurFx = { CAD: { kurs: 1.5, datum: "2026-12-01" } };
+    const ie2 = inEuro({ waehrung: "cad" }, ["Budget", 150]);
+    pruefe(/1 € = 1,5 CA\$/.test(ie2) && /Budget ≈ 100,00/.test(ie2), `F1: inEuro CAD aus geladenem Kurs = ${ie2.replace(/<[^>]+>/g, "")}`);
+    const ww = waehrungWahl("data-x-wahl", "data-x", { waehrung: "cad" });
+    pruefe(ww.includes('data-wert="cad" class="aktiv"') && ww.includes('data-x="kursCAD"'), "F1: Wahl zeigt CAD aktiv + Kursfeld kursCAD");
+    const en = trKern("Für die Umrechnung in Euro den Kurs „1 € = … CHF“ eintragen oder oben 🔄 antippen.", "en");
+    pruefe(en && en.includes("CHF") && !en.includes("$") && /conversion/.test(en), `F1: Englisch CHF-Text = ${en}`);
+    if (rw0 === undefined) delete S.einstellungen.rechnerWaehrung; else S.einstellungen.rechnerWaehrung = rw0;
+    if (fx0 === undefined) delete S.einstellungen.eurFx; else S.einstellungen.eurFx = fx0;
+    ui.verdeckt = verdeckt0;
+  }
   ui.posAnsicht = "heatmap"; zeige("positionen"); ui.posAnsicht = "liste";
   ui.kalArt = "gv"; ui.gvMonat = "2026-01"; zeige("kalender");
   pruefe(document.querySelectorAll(".gvtag.plus").length === 2, "G/V-Kalender: 2 grüne Tage erwartet");
@@ -1370,6 +1398,14 @@ async function faelleTest() {
     pruefe(D.buchungen.some((x) => /BNB/.test(x.notiz || "")), "Fall 25a Binance: Gebühr in BNB fehlt als Notiz");
     const r25b = await fall(26, "25b_binance_alt.csv"), a = pos("ADA");
     pruefe(a && nah(a.stueck, 599, 1e-9) && nah(a.einstand, 299.5) && nah(summe("realisiert"), 39.76), `Fall 25b Binance alt: n=${r25b.n} ADA ${a && [a.stueck, a.einstand]} real ${summe("realisiert")}`);
+    // 0.89: USDT-Paar per Tageskurs in Euro (Attrappe statt Netz) - SOLUSDT 06.05.: 150 USDT, Gebuehr 0,3 USDT; Kurs vom 05.05. (Tag davor) 0,92
+    const v89 = erkennen(await datei_("25a_binance_handelsverlauf.csv"), "25a_binance_handelsverlauf.csv"), sol = v89.buchungen.find((x) => x.name && /SOL|Solana/.test(x.name));
+    pruefe(sol && sol.storno && sol.fx && sol.fx.w === "USDT" && /erst in Euro umrechnen/.test(sol.grund) && !/nicht in Euro/.test(sol.notiz || ""), `0.89 Binance: SOLUSDT vorher ${JSON.stringify(sol)}`);
+    pruefe(JSON.stringify(kursAmTag({ "2026-05-05": 0.92 }, "2026-05-06")) === '[0.92,"2026-05-05"]' && kursAmTag({ "2026-05-01": 0.9 }, "2026-05-06")[0] === null, "0.89 Binance: kursAmTag (Tag davor ja, 5 Tage nein)");
+    const [n89, o89] = binanceFxAnwenden(v89, { USDT: { "2026-05-05": 0.92 } });
+    pruefe(n89 === 1 && o89 === 0 && !sol.storno && sol.kurs === 138 && sol.gebuehr === 0.276 && /umgerechnet: 150 USDT × 0,92 €/.test(sol.notiz), `0.89 Binance: SOLUSDT nachher n=${n89} offen=${o89} ${JSON.stringify(sol)}`);
+    const v89b = erkennen(await datei_("25a_binance_handelsverlauf.csv"), "x.csv"), [n89b, o89b] = binanceFxAnwenden(v89b, {});
+    pruefe(n89b === 0 && o89b === 1 && v89b.buchungen.find((x) => x.fx).storno, "0.89 Binance: ohne Tageskurs bleibt die Zeile übersprungen");
   }
   // 0.79 Tranchen: sofort (A) gegen Limit (B) + 2. Tranche - Testfall nur Testdaten (Sollwerte mit Python)
   {

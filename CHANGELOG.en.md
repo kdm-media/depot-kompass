@@ -2,6 +2,13 @@
 
 All versions are **alpha** (test phase). Newest first.
 
+## 0.89 – 1 Dec 2026 – Calculator currencies, Binance, ad hoc
+- 💱 Calculators in Swiss franc, pound, Canadian dollar and USDT: now use their own symbol and their own rate to the euro instead of working as dollar.
+- 📥 Binance import: buys and sells against USDT/USDC can be converted to euros with one tap (daily rate of the trading day, only on request).
+- ⚡ Ad hoc announcements: at most 3 per check, the rest arrives as one summary. The same announcement from two sources arrives only once.
+- 🔔 Ad hoc subscription: holdings without a ticker show “search ticker first” instead of a tick box that never reports anything.
+- 🧮 Leverage calculator: the slider shows 1.01 instead of 1 – the value that is actually used.
+
 ## 0.88 – 1 Dec 2026 – Bug fixes
 - 🌍 Dividend month correct in English: the dividend calendar now translates the month in every month (“Dividends December” instead of a German rest).
 - 📰 News from all your own portfolios: news and ad-hoc subscriptions now use holdings from all your own portfolios, not just the open one. Watched portfolios stay out (except the open one).

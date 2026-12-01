@@ -730,7 +730,7 @@ UEB_MUSTER.en.push([/^gespeichert …(.+)$/, "saved …$1"]);
 // 0.53: Aktualisieren oben, Dollar, Legenden
 Object.assign(UEB.en, {
   "Kurse und Daten aktualisieren": "Update prices and data", "Derselbe Knopf sitzt oben rechts neben ⚙️ (🔄) – von jeder Seite aus erreichbar.": "The same button sits at the top right next to ⚙️ (🔄) – reachable from every page.",
-  "Euro €": "Euro €", "Dollar $": "Dollar $", "Kurs: # € = … $ (für die Umrechnung)": "Rate: # € = … $ (for the conversion)", "# (vom #/#/#)": "# (as of #/#/#)", "# (vom #)": "# (as of #)",
+  "Euro €": "Euro €", "Dollar $": "Dollar $", "Franken CHF": "Swiss franc CHF", "Pfund £": "Pound £", "Kanada CA$": "Canada CA$", "Kurs: # € = … $ (für die Umrechnung)": "Rate: # € = … $ (for the conversion)", "# (vom #/#/#)": "# (as of #/#/#)", "# (vom #)": "# (as of #)",
   "Für die Umrechnung in Euro den Kurs „# € = … $“ eintragen oder oben 🔄 antippen.": "For the conversion into euros enter the rate “# € = … $” or tap 🔄 at the top.",
   "ohne": "none", "Risiko: alles bis KO": "Risk: everything down to KO",
   "ℹ️ Legende": "ℹ️ Legend", "ℹ️ Kurz erklärt": "ℹ️ In short", "ℹ️ So funktionieren die Marken": "ℹ️ How the marks work",
@@ -766,7 +766,7 @@ Object.assign(UEB.en, {
 });
 { const W = { "Position": "Position", "Verlust am Stop": "Loss at stop", "Gewinn am Ziel": "Profit at target", "Du nimmst raus": "You take out", "davon Gewinn": "of which profit", "Rest": "Rest",
               "Budget": "Budget", "Investiert": "Invested", "Marktwert": "Market value" };
-  UEB_MUSTER.en.push([/^Umgerechnet \(1 € = (.+?) \$\): (.+)$/, (m, k, rest) => `Converted (1 € = ${k} $): ` + rest.split(" · ").map((t) => { const [n, v] = t.split(" ≈ "); return (W[n] || n) + " ≈ " + v; }).join(" · ")]); }
+  UEB_MUSTER.en.push([/^Umgerechnet \(1 € = (.+?) (\$|CA\$|CHF|£|USDT)\): (.+)$/, (m, k, sym, rest) => `Converted (1 € = ${k} ${sym}): ` + rest.split(" · ").map((t) => { const [n, v] = t.split(" ≈ "); return (W[n] || n) + " ≈ " + v; }).join(" · ")]); }
 // Dollar-Zwillinge: jeder Text mit "€" gilt genauso mit "$" (Rechner in Dollar)
 for (const [k, v] of Object.entries(UEB.en)) if (k.includes("€") && v != null && !k.includes("$")) { const k2 = k.replace(/€/g, "$"); if (UEB.en[k2] == null) UEB.en[k2] = String(v).replace(/€/g, "$"); }
 
@@ -1420,8 +1420,8 @@ Object.assign(UEB.en, {
 });
 Object.assign(UEB.en, {
   "Währung der Rechner": "Calculator currency", "€ Euro": "€ euro", "$ Dollar": "$ dollar", "CA$ Kanada": "CA$ Canada", "£ Pfund": "£ pound",
-  "Damit starten die Rechner (Hebel, Positionsgröße, Tranchen, Gewinnmitnahme). Im Rechner selbst kannst du sie jederzeit umstellen. Positionsgröße, Tranchen und Gewinnmitnahme kennen Euro und Dollar – andere Währungen rechnen dort wie Dollar ohne Umrechnung in Euro. Dein Depot bleibt in Euro.":
-    "The calculators start with this (leverage, position size, tranches, profit taking). You can switch it in each calculator at any time. Position size, tranches and profit taking know euro and dollar – other currencies work there like dollar without conversion to euro. Your portfolio stays in euro.",
+  "Damit starten die Rechner (Hebel, Positionsgröße, Tranchen, Gewinnmitnahme). Im Rechner selbst kannst du sie jederzeit umstellen. Fremdwährungen rechnen mit eigenem Zeichen; den Kurs zum Euro holt „Kurse & Daten aktualisieren“ oder du trägst ihn im Rechner ein. Dein Depot bleibt in Euro.":
+    "The calculators start with this (leverage, position size, tranches, profit taking). You can switch it in each calculator at any time. Foreign currencies use their own symbol; the rate to the euro comes from “Update prices & data” or you enter it in the calculator. Your portfolio stays in euro.",
 });
 Object.assign(UEB.en, {
   "🕯️ Chart mit Kerzen und Volumen, neue Wochenansicht 1W, 5J zeigt Jahre, 1J Monate. Preisskala links, Einstieg lässt sich wie SL und TP mit dem Finger ziehen.":
@@ -1561,6 +1561,7 @@ Object.assign(UEB.en, {
   "🔐 Desktop: PIN mit scrypt geschützt, im Heimnetz nur noch mit App-PIN und eigener Sitzung je Browser. Nach richtiger PIN öffnet sich die App sofort.": "🔐 Desktop: PIN protected with scrypt, on the home network only with an app PIN and a separate session per browser. After the correct PIN the app opens right away." });
 Object.assign(UEB.en, {
   "Neue Schlagzeilen zu %d weiteren Werten – in der App unter News": "New headlines for %d more holdings – see News in the app",
+  "Ad-hoc-Meldungen zu %d weiteren Werten – in der App unter News": "Ad hoc announcements for %d more holdings – see News in the app",
   "Ad-hoc-Meldung": "Ad hoc announcement",
   "Ad-hoc-Meldungen": "Ad hoc announcements",
   "nur für Werte, die du unter News → ⚡ abonniert hast": "only for holdings you subscribed to under News → ⚡",
@@ -1577,6 +1578,7 @@ Object.assign(UEB.en, {
   "⚡ Ad-hoc-Meldungen abonnieren": "⚡ Subscribe to ad hoc announcements",
   "Pflichtmitteilungen der Firmen (Ad-hoc, Insiderinformation). Abonnierte Werte durchsucht „News laden“ extra danach – mit Benachrichtigungen meldet sich das Handy auch im Hintergrund. Gezählt werden nur Überschriften, die nach Ad-hoc aussehen.": "Mandatory company disclosures (ad hoc, inside information). “Load news” searches subscribed holdings for them separately – with notifications on, your phone also alerts you in the background. Only headlines that look like ad hoc announcements count.",
   "Keine Aktien oder Kryptowerte im Depot oder auf der Watchlist.": "No stocks or crypto in your portfolios or on the watchlist.",
+  "erst Ticker suchen": "search ticker first",
   "Ad-hoc-Meldungen abonniert.": "Subscribed to ad hoc announcements.",
   "Ad-hoc-Abo beendet.": "Ad hoc subscription ended.",
   "Lade Ad-hoc-Meldungen …": "Loading ad hoc announcements …",
@@ -1606,6 +1608,11 @@ Object.assign(UEB.en, {
   "🔔 Benachrichtigungen: beobachtete Depots melden sich nicht mehr, keine doppelten Meldungen nach dem Aufräumen, Kleinstkurse mit genug Stellen, Alarm-Töne dauerhaft richtig.": "🔔 Notifications: watched portfolios no longer trigger alerts, no duplicate alerts after clean-up, tiny prices with enough digits, alarm sounds stay correct.",
   "📞 Notruf- und Seelsorge-Nummern öffnen am Handy das Wählfeld.": "📞 Emergency and helpline numbers open the phone dialer.",
   "🌍 Englisch: Dividenden-Kalender zeigt den Monat in jedem Monat richtig übersetzt („Dividends December“ statt „Dividenden December“).": "🌍 English: the dividend calendar now translates the month correctly in every month (“Dividends December” instead of a German rest).",
+  "💱 Rechner in Franken, Pfund, Kanada-Dollar und USDT: rechnen jetzt mit eigenem Zeichen und eigenem Kurs zum Euro statt als Dollar.": "💱 Calculators in Swiss franc, pound, Canadian dollar and USDT: now use their own symbol and their own rate to the euro instead of working as dollar.",
+  "📥 Binance-Import: Käufe und Verkäufe gegen USDT/USDC lassen sich per Knopf in Euro umrechnen (Tageskurs vom Handelstag, nur auf Knopfdruck).": "📥 Binance import: buys and sells against USDT/USDC can be converted to euros with one tap (daily rate of the trading day, only on request).",
+  "⚡ Ad-hoc-Meldungen: höchstens 3 je Prüfung, der Rest kommt als eine Sammelmeldung. Dieselbe Meldung aus zwei Quellen kommt nur einmal.": "⚡ Ad hoc announcements: at most 3 per check, the rest arrives as one summary. The same announcement from two sources arrives only once.",
+  "🔔 Ad-hoc-Abo: Werte ohne Ticker zeigen „erst Ticker suchen“ statt eines Hakens, der nie etwas meldet.": "🔔 Ad hoc subscription: holdings without a ticker show “search ticker first” instead of a tick box that never reports anything.",
+  "🧮 Hebel-Rechner: Der Regler zeigt 1,01 statt 1 – so wie gerechnet wird.": "🧮 Leverage calculator: the slider shows 1.01 instead of 1 – the value that is actually used.",
   "📰 News und Ad-hoc-Abos nehmen jetzt Werte aus allen eigenen Depots, nicht nur aus dem gerade offenen. Beobachtete Depots bleiben außen vor (außer das offene).": "📰 News and ad-hoc subscriptions now use holdings from all your own portfolios, not just the open one. Watched portfolios stay out (except the open one).",
   "🧮 Hebel-Rechner merkt sich Spot/Hebel wieder über einen Neustart.": "🧮 Leverage calculator remembers spot/leverage again after a restart.",
   "🖥️ Desktop: PIN-Bremse gilt auch beim Aufheben der Sperre, Sperren nur mit gültiger Sitzung.": "🖥️ Desktop: PIN brake also applies when removing the lock, locking only with a valid session.",

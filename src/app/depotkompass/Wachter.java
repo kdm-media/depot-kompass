@@ -285,6 +285,8 @@ public class Wachter extends JobService {
                 markenAn = k.optBoolean("marken", true);
         int newsMax = Math.max(1, k.optInt("newsMax", 3)), newsGezeigt = 0, newsWeitere = 0;   // 0.85: kein Spam - Rest als eine Sammel-Meldung
         boolean adhocAn = k.optBoolean("adhoc", true), adhocGeprueft = false, adhocFehler = false;   // 0.87 Z2
+        int adhocGezeigt = 0, adhocWeitere = 0;   // 0.89 (F2): hoechstens newsMax Ad-hoc-Meldungen je Pruefung, Rest als Sammel-Meldung
+        java.util.Set<String> adhocGesehen = new java.util.HashSet<>();   // 0.89 (F2): gleiche Meldung aus zwei Quellen nur einmal
         java.util.HashMap<String, Double> fx = new java.util.HashMap<>();   // 0.61: Euro-Umrechnung je Waehrung, einmal pro Lauf
         fx.put("EUR", 1.0);
         Locale ort = "en".equals(k.optString("sprache")) ? Locale.US : Locale.GERMANY;
@@ -439,22 +441,27 @@ public class Wachter extends JobService {
                     SimpleDateFormat rfc = new SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss zzz", Locale.US);
                     Pattern adhocMuster = Pattern.compile("ad[- ]?hoc|insiderinformation|inside information", Pattern.CASE_INSENSITIVE);
                     int gefunden = 0;
+                    boolean wertWeitere = false;
                     while (m.find() && gefunden < 2) {
                         try {
                             String titel = m.group(1).replace("<![CDATA[", "").replace("]]>", "").replace("&amp;", "&").trim();
-                            String aschl = "a:" + Integer.toHexString(titel.hashCode()) + ":" + heute;   // 0.87 Z2: Titel nur einmal melden
-                            if (rfc.parse(m.group(2).trim()).getTime() > letzteAdhoc && adhocMuster.matcher(titel).find() && !gemeldet.getBoolean(aschl, false)) {
-                                melden("adhoc", kanal, "⚡ " + t.optString("adhoc", "Ad-hoc-Meldung") + " · " + name, titel, nr++);
+                            String kern = adhocKern(titel);   // 0.89 (F2): ohne Quellen-Anhang " - Quelle", nur Buchstaben/Ziffern
+                            String aschl = "a:" + Integer.toHexString(kern.hashCode()) + ":" + heute;   // 0.87 Z2: Titel nur einmal melden
+                            if (rfc.parse(m.group(2).trim()).getTime() > letzteAdhoc && adhocMuster.matcher(titel).find() && !gemeldet.getBoolean(aschl, false) && adhocGesehen.add(kern)) {
+                                if (adhocGezeigt < newsMax) { melden("adhoc", kanal, "⚡ " + t.optString("adhoc", "Ad-hoc-Meldung") + " · " + name, titel, nr++); adhocGezeigt++; }
+                                else wertWeitere = true;
                                 gemeldet.edit().putBoolean(aschl, true).apply();
                                 gefunden++;
                             }
                         } catch (Exception ignored) { }
                     }
+                    if (wertWeitere) adhocWeitere++;
                 } catch (Exception ignored) { fehler++; adhocFehler = true; }
                 adhocGeprueft = true;
             }
         }
         if (newsWeitere > 0) melden("news", kanal, "📰 Depot-Kompass", String.format(ort, t.optString("weitereNews", "Neue Schlagzeilen zu %d weiteren Werten – in der App unter News"), newsWeitere), nr++);
+        if (adhocWeitere > 0) melden("adhoc", kanal, "⚡ Depot-Kompass", String.format(ort, t.optString("weitereAdhoc", "Ad-hoc-Meldungen zu %d weiteren Werten – in der App unter News"), adhocWeitere), nr++);
         if (adhocGeprueft && !adhocFehler) gemeldet.edit().putLong("adhocStand", System.currentTimeMillis()).apply();   // 0.87 Z2: nach Netzfehler nicht weitersetzen
         if (news) gemeldet.edit().putLong("newsStand", System.currentTimeMillis()).apply();
         try { verlaufMerken(this, null, new JSONObject().put("t", System.currentTimeMillis()).put("werte", geprueft).put("meldungen", gemeldetLauf).put("fehler", fehler)); }
@@ -573,5 +580,11 @@ public class Wachter extends JobService {
         Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
         c.init(Cipher.DECRYPT_MODE, schluessel(), new GCMParameterSpec(128, Base64.decode(teile[0], Base64.NO_WRAP)));
         return new String(c.doFinal(Base64.decode(teile[1], Base64.NO_WRAP)), StandardCharsets.UTF_8);
+    }
+
+    /** 0.89 (F2): Kern einer Ueberschrift - Google News haengt " - Quelle" an; so gilt dieselbe Meldung aus zwei Quellen als eine. */
+    static String adhocKern(String titel) {
+        String t = titel.replaceAll("\\s+[-–|]\\s+(?:(?!\\s[-–|]\\s).){1,60}$", "");
+        return t.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+", "");
     }
 }

@@ -2028,6 +2028,8 @@ function vorschauSeite() {
       <p class="klein" style="margin:0">${v.buchungen.filter((b) => b.kontobewegung).length} Kontobewegungen in der Datei
         (Ein-/Auszahlungen, Karte, Zinsen). „Alles“ zeigt zusätzlich Kontostand und Kartenausgaben.</p>` : ""}
       ${v.hinweis ? `<p class="klein" style="margin:0"><b>${esc(v.hinweis)}</b></p>` : ""}
+      ${v.buchungen.some((b) => b.fx && !b.fx.umgerechnet) ? `<p class="klein" style="margin:0">${v.buchungen.filter((b) => b.fx && !b.fx.umgerechnet).length} Buchungen gegen USDT/USDC. Umrechnen lädt den Tageskurs vom Handelstag (Yahoo) – nur auf Knopfdruck.</p>
+      <button class="knopf" data-los="binance-fx">💱 In Euro umrechnen</button>` : ""}
       <p class="klein" style="margin:0">${neu} von ${v.buchungen.length} Buchungen werden übernommen.
         Durchgestrichen: schon vorhanden, storniert, vor dem Startbestand oder Kontobewegung bei „Nur Broker“.</p>
       <div class="knoepfe"><button class="knopf haupt" data-los="vorschau-ok">${neu} übernehmen</button></div>
@@ -2035,6 +2037,49 @@ function vorschauSeite() {
     <section class="karte"><table class="tabelle">${v.buchungen.map((b) => `
       <tr class="${b.ueberspringen ? "ueberspringen" : ""}"><td>${datum(b.datum)}<br><span class="klein">${esc(TYPEN[b.typ])}${b.grund ? " · " + esc(b.grund) : ""}</span></td>
       <td>${esc(b.kontobewegung ? b.notiz || b.name : b.name)}<br><span class="klein">${b.kontobewegung ? eurVz(b.betrag) : b.typ === "dividende" ? eur(b.betrag) : stk(b.stueck) + " × " + kursE(b.kurs)}</span></td></tr>`).join("")}</table></section>`;
+}
+
+// ------------------------------------------------------------ 0.89: Binance USDT/USDC-Paare in Euro (Tageskurs vom Handelstag)
+const BINANCE_FX = ["USDT", "USDC"];
+/** Tagesschlusskurse { "JJJJ-MM-TT": Euro je Einheit } aus einer Yahoo-Antwort. */
+function tagesSchluss(j) {
+  const r = j?.chart?.result?.[0], m = {};
+  (r?.timestamp || []).forEach((t, k) => { const c = r.indicators?.quote?.[0]?.close?.[k]; if (c > 0) m[new Date(t * 1000).toISOString().slice(0, 10)] = c; });
+  return m;
+}
+/** Kurs fuer einen Tag: genau der Tag, sonst der letzte Tag davor (hoechstens 3 Tage zurueck). */
+function kursAmTag(m, tag) {
+  for (let i = 0; i <= 3; i++) { const d = new Date(Date.parse(tag + "T00:00:00Z") - i * 864e5).toISOString().slice(0, 10); if (m[d] > 0) return [m[d], d]; }
+  return [null, null];
+}
+/** Wendet die Tageskurse auf die Buchungen an; gibt die Zahl der umgerechneten und der offenen Zeilen zurueck. */
+function binanceFxAnwenden(v, kurse) {
+  let n = 0, offen = 0;
+  for (const b of v.buchungen) {
+    if (!b.fx || b.fx.umgerechnet) continue;
+    const [k, d] = kursAmTag(kurse[b.fx.w] || {}, b.datum);
+    if (!(k > 0) || !(b.fx.kursQ > 0)) { offen++; b.grund = `Paar gegen ${b.fx.w} – kein Tageskurs für ${datum(b.datum)}`; continue; }
+    b.kurs = rund(b.fx.kursQ * k, 6); b.gebuehr = rund((b.fx.gebQ || 0) * k, 4);
+    b.notiz = ((b.notiz ? b.notiz + " · " : "") + `umgerechnet: ${fZahl.format(b.fx.kursQ)} ${b.fx.w} × ${fZahl.format(rund(k, 6))} € (1 ${b.fx.w}, Tagesschluss ${datum(d)}, Yahoo)`);
+    b.fx.umgerechnet = true; b.storno = false; b.grund = ""; n++;
+  }
+  return [n, offen];
+}
+async function binanceUmrechnen() {
+  const v = ui.vorschau;
+  if (!v || !APP || !APP.tageskurse) return meldung("Umrechnen geht nur in der App.");
+  if (netzGesperrt()) return;
+  const zeilen = v.buchungen.filter((b) => b.fx && !b.fx.umgerechnet);
+  if (!zeilen.length) return;
+  meldung("Lade Tageskurse …");
+  const kurse = {};
+  for (const w of [...new Set(zeilen.map((b) => b.fx.w))]) {
+    const von = zeilen.filter((b) => b.fx.w === w).map((b) => b.datum).filter(Boolean).sort()[0];
+    if (von) kurse[w] = tagesSchluss(await kursHolen(w + "-EUR", "tageskurse", von));
+  }
+  const [n, offen] = binanceFxAnwenden(v, kurse);
+  vorschauPruefen(v); zeichnen();
+  meldung(n ? `${n} Buchungen in Euro umgerechnet${offen ? `, ${offen} ohne Tageskurs` : ""}.` : "Keine Tageskurse geladen – bitte Verbindung prüfen.");
 }
 
 // ------------------------------------------------------------ Import
@@ -2310,11 +2355,13 @@ function erkennen(text, dateiname) {
       menge = Math.abs(menge || 0); fee = Math.abs(fee || 0);
       const c = krakenName(basis), tag = String(z["Date(UTC)"] || "").slice(0, 10);
       const ref = "bn:" + z["Date(UTC)"] + ":" + (z.Pair || z.Market) + ":" + side + ":" + (z.Executed || z.Amount) + ":" + z.Price;
-      const grund = quote !== "EUR" ? `Paar gegen ${quote || "?"} – nur Euro-Paare` : "";
-      B.push({ typ: side === "buy" ? "kauf" : "verkauf", datum: tag, name: c.name, isin: c.code, art: "Krypto",
+      // 0.89: USDT/USDC-Paare per Knopf in Euro umrechnen (Tageskurs vom Handelstag) - bis dahin uebersprungen
+      const fx = BINANCE_FX.includes(quote) ? { w: quote, kursQ: kurs, gebQ: feeEinheit === quote ? fee : feeEinheit === basis && side === "sell" ? fee * (kurs || 0) : 0 } : null;
+      const grund = quote !== "EUR" ? (fx ? `Paar gegen ${quote} – erst in Euro umrechnen` : `Paar gegen ${quote || "?"} – nur Euro-Paare`) : "";
+      B.push({ fx, typ: side === "buy" ? "kauf" : "verkauf", datum: tag, name: c.name, isin: c.code, art: "Krypto",
                stueck: side === "buy" && feeEinheit === basis ? menge - fee : menge, kurs,
                gebuehr: feeEinheit === "EUR" ? fee : feeEinheit === basis && side === "sell" ? fee * (kurs || 0) : 0,
-               notiz: fee && feeEinheit && feeEinheit !== "EUR" && feeEinheit !== basis ? `Gebühr ${fee} ${feeEinheit} (nicht in Euro, nicht abgezogen)` : "",
+               notiz: fee && feeEinheit && feeEinheit !== "EUR" && feeEinheit !== basis && !(fx && feeEinheit === quote) ? `Gebühr ${fee} ${feeEinheit} (nicht in Euro, nicht abgezogen)` : "",
                ref, storno: !!grund, grund });
     }
   } else if (hat("date", "type", "isin", "shares", "price", "amount")) {
@@ -3442,11 +3489,11 @@ window.kursAntwort = (id, b64) => {
   if (!text) return f(null);
   try { f(JSON.parse(text)); } catch { f(text); }
 };
-function kursHolen(ticker, art = "kurs") {
+function kursHolen(ticker, art = "kurs", ...mehr) {   // 0.89: mehr = weitere Angaben vor der id (tageskurse: Datum)
   return new Promise((ok) => {
     const id = Math.random().toString(36).slice(2).replace(/[^a-z0-9]/g, "");
     kursWarten[id] = ok;
-    APP[art](ticker, id);
+    APP[art](ticker, ...mehr, id);
     setTimeout(() => window.kursAntwort(id, ""), 20000);
   });
 }
@@ -3549,6 +3596,12 @@ async function kurseAktualisieren() {
   if (!eurUsd?.chart) return meldung("Keine Verbindung zu Yahoo – bitte WLAN oder mobile Daten prüfen.");
   // Euro-Dollar-Kurs merken (0.53): Vorgabe fuer die Dollar-Umrechnung in den Rechnern
   { const k = eurUsd.chart.result?.[0]?.meta?.regularMarketPrice; if (k > 0) (S.einstellungen ||= {}).eurUsd = { kurs: k, datum: heute() }; }
+  // 0.89 (F1): Kurse fuer die anderen Rechner-Waehrungen (1 € = x CHF/GBP/CAD/USDT); USDT ueber USDT-EUR (umgedreht)
+  { const fx = (S.einstellungen ||= {}).eurFx ||= {};
+    for (const [w, t, um] of [["CHF", "EURCHF=X"], ["GBP", "EURGBP=X"], ["CAD", "EURCAD=X"], ["USDT", "USDT-EUR", true]]) {
+      const k = (await kursHolen(t))?.chart?.result?.[0]?.meta?.regularMarketPrice;
+      if (k > 0) fx[w] = { kurs: um ? rund(1 / k, 6) : k, datum: heute() };
+    } }
   // Fehlende Ticker einmalig ueber die ISIN suchen (z. B. nach TR-Import).
   const ohne = Object.values(S.depots).flatMap((d) => Object.values(d.instrumente)).filter((i) => !i.ticker && i.isin && !ZERT_ARTEN.has(i.art));
   if (ohne.length) meldung(`Suche ${ohne.length} Ticker …`);
@@ -3928,6 +3981,7 @@ document.addEventListener("click", async (e) => {
         v.datei = r.dateiname; v.original = r.original; ui.zuordnung = null; ui.vorschau = v; sichern(); zeichnen(); return scrollTo(0, 0);
       } catch (err) { return meldung(err.message); }
     }
+    case "binance-fx": return binanceUmrechnen();
     case "vorschau-weg": ui.vorschau = null; if (ui.importSchlange) return naechsteDatei(); return zeichnen();
     // Unverschluesselter Gesamt-Export (.json) ist seit 0.16 entfernt - nur noch .dksafe.
     case "export-csv": {

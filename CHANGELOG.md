@@ -2,6 +2,13 @@
 
 Alle Versionen sind **Alpha** (Testphase). Neueste oben.
 
+## 0.89 – 01.12.2026 – Rechner-Währungen, Binance, Ad-hoc
+- 💱 Rechner in Franken, Pfund, Kanada-Dollar und USDT: rechnen jetzt mit eigenem Zeichen und eigenem Kurs zum Euro statt als Dollar.
+- 📥 Binance-Import: Käufe und Verkäufe gegen USDT/USDC lassen sich per Knopf in Euro umrechnen (Tageskurs vom Handelstag, nur auf Knopfdruck).
+- ⚡ Ad-hoc-Meldungen: höchstens 3 je Prüfung, der Rest kommt als eine Sammelmeldung. Dieselbe Meldung aus zwei Quellen kommt nur einmal.
+- 🔔 Ad-hoc-Abo: Werte ohne Ticker zeigen „erst Ticker suchen“ statt eines Hakens, der nie etwas meldet.
+- 🧮 Hebel-Rechner: Der Regler zeigt 1,01 statt 1 – so wie gerechnet wird.
+
 ## 0.88 – 01.12.2026 – Fehlerbehebungen
 - 🌍 Dividenden-Monat in Englisch richtig: Der Dividenden-Kalender zeigt den Monat jetzt in jedem Monat übersetzt („Dividends December“ statt „Dividenden December“).
 - 📰 News aus allen eigenen Depots: News und Ad-hoc-Abos nehmen jetzt Werte aus allen eigenen Depots, nicht nur aus dem gerade offenen. Beobachtete Depots bleiben außen vor (außer das offene).

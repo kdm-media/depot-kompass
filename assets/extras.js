@@ -941,8 +941,10 @@ function newsHinweisKarte() {
     </section>` : ""}
     <details class="karte" style="margin-top:10px" ${abo.size ? "open" : ""}><summary><b>⚡ Ad-hoc-Meldungen abonnieren</b></summary>
       <p class="klein">Pflichtmitteilungen der Firmen (Ad-hoc, Insiderinformation). Abonnierte Werte durchsucht „News laden“ extra danach – mit Benachrichtigungen meldet sich das Handy auch im Hintergrund. Gezählt werden nur Überschriften, die nach Ad-hoc aussehen.</p>
-      ${ziele.length ? `<div class="liste">${ziele.map(([, z]) => zeile(`<span class="titel">${esc(z.name)}</span>`,
-        `<input type="checkbox" data-adhoc="${esc(z.name)}" ${abo.has(z.name) ? "checked" : ""} style="width:26px;height:26px">`)).join("")}</div>`
+      ${ziele.length ? `<div class="liste">${ziele.map(([, z]) => z.ticker ? zeile(`<span class="titel">${esc(z.name)}</span>`,
+        `<input type="checkbox" data-adhoc="${esc(z.name)}" ${abo.has(z.name) ? "checked" : ""} style="width:26px;height:26px">`)
+        /* 0.89 (F5): ohne Ticker prueft der Waechter den Wert nie - kein stilles Abo, sondern Hinweis */
+        : `<div class="zeile" style="grid-template-columns:minmax(0,1fr) auto"><span class="titel" style="min-width:0">${esc(z.name)}</span><span class="klein warn-t">erst Ticker suchen</span></div>`).join("")}</div>`
         : `<p class="klein">Keine Aktien oder Kryptowerte im Depot oder auf der Watchlist.</p>`}
     </details>`;
 }
@@ -1560,7 +1562,7 @@ function einstellungenSeite() {
       ${e.anzeigeWaehrung === "USD" ? (e.eurUsd?.kurs > 0 ? `<p class="klein">1 € = <b>${fZahl.format(rund(e.eurUsd.kurs, 4))}</b> $ · Stand <b>${esc(datum(e.eurUsd.datum))}</b></p>` : `<p class="klein warn-t">Noch kein Kurs EUR/USD – einmal „Kurse &amp; Daten aktualisieren“ tippen. Bis dahin bleibt die Anzeige in Euro.</p>`) : ""}</section>
     <h2>Währung der Rechner</h2>
     <section class="karte">${wahl("rechnerWaehrung", e.rechnerWaehrung || "EUR", { EUR: "€ Euro", USD: "$ Dollar", CAD: "CA$ Kanada", CHF: "CHF", GBP: "£ Pfund", USDT: "USDT" })}
-      <p class="klein">Damit starten die Rechner (Hebel, Positionsgröße, Tranchen, Gewinnmitnahme). Im Rechner selbst kannst du sie jederzeit umstellen. Positionsgröße, Tranchen und Gewinnmitnahme kennen Euro und Dollar – andere Währungen rechnen dort wie Dollar ohne Umrechnung in Euro. Dein Depot bleibt in Euro.</p></section>
+      <p class="klein">Damit starten die Rechner (Hebel, Positionsgröße, Tranchen, Gewinnmitnahme). Im Rechner selbst kannst du sie jederzeit umstellen. Fremdwährungen rechnen mit eigenem Zeichen; den Kurs zum Euro holt „Kurse & Daten aktualisieren“ oder du trägst ihn im Rechner ein. Dein Depot bleibt in Euro.</p></section>
     <h2>Hebel-Rechner</h2>
     <section class="karte">${wahl("maxHebel", e.maxHebel || 10, { 5: "bis 5×", 10: "bis 10×", 20: "bis 20×", 50: "bis 50×" })}
       <p class="klein">So weit geht der Schieberegler. Höherer Hebel = Knock-out rückt sehr nah an den Einstieg.</p></section>
@@ -1679,6 +1681,8 @@ function optionRechnen(r) {
   };
 }
 
+// 0.89 (F7): Regler steht auf 1, gerechnet wird mind. 1,01 - Anzeige zeigt, womit gerechnet wird.
+function hebelAnzeige(v) { const h = zahl(v); return (h < 1.01 ? "1.01" : String(v)).replace(".", ","); }
 function hebelRechnen(r) {
   r = r || {};
   hwSetzen(r);
@@ -2128,7 +2132,7 @@ function hebelRechner() {
       <p class="klein" style="margin:0">${br.key === "option" ? "Option: an der Börse (z. B. Eurex), 1 Kontrakt = meist 100 Aktien. Prämie je Aktie steht beim Broker." : "Optionsschein: vom Emittenten, Preis und Bezugsverhältnis stehen im Produktblatt."} Mit Laufzeit – am Verfall zählt nur der innere Wert.</p>`
       : `
       <div class="zwei">${f("einstieg", br.spot ? "Kaufkurs" : "Einstieg (Basiswert)", "z. B. 42.000")}${br.spot ? f("gebuehr", "Gebühr % je Seite", fZahl.format(br.gebuehr)) : f("hebel", br.produkt ? "Hebel (leer = aus Basispreis)" : "Hebel", "z. B. 5")}</div>
-      ${br.spot ? "" : `<label><span>Hebel ziehen: <b id="hebel-wert">${esc(r.hebel || "1")}</b>×</span><input type="range" min="1" max="${EIN().maxHebel || 10}" step="0.5" data-rechner="hebel" value="${esc(String(zahl(r.hebel) || 1))}" style="width:100%"></label>`}
+      ${br.spot ? "" : `<label><span>Hebel ziehen: <b id="hebel-wert">${esc(hebelAnzeige(r.hebel))}</b>×</span><input type="range" min="1" max="${EIN().maxHebel || 10}" step="0.5" data-rechner="hebel" value="${esc(String(zahl(r.hebel) || 1))}" style="width:100%"></label>`}
       ${br.produkt ? `<div class="zwei">${f("basispreis", "Basispreis laut Produkt (optional)", "z. B. 33.600")}${f("koFix", br.key === "minifuture" ? "Knock-out-Schwelle laut Produkt (optional)" : "Knock-out laut Produktblatt (optional)", "z. B. 34.500")}</div>` : ""}
       <div class="zwei">${f("stop", "Stop-Loss (leer = aus Max.-Verlust)", "optional")}${f("ziel", "Take-Profit", "optional")}</div>
       <div class="reiter"><button type="button" data-rechner-stop="mit" class="${r.ohneStop ? "" : "aktiv"}">mit Stop-Loss</button>
@@ -2163,7 +2167,7 @@ document.addEventListener("input", (ev) => {
   (ui.rechner ||= {})[n] = ev.target.value;
   if (n === "hebel") {                      // Schieberegler und Zahlenfeld gleich halten
     document.querySelectorAll('[data-rechner="hebel"]').forEach((el) => { if (el !== ev.target) el.value = ev.target.type === "range" ? String(ev.target.value).replace(".", ",") : String(zahl(ev.target.value) || 1); });
-    const w = document.getElementById("hebel-wert"); if (w) w.textContent = String(ev.target.value).replace(".", ",");
+    const w = document.getElementById("hebel-wert"); if (w) w.textContent = hebelAnzeige(ev.target.value);
   }
   const el = document.getElementById("rechner-ergebnis");
   if (el) { el.innerHTML = hebelErgebnis(); uebersetzeDom(el); }     // nur Ergebnis neu, Eingabe behaelt den Fokus
@@ -2674,7 +2678,7 @@ function wachterAbgleich() {
   if (!h.an || sicherheitStatus().netzAus) { APP.wachterSetzen(""); return; }
   const ok = APP.wachterSetzen(JSON.stringify({ stunden: h.stunden, schwelle: h.schwelle, schwelleLauf: h.schwelleLauf, kurse: h.kurse, earnings: h.earnings, ergebnisse: h.ergebnisse, news: h.news, newsMax: h.newsMax, adhoc: h.adhoc, marken: h.marken, sprache: sprache(),
     texte: { kanal: tr("Depot-Kompass – Hinweise"), toene: ALARM_TOENE.map((t) => tr(t)), earningsHeute: tr("Earnings heute"), earningsMorgen: tr("Earnings morgen"), seitGestern: tr("seit dem letzten Schlusskurs"),
-      eineSchlagzeile: tr("1 neue Schlagzeile"), schlagzeilen: tr("%d neue Schlagzeilen"), weitereNews: tr("Neue Schlagzeilen zu %d weiteren Werten – in der App unter News"), adhoc: tr("Ad-hoc-Meldung"),
+      eineSchlagzeile: tr("1 neue Schlagzeile"), schlagzeilen: tr("%d neue Schlagzeilen"), weitereNews: tr("Neue Schlagzeilen zu %d weiteren Werten – in der App unter News"), adhoc: tr("Ad-hoc-Meldung"), weitereAdhoc: tr("Ad-hoc-Meldungen zu %d weiteren Werten – in der App unter News"),
       kursJetzt: tr("Kurs jetzt"), entsperren: tr("Neuer Hinweis – zum Ansehen entsperren"),
       zahlenDa: tr("Zahlen sind da"), erwartet: tr("erwartet"), beat: tr("über Erwartung"), miss: tr("unter Erwartung"), seitPruefung: tr("seit der letzten Prüfung") },
     werte: wachterWerte() }));
@@ -3494,6 +3498,7 @@ const WAS_NEU = {
            "👁️ Beträge aus gilt jetzt auch im Chart (graue Punkte statt Euro) und für die Stückzahl. Unter dem Chart: Zeitachse und wann Hoch und Tief waren.",
            "🕯️ Chart mit Kerzen und Volumen, neue Wochenansicht 1W, 5J zeigt Jahre, 1J Monate. Preisskala links, Einstieg lässt sich wie SL und TP mit dem Finger ziehen.",
            "💱 Neu in den Einstellungen: „Währung der Rechner“ (EUR, USD, CAD, CHF, GBP, USDT) – damit starten alle Rechner. Bei „Beträge aus + Kurse“ verbirgt der Hebel-Chart auch die Kurse."],
+  "0.89": ["💱 Rechner in Franken, Pfund, Kanada-Dollar und USDT: rechnen jetzt mit eigenem Zeichen und eigenem Kurs zum Euro statt als Dollar.", "📥 Binance-Import: Käufe und Verkäufe gegen USDT/USDC lassen sich per Knopf in Euro umrechnen (Tageskurs vom Handelstag, nur auf Knopfdruck).", "⚡ Ad-hoc-Meldungen: höchstens 3 je Prüfung, der Rest kommt als eine Sammelmeldung. Dieselbe Meldung aus zwei Quellen kommt nur einmal.", "🔔 Ad-hoc-Abo: Werte ohne Ticker zeigen „erst Ticker suchen“ statt eines Hakens, der nie etwas meldet.", "🧮 Hebel-Rechner: Der Regler zeigt 1,01 statt 1 – so wie gerechnet wird."],
   "0.88": ["🌍 Englisch: Dividenden-Kalender zeigt den Monat in jedem Monat richtig übersetzt („Dividends December“ statt „Dividenden December“).", "📰 News und Ad-hoc-Abos nehmen jetzt Werte aus allen eigenen Depots, nicht nur aus dem gerade offenen. Beobachtete Depots bleiben außen vor (außer das offene)."],
   "0.87": ["🔢 Rechner: Werte aus einer Position werden in Englisch nicht mehr ×1000 übernommen, Ø-Einstand und Kurs mit allen Stellen (auch DOGE, SHIB); „0.005“ bleibt 0,005.", "🙈 „Beträge aus“: Einsatz, Max.-Verlust und Ordergebühr im Hebel-Rechner verdeckt, Kurse in den Kacheln folgen „Kurse verbergen“; Hebel-Notizen speichern nur noch Kurse und Prozente.", "🔔 Benachrichtigungen: beobachtete Depots melden sich nicht mehr, keine doppelten Meldungen nach dem Aufräumen, Kleinstkurse mit genug Stellen, Alarm-Töne dauerhaft richtig.", "📞 Notruf- und Seelsorge-Nummern öffnen am Handy das Wählfeld.", "🧮 Hebel-Rechner merkt sich Spot/Hebel wieder über einen Neustart.", "🖥️ Desktop: PIN-Bremse gilt auch beim Aufheben der Sperre, Sperren nur mit gültiger Sitzung.", "🌍 Englisch: Fußtext im Hebel-Rechner (Spot, Zertifikat in anderer Währung) übersetzt.", "📱 Handy: Ton-Auswahl und Vergleichstabelle brechen Namen nicht mehr mitten im Wort um."],
   "0.86": ["🧹 Kleinere Textkorrekturen in „Was ist neu“ und bei den Credits."],
