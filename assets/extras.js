@@ -770,11 +770,24 @@ function newsBegriff(name) {
     .replace(/[,.]+/g, " ").replace(/\s+/g, " ").trim().split(" ").slice(0, 3).join(" ");
 }
 
+/** 0.88 (Bugliste Z4): Werte aus ALLEN eigenen Depots (wie wachterWerte), dazu wie bisher das offene Depot
+ *  (auch wenn beobachtet); Reihenfolge nach Wert ueber alle Depots zusammen. */
 function newsZiele() {
-  const ziele = new Map();
-  const { liste } = positionen();
-  for (const p of [...liste].sort((a, b) => b.wert - a.wert))
-    if (["Aktie", "Krypto"].includes(p.inst.art || "Aktie")) ziele.set(newsBegriff(p.name), { name: p.name, ticker: p.inst.ticker || "" });
+  const ziele = new Map(), wert = new Map(), offen = D;
+  try {
+    for (const d of new Set([offen, ...Object.values(S.depots || {}).filter((x) => x.rolle !== "beobachtet")])) {
+      if (!d) continue;
+      D = d;
+      for (const p of positionen().liste) {
+        if (!["Aktie", "Krypto"].includes(p.inst.art || "Aktie")) continue;
+        const b = newsBegriff(p.name);
+        if (!ziele.has(b)) ziele.set(b, { name: p.name, ticker: p.inst.ticker || "" });
+        wert.set(b, (wert.get(b) || 0) + (+p.wert || 0));
+      }
+    }
+  } finally { D = offen; }
+  const sortiert = new Map([...ziele.entries()].sort((a, b) => wert.get(b[0]) - wert.get(a[0])));
+  ziele.clear(); for (const [k, v] of sortiert) ziele.set(k, v);
   for (const w of S.watchlist || [])
     if (["Aktie", "Krypto"].includes(w.art)) ziele.set(newsBegriff(w.name), { name: w.name, ticker: w.ticker || "" });
   return [...ziele.entries()].slice(0, 20);
@@ -3481,6 +3494,7 @@ const WAS_NEU = {
            "👁️ Beträge aus gilt jetzt auch im Chart (graue Punkte statt Euro) und für die Stückzahl. Unter dem Chart: Zeitachse und wann Hoch und Tief waren.",
            "🕯️ Chart mit Kerzen und Volumen, neue Wochenansicht 1W, 5J zeigt Jahre, 1J Monate. Preisskala links, Einstieg lässt sich wie SL und TP mit dem Finger ziehen.",
            "💱 Neu in den Einstellungen: „Währung der Rechner“ (EUR, USD, CAD, CHF, GBP, USDT) – damit starten alle Rechner. Bei „Beträge aus + Kurse“ verbirgt der Hebel-Chart auch die Kurse."],
+  "0.88": ["🌍 Englisch: Dividenden-Kalender zeigt den Monat in jedem Monat richtig übersetzt („Dividends December“ statt „Dividenden December“).", "📰 News und Ad-hoc-Abos nehmen jetzt Werte aus allen eigenen Depots, nicht nur aus dem gerade offenen. Beobachtete Depots bleiben außen vor (außer das offene)."],
   "0.87": ["🔢 Rechner: Werte aus einer Position werden in Englisch nicht mehr ×1000 übernommen, Ø-Einstand und Kurs mit allen Stellen (auch DOGE, SHIB); „0.005“ bleibt 0,005.", "🙈 „Beträge aus“: Einsatz, Max.-Verlust und Ordergebühr im Hebel-Rechner verdeckt, Kurse in den Kacheln folgen „Kurse verbergen“; Hebel-Notizen speichern nur noch Kurse und Prozente.", "🔔 Benachrichtigungen: beobachtete Depots melden sich nicht mehr, keine doppelten Meldungen nach dem Aufräumen, Kleinstkurse mit genug Stellen, Alarm-Töne dauerhaft richtig.", "📞 Notruf- und Seelsorge-Nummern öffnen am Handy das Wählfeld.", "🧮 Hebel-Rechner merkt sich Spot/Hebel wieder über einen Neustart.", "🖥️ Desktop: PIN-Bremse gilt auch beim Aufheben der Sperre, Sperren nur mit gültiger Sitzung.", "🌍 Englisch: Fußtext im Hebel-Rechner (Spot, Zertifikat in anderer Währung) übersetzt.", "📱 Handy: Ton-Auswahl und Vergleichstabelle brechen Namen nicht mehr mitten im Wort um."],
   "0.86": ["🧹 Kleinere Textkorrekturen in „Was ist neu“ und bei den Credits."],
   "0.85": ["🪙 Hebel-Rechner: oben direkt „Hebel & Derivate“ oder „Spot (ohne Hebel)“ wählen – neu auch Spot direkt beim Broker (Aktie, ETF, Krypto). Die Wahl bleibt für neue Rechnungen.", "💱 Krypto-Paar wählbar: nach der Suche z. B. XRP/EUR, XRP/USD oder XRP/CHF antippen – Kurs, Chart und Rechner-Währung folgen dem Paar.", "🔔 News-Benachrichtigungen ohne Spam: direkt auf der News-Seite an/aus, nur fürs eigene Portfolio oder mit Watchlist, höchstens 1–10 Meldungen je Prüfung, der Rest als eine Sammel-Meldung.", "⚡ Ad-hoc-Meldungen: unter News je Wert abonnieren. „News laden“ sucht dann extra danach, mit Benachrichtigungen meldet sich das Handy auch im Hintergrund. Neuer Filter „⚡ Ad-hoc“."],

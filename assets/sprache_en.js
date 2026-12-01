@@ -588,7 +588,8 @@ UEB_MUSTER.en.push(
     (m, a, b) => ({ Kauf: "Buy", Verkauf: "Sell", Dividende: "Dividend", Einzahlung: "Deposit", Auszahlung: "Withdrawal", Kartenzahlung: "Card payment", Zinsen: "Interest", Erinnerung: "Reminder" }[a] + " · " + b)],
   [/^(Kauf|Verkauf) (.+)$/, (m, a, b) => (a === "Kauf" ? "Buy " : "Sell ") + b],
   [/^Transfer an (.+)$/, "Transfer to $1"], [/^Transfer von (.+)$/, "Transfer from $1"],
-  [/^Dividenden (Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)$/, (m, a) => "Dividends " + MONATE_EN[a]],
+  // Monat kommt aus toLocaleDateString (app.js:461) – in Englisch schon englisch, deshalb beide Schreibweisen (Fix 01.12.2026)
+  [/^Dividenden (Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember|January|February|March|May|June|July|October|December)$/, (m, a) => "Dividends " + (MONATE_EN[a] || a)],
   [/^Dividenden (\d{4})$/, "Dividends $1"], [/^(.+) · Ich$/, "$1 · me"], [/^· (\d+) Buchungen, zuletzt (.+)$/, "· $1 transactions, last $2"],
   [/^· Version (.+) · Alpha$/, "· Version $1 · alpha"], [/^⚠ (.+): Verkauf über dem Bestand – fehlt ein Kauf in der Datei\? Gewinn zählt nur auf den vorhandenen Bestand\.$/,
     "⚠ $1: sale above holdings – is a buy missing in the file? Profit only counts on the existing holdings."],
@@ -1604,6 +1605,8 @@ Object.assign(UEB.en, {
   "🙈 „Beträge aus“: Einsatz, Max.-Verlust und Ordergebühr im Hebel-Rechner verdeckt, Kurse in den Kacheln folgen „Kurse verbergen“; Hebel-Notizen speichern nur noch Kurse und Prozente.": "🙈 “Hide amounts”: stake, max. loss and order fee in the leverage calculator are masked, prices in the tiles follow “hide prices”; leverage notes now store only prices and percentages.",
   "🔔 Benachrichtigungen: beobachtete Depots melden sich nicht mehr, keine doppelten Meldungen nach dem Aufräumen, Kleinstkurse mit genug Stellen, Alarm-Töne dauerhaft richtig.": "🔔 Notifications: watched portfolios no longer trigger alerts, no duplicate alerts after clean-up, tiny prices with enough digits, alarm sounds stay correct.",
   "📞 Notruf- und Seelsorge-Nummern öffnen am Handy das Wählfeld.": "📞 Emergency and helpline numbers open the phone dialer.",
+  "🌍 Englisch: Dividenden-Kalender zeigt den Monat in jedem Monat richtig übersetzt („Dividends December“ statt „Dividenden December“).": "🌍 English: the dividend calendar now translates the month correctly in every month (“Dividends December” instead of a German rest).",
+  "📰 News und Ad-hoc-Abos nehmen jetzt Werte aus allen eigenen Depots, nicht nur aus dem gerade offenen. Beobachtete Depots bleiben außen vor (außer das offene).": "📰 News and ad-hoc subscriptions now use holdings from all your own portfolios, not just the open one. Watched portfolios stay out (except the open one).",
   "🧮 Hebel-Rechner merkt sich Spot/Hebel wieder über einen Neustart.": "🧮 Leverage calculator remembers spot/leverage again after a restart.",
   "🖥️ Desktop: PIN-Bremse gilt auch beim Aufheben der Sperre, Sperren nur mit gültiger Sitzung.": "🖥️ Desktop: PIN brake also applies when removing the lock, locking only with a valid session.",
   "🌍 Englisch: Fußtext im Hebel-Rechner (Spot, Zertifikat in anderer Währung) übersetzt.": "🌍 English: footer in the leverage calculator (spot, certificate in another currency) translated." });

@@ -2,6 +2,10 @@
 
 All versions are **alpha** (test phase). Newest first.
 
+## 0.88 – 1 Dec 2026 – Bug fixes
+- 🌍 Dividend month correct in English: the dividend calendar now translates the month in every month (“Dividends December” instead of a German rest).
+- 📰 News from all your own portfolios: news and ad-hoc subscriptions now use holdings from all your own portfolios, not just the open one. Watched portfolios stay out (except the open one).
+
 ## 0.87 – 24 Nov 2026 – Bug fixes
 - 🔢 Calculators: values from a position are no longer taken over ×1000 in English, average cost and price keep all digits (also DOGE, SHIB); “0.005” stays 0.005.
 - 🙈 “Hide amounts”: stake, max. loss and order fee in the leverage calculator are masked, prices in the tiles follow “hide prices”; leverage notes now store only prices and percentages.

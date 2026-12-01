@@ -884,6 +884,51 @@ async function rechnen() {
     if (["uebersicht", "positionen", "buchungen", "depots", "sachwerte", "kalender"].includes(s) && /\d[\d.]*,\d\d\s?€/.test(document.getElementById("inhalt").innerHTML))
       f.push(`Beträge aus: Euro sichtbar auf ${s}`);
   }
+  // 0.88 (Bugliste Z4): News-Ziele aus allen eigenen Depots, beobachtete nur wenn offen; D bleibt unveraendert
+  {
+    const id0 = S.aktiv, rolle0 = S.depots[S.aktiv].rolle, namen = () => newsZiele().map(([, z]) => z.name);
+    // Namen je Depot (nur Aktie/Krypto, wie newsZiele) - unabhaengig vom offenen Depot ermittelt
+    const jeDepot = (id) => { const alt = D; D = S.depots[id];
+      try { return positionen().liste.filter((p) => ["Aktie", "Krypto"].includes(p.inst.art || "Aktie")).map((p) => p.name); } finally { D = alt; } };
+    const eigen0 = jeDepot(id0), andere = Object.keys(S.depots).filter((k) => k !== id0 && S.depots[k].rolle !== "beobachtet").flatMap(jeDepot);
+    const nurId0 = eigen0.filter((n) => !andere.includes(n));
+    pruefe(eigen0.length > 0 && nurId0.length > 0, `Z4: Beispielstand ungeeignet (${eigen0.length} Werte, ${nurId0.length} nur im offenen Depot)`);
+    const leer = "z4leer";
+    S.depots[leer] = neuesDepot("Z4 leer", "eigen"); oeffnen(leer);
+    const n1 = namen();
+    pruefe([...eigen0, ...andere].every((n) => n1.includes(n)) && D === S.depots[leer], `Z4: anderes eigenes Depot fehlt in den News-Zielen (${[...eigen0, ...andere].filter((n) => !n1.includes(n)).join(", ")})`);
+    S.depots[id0].rolle = "beobachtet";
+    const n2 = namen();
+    pruefe(!nurId0.some((n) => n2.includes(n)) && andere.every((n) => n2.includes(n)), `Z4: beobachtetes Depot (nicht offen) in den News-Zielen (${nurId0.filter((n) => n2.includes(n)).join(", ")})`);
+    oeffnen(id0);
+    const n3 = namen();
+    pruefe(eigen0.every((n) => n3.includes(n)), "Z4: offenes beobachtetes Depot fehlt in den News-Zielen");
+    S.depots[id0].rolle = rolle0; delete S.depots[leer]; oeffnen(id0);
+  }
+  // 0.88 Testnachruestung Block 4 (Agentenpruefung 01.12.): News-Gruppen, News-Filter, Ad-hoc-Abo -> wachterWerte().adhoc
+  {
+    const news0 = S.news, wl0 = S.watchlist, abo0 = EIN().adhocAbo, filter0 = ui.newsFilter;
+    S.watchlist = [...(wl0 || []), { name: "Testbeob AG" }];
+    const gr = newsGruppen(), eigenName = [...gr.eigen].find((n) => !gr.beob.has(n));
+    pruefe(eigenName && gr.beob.has("Testbeob AG") && !gr.eigen.has("Testbeob AG"), `Block 4: newsGruppen eigen/beob falsch (${eigenName})`);
+    S.news = { stand: new Date().toISOString(), eintraege: [
+      { titel: "TXEIGEN Meldung", link: "https://example.org/a", bezug: eigenName, quelle: "Test", zeit: 3 },
+      { titel: "TXBEOB Meldung", link: "https://example.org/b", bezug: "Testbeob AG", quelle: "Test", zeit: 2 },
+      { titel: "TXADHOC Meldung", link: "https://example.org/c", bezug: "Sonst AG", quelle: "Test", zeit: 1, adhoc: true }] };
+    const zeigt = (fl) => { ui.newsFilter = fl; const h = newsSeite(); return ["TXEIGEN", "TXBEOB", "TXADHOC"].filter((t) => h.includes(t)).join(","); };
+    const fe = zeigt("#eigen#"), fb = zeigt("#beob#"), fa = zeigt("#adhoc#"), fx = zeigt("");
+    pruefe(fe === "TXEIGEN" && fb === "TXBEOB" && fa === "TXADHOC" && fx === "TXEIGEN,TXBEOB,TXADHOC", `Block 4: News-Filter eigen=${fe} beob=${fb} adhoc=${fa} alle=${fx}`);
+    S.watchlist.push({ name: "Testabo AG", ticker: "TABO" });   // Beispielstand hat keine Ticker -> eigener Wert fuer den Waechter
+    const ww = wachterWerte(), w0 = ww.find((w) => w.name === "Testabo AG");
+    pruefe(w0 && ww.every((w) => w.adhoc === false), `Block 4: ohne Abo darf kein Wert adhoc sein (${ww.length}, Testabo ${!!w0})`);
+    if (w0) {
+      S.einstellungen.adhocAbo = [w0.name];
+      const w1 = wachterWerte();
+      pruefe(w1.find((w) => w.name === w0.name)?.adhoc === true && w1.filter((w) => w.adhoc).length === 1, `Block 4: Abo ${w0.name} -> wachterWerte().adhoc fehlt`);
+    }
+    S.news = news0; S.watchlist = wl0; ui.newsFilter = filter0;
+    if (abo0 === undefined) delete S.einstellungen.adhocAbo; else S.einstellungen.adhocAbo = abo0;
+  }
   ui.posAnsicht = "heatmap"; zeige("positionen"); ui.posAnsicht = "liste";
   ui.kalArt = "gv"; ui.gvMonat = "2026-01"; zeige("kalender");
   pruefe(document.querySelectorAll(".gvtag.plus").length === 2, "G/V-Kalender: 2 grüne Tage erwartet");
@@ -1623,6 +1668,17 @@ async function englischTest() {
     const l2 = [...document.querySelectorAll("#leiste .l")].map((x) => x.textContent).join(",");
     if (S.einstellungen.sprache !== "de" || l2 !== "Übersicht,Positionen,Kalender,News,Notizen,KI") f.push(`${seite}: zurück auf Deutsch wirkt nicht (${l2})`);
   }
+  // 0.88: Dividenden-Kalender in Englisch fuer JEDEN Monat (Fehler 01.12.: „Dividenden December“ fiel im November nicht auf)
+  { window.sprache = () => "en"; const altM = ui.kalMonat, altA = ui.kalArt;
+    const EN = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    ui.kalArt = null;
+    for (let m = 1; m <= 12; m++) {
+      ui.kalMonat = "2026-" + String(m).padStart(2, "0");
+      try { zeige("kalender"); } catch (e) { f.push(`Kalender EN ${ui.kalMonat}: ${e.message}`); continue; }
+      const t = document.getElementById("inhalt").textContent;
+      if (/Dividenden/.test(t) || !t.includes("Dividends " + EN[m - 1])) f.push(`Kalender EN ${ui.kalMonat}: „Dividends ${EN[m - 1]}“ fehlt oder deutscher Rest`);
+    }
+    ui.kalMonat = altM; ui.kalArt = altA; window.sprache = () => "de"; }
   window.sprache = () => "en";
   const rest = [...window.__fehlend].filter((s) => /[a-zäöüß]{3}/.test(s) && ![...namen].some((n) => n && (s.includes(n) || n.includes(s))));
   window.sprache = () => "de";
@@ -1711,6 +1767,45 @@ async function zertifikatTest() {
     pruefe(/Ergebnis je Aktie 1,25 \(erwartet 1,1\)/.test(ev[0]?.info || ""), "Earnings-Info im Kalender: " + ev[0]?.info);
     ui.earnings = null;
     delete D.instrumente[iid]; D.buchungen = D.buchungen.filter((b) => b.nr !== 99);
+  }
+  // 0.88 Testnachruestung Bloecke 1-3 (Agentenpruefung 01.12.), mit Attrappe
+  {
+    // 1.2 Mindesthebel: Eingabe 1 wird als 1,01 gerechnet (Knock-out nicht bei 0)
+    const h1 = hebelRechnen({ broker: "bitunix", einstieg: "100", hebel: "1" }), h2 = hebelRechnen({ broker: "bitunix", einstieg: "100", hebel: "1,01" });
+    pruefe(h1 && h2 && h1.H === 1.01 && h1.ko > 0 && nah(h1.ko, h2.ko, 1e-9), `Block 1.2 Mindesthebel: ${h1 && [h1.H, h1.ko]} / ${h2 && h2.ko}`);
+    // 1.1 Chart ohne Einstieg/Hebel: nur Kurs + Jetzt-Linie; ohne Kurs und Verlauf kein Chart
+    const pk = [0, 1, 2, 3].map((i) => [vorTagen(4 - i), 10 + i]);
+    const ck = hebelChart({ broker: "kraken", basis: "frei", basisFrei: { name: "Test", symbol: "TST-EUR", punkte: pk } });
+    pruefe(/<svg/.test(ck) && /Kurs des Basiswerts/.test(ck) && !/data-marke="(Knock-out|Stop-Loss)"/.test(ck), "Block 1.1 nurKurs-Chart fehlt oder zeigt Marken");
+    pruefe(hebelChart({ broker: "kraken" }) === "", "Block 1.1 ohne Kurs/Verlauf darf kein Chart erscheinen");
+    // 2.1 Onvista-Link: nur echte onvista.de-Adresse, genau ein Link, neues Fenster, noopener
+    const A = window.Android, ofAlt = A.onvistaFinder, vAlt = A.verlauf;
+    const antw = (id, obj) => setTimeout(() => window.kursAntwort(id, btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(obj))))), 5);
+    const eintrag = (wkn, url) => ({ instrument: { wkn, isin: "DE000" + wkn + "0", urls: url ? { WEBSITE: url } : {} }, issuer: { name: "Test" }, gearingAsk: 5, knockOutAbs: 80, strikeAbs: 80, coverRatio: 0.1, quote: { bid: 1, ask: 1.01 } });
+    A.onvistaFinder = (typ, wert, q, id) => antw(id, { total: 3, list: [eintrag("TST001", "https://www.onvista.de/derivate/Knock-Outs/TST001"), eintrag("TST002", "https://boese.example/x"), eintrag("TST003", "")] });
+    ui.rechner = { broker: "zertifikat", richtung: "long", hebel: "5", einstieg: "100", ovBasis: { typ: "STOCK", wert: "TEST", name: "Test" } }; ui.finderListe = null;
+    await finderSuchen();
+    const c = document.createElement("div"); c.innerHTML = zertFinder();
+    const links = [...c.querySelectorAll("a[href]")].filter((a) => /Onvista/.test(a.textContent));
+    pruefe(ui.finderListe?.l?.length === 3 && links.length === 1 && links[0].getAttribute("href") === "https://www.onvista.de/derivate/Knock-Outs/TST001"
+      && links[0].target === "_blank" && /noopener/.test(links[0].rel) && !/boese/.test(c.innerHTML), `Block 2.1 Onvista-Link: ${ui.finderListe?.l?.length} Treffer, ${links.map((a) => a.getAttribute("href")).join(" ")}`);
+    // 3.1 Krypto-Paar XRP/EUR -> XRP/CHF: Waehrung + Symbol folgen dem Paar
+    A.verlauf = (t, id) => antw(id, { chart: { result: [{ meta: { regularMarketPrice: t === "XRP-CHF" ? 2.5 : 2, currency: t.split("-")[1] }, timestamp: [1764000000, 1764086400], indicators: { quote: [{ close: [2.4, 2.5] }] } }] } });
+    ui.rechner = { broker: "kraken", richtung: "long", basis: "frei", waehrung: "EUR", basisFrei: { name: "XRP EUR", symbol: "XRP-EUR", punkte: [] } };
+    ui.rechnerOffen = true; ui.notizReiter = "derivate"; zeige("notizen");
+    const pb = document.querySelector('[data-rechner-paar="CHF"]');
+    pb?.click(); await new Promise((r) => setTimeout(r, 300));
+    pruefe(pb && ui.rechner.waehrung === "CHF" && ui.rechner.basisFrei?.symbol === "XRP-CHF" && /CHF/.test(ui.rechner.basisFrei?.name || "") && ui.rechner.kursJetzt === 2.5,
+      `Block 3.1 Paarwechsel: ${!!pb} ${ui.rechner.waehrung} ${ui.rechner.basisFrei?.symbol} ${ui.rechner.kursJetzt}`);
+    // 3.2 Spot/Hebel-Umschalter: Wahl wechselt den Broker und bleibt als Einstellung
+    const markt0 = EIN().rechnerMarkt;
+    ui.rechner = { broker: "kraken", richtung: "long", einstieg: "100" }; zeige("notizen");
+    document.querySelector('[data-rechner-markt="spot"]')?.click();
+    const nachSpot = [hebelBroker(ui.rechner).spot, EIN().rechnerMarkt];
+    document.querySelector('[data-rechner-markt="hebel"]')?.click();
+    pruefe(nachSpot[0] === true && nachSpot[1] === "spot" && ui.rechner.broker === "kraken" && EIN().rechnerMarkt === "hebel", `Block 3.2 Spot/Hebel: ${nachSpot} → ${ui.rechner.broker} ${EIN().rechnerMarkt}`);
+    if (markt0 === undefined) delete S.einstellungen.rechnerMarkt; else S.einstellungen.rechnerMarkt = markt0;
+    A.onvistaFinder = ofAlt; A.verlauf = vAlt; ui.rechner = null; ui.rechnerOffen = false; ui.notizReiter = null; ui.finderListe = null;
   }
   // zweites Aktualisieren: keine neue Suche mehr (Art + ISIN gemerkt)
   const vorher = window.__aufrufe.filter((a) => a.startsWith("onvistaSuche")).length;

@@ -2,6 +2,10 @@
 
 Alle Versionen sind **Alpha** (Testphase). Neueste oben.
 
+## 0.88 – 01.12.2026 – Fehlerbehebungen
+- 🌍 Dividenden-Monat in Englisch richtig: Der Dividenden-Kalender zeigt den Monat jetzt in jedem Monat übersetzt („Dividends December“ statt „Dividenden December“).
+- 📰 News aus allen eigenen Depots: News und Ad-hoc-Abos nehmen jetzt Werte aus allen eigenen Depots, nicht nur aus dem gerade offenen. Beobachtete Depots bleiben außen vor (außer das offene).
+
 ## 0.87 – 24.11.2026 – Fehlerbehebungen
 - 🔢 Rechner: Werte aus einer Position werden in Englisch nicht mehr ×1000 übernommen, Ø-Einstand und Kurs mit allen Stellen (auch DOGE, SHIB); „0.005“ bleibt 0,005.
 - 🙈 „Beträge aus“: Einsatz, Max.-Verlust und Ordergebühr im Hebel-Rechner verdeckt, Kurse in den Kacheln folgen „Kurse verbergen“; Hebel-Notizen speichern nur noch Kurse und Prozente.
