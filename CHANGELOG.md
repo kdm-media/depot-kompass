@@ -2,6 +2,16 @@
 
 Alle Versionen sind **Alpha** (Testphase). Neueste oben.
 
+## 0.90 – 01.12.2026 – Sparpläne, Aktiensplit, Chartmarken, Tablet
+- 🎯 Gekaufte Hebelprodukte (Knock-out, Turbo, Mini-Future): Kurs ist jetzt der Geldkurs des Emittenten (Onvista), dazu Hebel, Knock-out mit Abstand, Basiswert, Bezugsverhältnis und rechnerischer Wert. Break-even mit Gebühren als Kurs des Basiswerts und nötige Bewegung in %. Vor- und nachbörslich: Zertifikat rechnerisch, G/V und ob der Break-even schon erreicht ist. Alle Angaben von Hand korrigierbar.
+- ⚡ Ad-hoc auf Englisch: Steht die App auf Englisch, sucht sie Ad-hoc-Meldungen zusätzlich in englischen Quellen – dieselbe Meldung kommt trotzdem nur einmal.
+- ✂️ Aktiensplit als Buchungsart: Verhältnis eingeben (z. B. 4:1 oder 1:10) – die Stückzahl wird am Split-Tag umgerechnet, der Einstand bleibt gleich.
+- 🔁 Sparpläne: unter Mehr → Buchungen anlegen (Sparrate, Tag im Monat). Jede Ausführung kommt als Vorschlag, gebucht wird erst nach deiner Bestätigung mit dem Kurs. Der Broker-Export ersetzt sie später automatisch.
+- 🐞 Fehler-Hinweis: Gab es seit dem letzten Mal technische Fehler, zeigt die Übersicht einen Hinweis mit „Bericht ansehen“. Gesendet wird nie automatisch.
+- 📐 Chartmarken-Vorschlag: Im Detail einer Aktie oder eines ETFs rechnet die App aus dem Jahres-Chart Unterstützungen, Widerstände und gleitende Durchschnitte – nur Marken, keine Prognose.
+- 📱 Tablet, Faltgerät und Querformat: breitere Ansicht auf großen Bildschirmen, kompakte Leiste im Querformat, Fenstergröße frei veränderbar ohne Neustart der App.
+- 🖥️ Desktop: Aktualisieren mit einem Befehl (aktualisieren.sh bzw. aktualisieren.ps1 im Ordner desktop).
+
 ## 0.89 – 01.12.2026 – Rechner-Währungen, Binance, Ad-hoc
 - 💱 Rechner in Franken, Pfund, Kanada-Dollar und USDT: rechnen jetzt mit eigenem Zeichen und eigenem Kurs zum Euro statt als Dollar.
 - 📥 Binance-Import: Käufe und Verkäufe gegen USDT/USDC lassen sich per Knopf in Euro umrechnen (Tageskurs vom Handelstag, nur auf Knopfdruck).

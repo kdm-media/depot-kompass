@@ -866,8 +866,11 @@ async function newsLaden() {
   const abo = adhocAbo();
   for (const [begriff, z] of mitGoogle ? ziele.filter(([, w]) => abo.has(w.name)) : []) {
     meldung("Lade Ad-hoc-Meldungen …");
-    const g = await holen("rss", "https://news.google.com/rss/search?hl=de&gl=DE&ceid=DE:de&q=" + encodeURIComponent(`"${begriff}" (ad-hoc OR "ad hoc" OR Insiderinformation)`));
-    for (const x of rssEintraege(g)) if (ADHOC_RE.test(x.titel)) neu.push({ ...x, quelle: "Google News", bezug: z.name, sprache: "de", adhoc: true });
+    // 0.90 (F6): bei Englisch zusaetzlich englische Quellen - Doppelte fallen unten ueber den Titel-Schluessel raus
+    for (const [hl, q] of adhocSuchen(begriff)) {
+      const g = await holen("rss", "https://news.google.com/rss/search?" + hl + "&q=" + encodeURIComponent(q));
+      for (const x of rssEintraege(g)) if (ADHOC_RE.test(x.titel)) neu.push({ ...x, quelle: "Google News", bezug: z.name, sprache: hl.startsWith("hl=en") ? "en" : "de", adhoc: true });
+    }
   }
   // Doppelte Titel raus, neueste zuerst, hoechstens 200 behalten
   const gesehen = new Set(), alle = [];
@@ -2262,7 +2265,7 @@ async function hebelBasisSuchen() {
   if (!ui.rechnerTreffer.length) meldung(!j ? "Keine Verbindung." : art === "alle" ? "Nichts gefunden." : "Nichts gefunden – andere Art wählen oder „Alle“.");
   zeichnen();
 }
-async function hebelBasisWaehlen(i) {
+async function hebelBasisWaehlen(i, opt) {
   const t = (ui.rechnerTreffer || [])[i];
   if (!t) return;
   meldung("Lade Kurs …");
@@ -2270,6 +2273,8 @@ async function hebelBasisWaehlen(i) {
   const ts = v?.timestamp || [], c = v?.indicators?.quote?.[0]?.close || [];
   const punkte = ts.map((x, n) => [new Date(x * 1000).toISOString().slice(0, 10), c[n]]).filter((p) => p[1] != null);   // 0.70: ganzes Jahr behalten (Zeitraum-Knoepfe)
   const kurs = v?.meta?.regularMarketPrice ?? punkte.at(-1)?.[1];
+  // 0.90: Paarwechsel (z. B. XRP/CAD), den Yahoo nicht kennt - altes Paar und alte Waehrung behalten statt alten Kurs in neuer Waehrung
+  if (opt?.nurMitKurs && !(kurs > 0)) { opt.zurueck?.(); ui.rechnerTreffer = null; zeichnen(); return meldung("Für dieses Paar gibt es keinen Kurs – das bisherige Paar bleibt."); }
   const r = ui.rechner ||= { richtung: "long" };
   r.basisFrei = { name: t.name, symbol: t.symbol, waehrung: v?.meta?.currency || "", punkte }; r.basis = "frei";
   if (!r.waehrung && !EIN().rechnerWaehrung && HEBEL_WAEHRUNGEN.includes(String(v?.meta?.currency || "").toUpperCase())) r.waehrung = String(v.meta.currency).toUpperCase();
@@ -2292,9 +2297,10 @@ document.addEventListener("click", (ev) => {
   if (!b || !r?.basisFrei) return;
   const p = hebelKryptoPaar(r.basisFrei.symbol), q = b.dataset.rechnerPaar;
   if (!p || p[1] === q) return;
+  const altW = r.waehrung;
   r.waehrung = HEBEL_WAEHRUNGEN.includes(q) ? q : r.waehrung;
   ui.rechnerTreffer = [{ symbol: p[0] + "-" + q, name: String(r.basisFrei.name || p[0]).replace(/\b(EUR|USD|CAD|CHF|GBP)\b/, q), typ: "krypto" }];
-  hebelBasisWaehlen(0);
+  hebelBasisWaehlen(0, { nurMitKurs: true, zurueck: () => { r.waehrung = altW; } });
 });
 // 0.85 (Verbesserungs-Loop 3.2): Hebel oder Spot direkt waehlen, die Wahl bleibt fuer neue Rechnungen
 document.addEventListener("click", (ev) => {
@@ -2629,6 +2635,12 @@ const HINWEIS_STD = { an: false, kurse: true, schwelle: 5, earnings: true, ergeb
   newsMax: 3, newsUmfang: "portfolio", adhoc: true };   // 0.85: Schlagzeilen hoechstens newsMax je Pruefung, Rest als Sammel-Meldung
 // 0.85 (Verbesserungs-Loop 4.4): Ad-hoc-Meldungen je Wert abonnieren (Namen in S.einstellungen.adhocAbo)
 const ADHOC_RE = /ad[- ]?hoc|insiderinformation|inside information/i;
+/** 0.90 (F6): Ad-hoc-Suchen je Sprache - Deutsch immer, bei Englisch zusaetzlich englische Quellen. */
+function adhocSuchen(begriff) {
+  const l = [["hl=de&gl=DE&ceid=DE:de", `"${begriff}" (ad-hoc OR "ad hoc" OR Insiderinformation)`]];
+  if (typeof sprache === "function" && sprache() === "en") l.push(["hl=en-US&gl=US&ceid=US:en", `"${begriff}" ("ad hoc" OR "inside information")`]);
+  return l;
+}
 const adhocAbo = () => new Set(EIN().adhocAbo || []);
 const hinweise = () => ({ ...HINWEIS_STD, ...(EIN().hinweise || {}) });
 
@@ -3498,6 +3510,7 @@ const WAS_NEU = {
            "👁️ Beträge aus gilt jetzt auch im Chart (graue Punkte statt Euro) und für die Stückzahl. Unter dem Chart: Zeitachse und wann Hoch und Tief waren.",
            "🕯️ Chart mit Kerzen und Volumen, neue Wochenansicht 1W, 5J zeigt Jahre, 1J Monate. Preisskala links, Einstieg lässt sich wie SL und TP mit dem Finger ziehen.",
            "💱 Neu in den Einstellungen: „Währung der Rechner“ (EUR, USD, CAD, CHF, GBP, USDT) – damit starten alle Rechner. Bei „Beträge aus + Kurse“ verbirgt der Hebel-Chart auch die Kurse."],
+  "0.90": ["⚡ Ad-hoc auf Englisch: Steht die App auf Englisch, sucht sie Ad-hoc-Meldungen zusätzlich in englischen Quellen – dieselbe Meldung kommt trotzdem nur einmal.", "✂️ Aktiensplit als Buchungsart: Verhältnis eingeben (z. B. 4:1 oder 1:10) – die Stückzahl wird am Split-Tag umgerechnet, der Einstand bleibt gleich.", "🔁 Sparpläne: unter Mehr → Buchungen anlegen (Sparrate, Tag im Monat). Jede Ausführung kommt als Vorschlag, gebucht wird erst nach deiner Bestätigung mit dem Kurs. Der Broker-Export ersetzt sie später automatisch.", "🐞 Fehler-Hinweis: Gab es seit dem letzten Mal technische Fehler, zeigt die Übersicht einen Hinweis mit „Bericht ansehen“. Gesendet wird nie automatisch.", "📐 Chartmarken-Vorschlag: Im Detail einer Aktie oder eines ETFs rechnet die App aus dem Jahres-Chart Unterstützungen, Widerstände und gleitende Durchschnitte – nur Marken, keine Prognose.", "📱 Tablet, Faltgerät und Querformat: breitere Ansicht auf großen Bildschirmen, kompakte Leiste im Querformat, Fenstergröße frei veränderbar ohne Neustart der App.", "🖥️ Desktop: Aktualisieren mit einem Befehl (aktualisieren.sh bzw. aktualisieren.ps1 im Ordner desktop)."],
   "0.89": ["💱 Rechner in Franken, Pfund, Kanada-Dollar und USDT: rechnen jetzt mit eigenem Zeichen und eigenem Kurs zum Euro statt als Dollar.", "📥 Binance-Import: Käufe und Verkäufe gegen USDT/USDC lassen sich per Knopf in Euro umrechnen (Tageskurs vom Handelstag, nur auf Knopfdruck).", "⚡ Ad-hoc-Meldungen: höchstens 3 je Prüfung, der Rest kommt als eine Sammelmeldung. Dieselbe Meldung aus zwei Quellen kommt nur einmal.", "🔔 Ad-hoc-Abo: Werte ohne Ticker zeigen „erst Ticker suchen“ statt eines Hakens, der nie etwas meldet.", "🧮 Hebel-Rechner: Der Regler zeigt 1,01 statt 1 – so wie gerechnet wird."],
   "0.88": ["🌍 Englisch: Dividenden-Kalender zeigt den Monat in jedem Monat richtig übersetzt („Dividends December“ statt „Dividenden December“).", "📰 News und Ad-hoc-Abos nehmen jetzt Werte aus allen eigenen Depots, nicht nur aus dem gerade offenen. Beobachtete Depots bleiben außen vor (außer das offene)."],
   "0.87": ["🔢 Rechner: Werte aus einer Position werden in Englisch nicht mehr ×1000 übernommen, Ø-Einstand und Kurs mit allen Stellen (auch DOGE, SHIB); „0.005“ bleibt 0,005.", "🙈 „Beträge aus“: Einsatz, Max.-Verlust und Ordergebühr im Hebel-Rechner verdeckt, Kurse in den Kacheln folgen „Kurse verbergen“; Hebel-Notizen speichern nur noch Kurse und Prozente.", "🔔 Benachrichtigungen: beobachtete Depots melden sich nicht mehr, keine doppelten Meldungen nach dem Aufräumen, Kleinstkurse mit genug Stellen, Alarm-Töne dauerhaft richtig.", "📞 Notruf- und Seelsorge-Nummern öffnen am Handy das Wählfeld.", "🧮 Hebel-Rechner merkt sich Spot/Hebel wieder über einen Neustart.", "🖥️ Desktop: PIN-Bremse gilt auch beim Aufheben der Sperre, Sperren nur mit gültiger Sitzung.", "🌍 Englisch: Fußtext im Hebel-Rechner (Spot, Zertifikat in anderer Währung) übersetzt.", "📱 Handy: Ton-Auswahl und Vergleichstabelle brechen Namen nicht mehr mitten im Wort um."],
@@ -3837,4 +3850,364 @@ function kryptoMarktKarte(iid, i) {
       <div class="klein">Stand ${new Date(m.stand).toLocaleString(LOC_DATUM(), { dateStyle: "short", timeStyle: "short" })} · offline gespeichert</div>
       ${knopf}
     </section>`;
+}
+
+// ------------------------------------------------------------ 0.90: Sparplaene (Vorschlag, immer bestaetigen)
+// D.sparplaene = [{ id, instrument, konto, betrag, gebuehr, tag (1-28), ab: "JJJJ-MM-TT", erledigt: ["JJJJ-MM", ...] }]
+// Faellige Ausfuehrungen werden nur VORGESCHLAGEN - gebucht wird erst nach "Buchen" mit dem Kurs aus der Abrechnung.
+// Kommt spaeter der Broker-Export, ersetzt er die vorgemerkte Buchung (+-4 Tage, Stueck +-5 %).
+function sparplanFaellig(d) {
+  const aus = [], h = heute();
+  for (const p of d.sparplaene || []) {
+    if (!p.ab || !(+p.betrag > 0)) continue;
+    let [j, m] = p.ab.slice(0, 7).split("-").map(Number);
+    const [hj, hm] = h.slice(0, 7).split("-").map(Number);
+    if ((hj - j) * 12 + hm - m > 12) { j = hj - 1; m = hm; }        // hoechstens 12 Monate zurueck
+    for (; j < hj || (j === hj && m <= hm); m === 12 ? (j++, m = 1) : m++) {
+      const ym = `${j}-${String(m).padStart(2, "0")}`, letzter = new Date(Date.UTC(j, m, 0)).getUTCDate();
+      const tag = `${ym}-${String(Math.min(+p.tag || 1, letzter)).padStart(2, "0")}`;
+      if (tag < p.ab || tag > h || (p.erledigt || []).includes(ym)) continue;
+      aus.push({ plan: p, datum: tag, ym, key: p.id + "|" + ym });
+    }
+  }
+  return aus;
+}
+
+function sparplanKarte() {
+  const plaene = D.sparplaene || [], faellig = sparplanFaellig(D);
+  const namen = Object.entries(D.instrumente).sort((a, c) => (a[1].name || a[0]).localeCompare(c[1].name || c[0], "de"));
+  const konten = [...new Set(D.buchungen.map((x) => x.konto).filter(Boolean))];
+  const nm = (iid) => (D.instrumente[iid] || {}).name || iid;
+  return `<h2>🔁 Sparpläne <span class="klein">${esc(D.name)}</span></h2>
+    <section class="karte liste">
+      ${faellig.map((x) => { const i = D.instrumente[x.plan.instrument] || {}; return `
+      <div class="zeile" style="grid-template-columns:minmax(0,1fr)">
+        <span style="min-width:0"><span class="titel">⏳ ${esc(nm(x.plan.instrument))} · ${eur(+x.plan.betrag)}</span>
+          <span class="unter">Sparplan fällig am <b>${datum(x.datum)}</b>${x.plan.konto ? ` · <span>${esc(x.plan.konto)}</span>` : ""} – bitte mit dem Kurs aus der Abrechnung bestätigen</span></span>
+        <div class="formular" style="padding:6px 0 0"><div class="zwei">
+          <label>Kurs je Stück in €<input data-spar-kurs="${esc(x.key)}" inputmode="decimal" value="${i.kurs != null ? String(rund(i.kurs, 4)).replace(".", ",") : ""}"></label>
+          <div class="knoepfe" style="align-items:end"><button class="knopf haupt" data-spar-buchen="${esc(x.key)}">✓ Buchen</button><button class="knopf" data-spar-skip="${esc(x.key)}">Überspringen</button></div>
+        </div></div>
+      </div>`; }).join("")}
+      ${plaene.map((p) => `
+      <div class="zeile" style="grid-template-columns:minmax(0,1fr) auto">
+        <span style="min-width:0"><span class="titel">${esc(nm(p.instrument))}</span>
+          <span class="unter"><b>${eur(+p.betrag)}</b> · Tag <b>${+p.tag}</b> im Monat · ab <b>${datum(p.ab)}</b>${p.konto ? ` · <span>${esc(p.konto)}</span>` : ""}${+p.gebuehr ? ` · Gebühr <b>${eur(+p.gebuehr)}</b>` : ""}</span></span>
+        <button class="knopf klein" data-spar-weg="${esc(p.id)}" aria-label="Sparplan löschen">🗑️</button>
+      </div>`).join("")}
+      ${!plaene.length ? `<p class="klein" style="margin:8px">Noch kein Sparplan. Die App merkt jede Ausführung als Vorschlag vor – gebucht wird erst, wenn du bestätigst.</p>` : ""}
+      ${namen.length ? `<details style="padding:0 12px 12px"><summary>＋ Sparplan anlegen</summary>
+        <form class="formular" id="sparplan-form" style="margin-top:8px">
+          <label>Wertpapier<select name="instrument">${namen.map(([id, i]) => `<option value="${esc(id)}">${esc(i.name || id)}</option>`).join("")}</select></label>
+          <div class="zwei"><label>Sparrate €<input name="betrag" inputmode="decimal" required placeholder="z. B. 25"></label>
+            <label>Gebühr € je Ausführung<input name="gebuehr" inputmode="decimal" placeholder="0"></label></div>
+          <div class="zwei"><label>Tag im Monat (1–28)<input name="tag" type="number" min="1" max="28" value="2" required></label>
+            <label>Ab<input type="date" name="ab" value="${heute()}" required></label></div>
+          <label>Konto / Depot<input name="konto" list="spar-konten" value="${esc(konten[0] || "")}"></label>
+          <datalist id="spar-konten">${konten.map((k) => `<option value="${esc(k)}">`).join("")}</datalist>
+          <button class="knopf haupt" type="submit">Sparplan speichern</button>
+        </form></details>` : ""}
+    </section>
+    <p class="klein">Vorgemerkte Sparplan-Käufe ersetzt der nächste Import des Broker-Exports automatisch (gleicher Wert, ±4 Tage, ±5 % Stück) – so entsteht nichts doppelt.</p>`;
+}
+
+document.addEventListener("submit", (e) => {
+  if (e.target.id !== "sparplan-form") return;
+  e.preventDefault();
+  const f = new FormData(e.target), betrag = zahl(f.get("betrag")), tag = Math.min(28, Math.max(1, Math.round(+f.get("tag") || 1)));
+  if (!(betrag > 0)) return meldung("Bitte eine Sparrate über 0 € eintragen.");
+  (D.sparplaene ??= []).push({ id: neueId("sp"), instrument: String(f.get("instrument")), konto: String(f.get("konto") || "").trim(),
+    betrag, gebuehr: zahl(f.get("gebuehr")) || 0, tag, ab: String(f.get("ab") || heute()), erledigt: [] });
+  sichern(); meldung("Sparplan gespeichert."); zeichnen();
+});
+
+document.addEventListener("click", (ev) => {
+  const x = ev.target.closest("[data-spar-buchen],[data-spar-skip],[data-spar-weg],[data-spar-zeigen],[data-fehler-zeigen],[data-fehler-weg]");
+  if (!x) return;
+  ev.preventDefault(); ev.stopImmediatePropagation();
+  if (x.dataset.sparZeigen != null) { ui.alle = false; oeffnen(x.dataset.sparZeigen); sichern(); zeige("buchungen"); return; }
+  if (x.dataset.fehlerZeigen != null || x.dataset.fehlerWeg != null) {
+    (S.einstellungen ??= {}).protokollGesehen = protokollLetzteZeit();
+    sichern();
+    return x.dataset.fehlerZeigen != null ? zeige("fehlerprotokoll") : zeichnen();
+  }
+  if (x.dataset.sparWeg) {
+    if (!confirm("Sparplan löschen? Schon gebuchte Käufe bleiben.")) return;
+    D.sparplaene = (D.sparplaene || []).filter((p) => p.id !== x.dataset.sparWeg); sichern(); return zeichnen();
+  }
+  const key = x.dataset.sparBuchen || x.dataset.sparSkip, f = sparplanFaellig(D).find((y) => y.key === key);
+  if (!f) return zeichnen();
+  if (x.dataset.sparBuchen) {
+    const kurs = zahl(document.querySelector(`[data-spar-kurs="${CSS.escape(key)}"]`)?.value);
+    if (!(kurs > 0)) return meldung("Bitte den Kurs aus der Abrechnung eintragen.");
+    const nr = D.buchungen.reduce((m, b) => Math.max(m, b.nr || 0), 0) + 1;
+    D.buchungen.push({ nr, quelle: "Sparplan", typ: "kauf", datum: f.datum, instrument: f.plan.instrument, konto: f.plan.konto || "",
+      stueck: rund(+f.plan.betrag / kurs, 6), kurs, gebuehr: +f.plan.gebuehr || 0, steuer: 0, betrag: null, einstand: null,
+      notiz: "Sparplan", ref: "spar:" + key, sparplan: true });
+    meldung("Sparplan-Kauf gebucht.");
+  } else meldung("Ausführung übersprungen.");
+  (f.plan.erledigt ??= []).push(f.ym);
+  sichern(); zeichnen();
+}, true);
+
+// ------------------------------------------------------------ 0.90: Hinweise beim Start (Sparplaene faellig, neue Fehler)
+function protokollLetzteZeit() {
+  return String(protokollText() || "").split("\n").filter((z) => z.includes(" | ")).map((z) => z.split(" | ")[0]).sort().pop() || "0";
+}
+function startHinweise() {
+  let aus = "";
+  const faellig = Object.entries(S.depots || {}).map(([id, d]) => [id, sparplanFaellig(d).length]).filter(([, n]) => n > 0);
+  if (faellig.length) {
+    const n = faellig.reduce((a, [, k]) => a + k, 0);
+    aus += `<section class="karte"><p style="margin:0">🔁 ${n === 1 ? "1 Sparplan-Ausführung wartet" : n + " Sparplan-Ausführungen warten"} auf deine Bestätigung.</p>
+      <button class="knopf" data-spar-zeigen="${esc(faellig[0][0])}" style="margin-top:8px">Ansehen</button></section>`;
+  }
+  // Fehler seit dem letzten Ansehen - ohne Netz-/Internet-aus-Meldungen (DK-01, DK-07); beim allerersten Mal nur merken, nicht melden
+  const ein = (S.einstellungen ??= {});
+  if (ein.protokollGesehen == null) { ein.protokollGesehen = protokollLetzteZeit(); return aus; }
+  const neu = String(protokollText() || "").split("\n").filter((z) => z.includes(" | ") && z.split(" | ")[0] > ein.protokollGesehen).join("\n");
+  const fehler = neu ? protokollAuswerten(neu).filter((e) => !["DK-01", "DK-07"].includes(e.code)) : [];
+  if (fehler.length) {
+    const n = fehler.reduce((a, e) => a + e.anzahl, 0);
+    aus += `<section class="karte"><p style="margin:0">🐞 Seit dem letzten Mal ${n === 1 ? "gab es 1 technischen Fehler" : "gab es " + n + " technische Fehler"} in der App. Bericht ansehen und – wenn du willst – selbst teilen. Es wird nichts automatisch gesendet.</p>
+      <div class="knoepfe" style="margin-top:8px"><button class="knopf" data-fehler-zeigen="1">Bericht ansehen</button><button class="knopf" data-fehler-weg="1">Ausblenden</button></div></section>`;
+  }
+  return aus;
+}
+
+// ------------------------------------------------------------ 0.90: Chartmarken-Vorschlag (Aktien/ETF, aus dem Jahres-Chart)
+// Rechnet nur aus den gespeicherten Wochenkursen (1 Jahr): Wendepunkte (Tiefs/Hochs), die nahe beieinander liegen (±3 %),
+// werden zu Zonen zusammengefasst; je mehr Beruehrungen, desto staerker. Dazu gleitende Durchschnitte. Keine Prognose.
+function chartMarken(i) {
+  const pkt = (i.verlauf?.punkte || []).filter((p) => p[1] > 0);
+  if (pkt.length < 20) return null;
+  const f = i.faktorEUR || 1, c = pkt.map((p) => p[1] * f), n = c.length, jetzt = i.kurs != null ? +i.kurs : c.at(-1);
+  const punkte = [];
+  for (let k = 2; k < n - 2; k++) {
+    const um = c.slice(k - 2, k + 3);
+    if (c[k] === Math.min(...um)) punkte.push({ wert: c[k], k, art: "tief" });
+    if (c[k] === Math.max(...um)) punkte.push({ wert: c[k], k, art: "hoch" });
+  }
+  const zonen = [];
+  for (const p of punkte.sort((a, b) => a.wert - b.wert)) {
+    const z = zonen.at(-1);
+    if (z && p.wert <= z.mittel * 1.03) { z.werte.push(p.wert); z.mittel = z.werte.reduce((a, b) => a + b, 0) / z.werte.length; z.letzte = Math.max(z.letzte, p.k); }
+    else zonen.push({ werte: [p.wert], mittel: p.wert, letzte: p.k });
+  }
+  const unter = zonen.filter((z) => z.mittel < jetzt * 0.995).sort((a, b) => b.mittel - a.mittel).slice(0, 2);
+  const ueber = zonen.filter((z) => z.mittel > jetzt * 1.005).sort((a, b) => a.mittel - b.mittel).slice(0, 2);
+  const gd = (w) => n >= w ? c.slice(-w).reduce((a, b) => a + b, 0) / w : null;
+  return { c, jetzt, n, unter, ueber, gd10: gd(10), gd40: gd(40), tief: Math.min(...c), hoch: Math.max(...c) };
+}
+
+function chartMarkenKarte(i) {
+  if (["Krypto", "Knock-out", "Mini-Future", "Optionsschein", "Perp"].includes(i.art)) return "";
+  const m = chartMarken(i);
+  if (!m) return "";
+  const zu = verstecktAuch("kurse"), kz = (v) => v == null || !isFinite(v) ? "–" : zu ? "•••" : fZahl.format(rund(v, v >= 100 ? 2 : 4)) + " €";
+  const stark = (z) => z.werte.length >= 3 ? "stark" : z.werte.length === 2 ? "mittel" : "schwach";
+  const abst = (v) => pct((v / m.jetzt - 1) * 100);
+  const linien = [...m.unter.map((z) => [z.mittel, "var(--plus)"]), ...m.ueber.map((z) => [z.mittel, "var(--minus)"]),
+                  ...(m.gd10 ? [[m.gd10, "var(--akzent)"]] : []), ...(m.gd40 ? [[m.gd40, "var(--warn)"]] : [])];
+  const alle = [...m.c, ...linien.map((l) => l[0])], lo = Math.min(...alle), hi = Math.max(...alle), pad = (hi - lo) * 0.06 || 1;
+  const B = 320, H = 130, y = (v) => (H - 6 - (v - (lo - pad)) / (hi - lo + 2 * pad) * (H - 12)).toFixed(1);
+  const svg = `<svg viewBox="0 0 ${B} ${H}" width="100%" class="fibochart" role="img" aria-label="Chartmarken">
+    ${linien.map(([v, farbe], k) => `<line x1="0" x2="${B}" y1="${y(v)}" y2="${y(v)}" stroke="${farbe}" stroke-width="1.3" ${k >= m.unter.length + m.ueber.length ? 'stroke-dasharray="2 3"' : 'stroke-dasharray="5 3"'}/>`).join("")}
+    <polyline points="${m.c.map((v, k) => `${(k / (m.n - 1) * B).toFixed(1)},${y(v)}`).join(" ")}" fill="none" stroke="var(--text)" stroke-width="1.4"/>
+    <circle cx="${B}" cy="${y(m.jetzt)}" r="3" fill="var(--akzent)"/></svg>`;
+  const zeile = (z, wort) => `<div><small>${wort} · ${stark(z)} (${z.werte.length}×)</small><b>${kz(z.mittel)}</b><small>${abst(z.mittel)}</small></div>`;
+  return `<h2>📐 Chartmarken-Vorschlag</h2>
+    <section class="karte">
+      ${svg}
+      <div class="kennzahlen">
+        ${m.unter.map((z) => zeile(z, "Unterstützung")).join("") || `<div><small>Unterstützung</small><b>${kz(m.tief)}</b><small>Jahrestief</small></div>`}
+        ${m.ueber.map((z) => zeile(z, "Widerstand")).join("") || `<div><small>Widerstand</small><b>${kz(m.hoch)}</b><small>Jahreshoch</small></div>`}
+        ${m.gd10 ? `<div><small>GD 10 Wochen (≈ 50 Tage)</small><b>${kz(m.gd10)}</b><small>${abst(m.gd10)}</small></div>` : ""}
+        ${m.gd40 ? `<div><small>GD 40 Wochen (≈ 200 Tage)</small><b>${kz(m.gd40)}</b><small>${abst(m.gd40)}</small></div>` : ""}
+      </div>
+      <p class="klein" style="margin-bottom:0">Aus den Wochenkursen des letzten Jahres gerechnet: Tiefs und Hochs, die nah beieinander liegen (±3 %), bilden eine Zone – je öfter berührt, desto stärker. Grün = Unterstützung, rot = Widerstand, gestrichelt = gleitende Durchschnitte. Nur Marken, keine Prognose, keine Anlageberatung – du entscheidest.</p>
+    </section>`;
+}
+
+// ------------------------------------------------------------ 0.90 (01.12.): gekauftes Hebelprodukt im Bestand
+// Kritik: Werte stimmten nicht ganz (letzter Börsenumsatz statt Geldkurs des Emittenten), Hebel fehlte, Break-even mit Gebühren
+// fehlte – auch vor-/nachbörslich, um früh zu sehen, ob es geklappt hat.
+// Quelle 1: Onvista-Derivatedaten (Geld/Brief des Emittenten, Knock-out, Basispreis, Bezugsverhältnis, Basiswert).
+// Quelle 2 (Onvista führt manche Turbos als „Anleihe“ ohne diese Daten): Richtung + Basispreis aus dem Namen, Basiswert-Kurs von
+// Yahoo, Bezugsverhältnis aus Preis und Abstand ermittelt (auf übliche Werte gerundet). Alles von Hand änderbar.
+// Rechnerischer Wert = Abstand Basiswert–Basispreis × Bezugsverhältnis ÷ Wechselkurs (ohne Aufgeld/Finanzierungskosten).
+const HEBEL_BESTAND = new Set(["Zertifikat", "Knock-out", "Mini-Future", "Optionsschein"]);
+const istHebelBestand = (i) => !!i && HEBEL_BESTAND.has(i.art) && !!(i.derivat || richtungAusName(i.onvistaName || i.name));
+const DERIVAT_WORT = /^(O\.?END|OPEN|END|O\.E\.|UNLIMITED|TURBO[A-Z]*|MINI|FUTURE|LONG|SHORT|CALL|PUT|AUF|ON|KO|KNOCK-?OUT|BULL|BEAR|FAKTOR|PRODUCTS|ZERTIFIKAT|WARRANT|OS|X?\d+X?)$/i;
+function derivatZahl(s) {
+  const t = String(s ?? "").trim(); if (!t) return null;
+  const n = /,/.test(t) ? +t.replace(/\./g, "").replace(",", ".") : +t;
+  return isFinite(n) && n > 0 ? n : null;
+}
+/** Aus dem Produktnamen: „VONTOBEL … TURBOP O.END NVIDIA 224,76“ -> short, Basispreis 224,76, Basiswert „NVIDIA“. */
+function derivatAusName(name) {
+  const n = String(name || "").replace(/\s+/g, " ").trim();
+  const m = n.match(/\s(\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?)$/);
+  const vor = (m ? n.slice(0, m.index) : n).split(" "), basis = [];
+  for (let k = vor.length - 1; k >= 0 && basis.length < 4; k--) { if (DERIVAT_WORT.test(vor[k])) break; basis.unshift(vor[k]); }
+  return { richtung: richtungAusName(n), basispreis: m ? derivatZahl(m[1]) : null, basisName: m && basis.length ? basis.join(" ") : "" };
+}
+function bvRunden(x) { for (const v of [0.001, 0.01, 0.1, 1, 10, 100]) if (Math.abs(x / v - 1) < 0.15) return v; return rund(x, 4); }
+function derivatFx(w) {
+  const e = EIN();
+  if (!w || w === "EUR") return 1;
+  if (w === "USD") return e.eurUsd?.kurs > 0 ? e.eurUsd.kurs : null;
+  return e.eurFx?.[w]?.kurs > 0 ? e.eurFx[w].kurs : null;
+}
+async function basisTickerSuchen(d) {
+  const such = async (q) => ((await kursHolen(q, "suche"))?.quotes || []).filter((x) => x.symbol && !/\.TWO$/.test(x.symbol));
+  let s = d.basisIsin ? await such(d.basisIsin) : [];
+  if (!s.length && d.basisName) s = await such(d.basisName);
+  const w = d.waehrung || "";
+  const heim = w === "EUR" ? s.find((x) => /\.(DE|F)$/.test(x.symbol)) : s.find((x) => !x.symbol.includes(".") || x.symbol.startsWith("^"));
+  return (heim || s[0])?.symbol || "";
+}
+function basisHeute(ticker) {
+  return new Promise((ok) => {
+    if (!APP?.chartZeitraum || !ticker) return ok(null);
+    const id = Math.random().toString(36).slice(2).replace(/[^a-z0-9]/g, "");
+    kursWarten[id] = ok; APP.chartZeitraum(ticker, "1t", id); setTimeout(() => window.kursAntwort(id, ""), 20000);
+  });
+}
+/** Holt alles für ein gekauftes Hebelprodukt und legt es in i.derivat ab. Geldkurs (falls Onvista ihn kennt) wird der Kurs der Position. */
+async function derivatAktualisieren(i) {
+  if (!APP || !i) return null;
+  const d = (i.derivat ||= {});
+  if (!i.onvistaName && istIsin(i.isin) && APP.onvistaSuche) {
+    const x = ((await kursHolen(i.isin, "onvistaSuche"))?.list || []).find((y) => y.isin === i.isin);
+    if (x?.name) i.onvistaName = x.name;
+  }
+  if (APP.onvistaDerivat && istIsin(i.isin)) {
+    const j = await kursHolen(i.isin, "onvistaDerivat"), u = j?.derivativesUnderlyingList?.list?.[0];
+    if (u) {
+      const bar = (t) => (u.derivativesBarrierList?.list || []).find((b) => b.typeBarrier === t)?.barrier ?? null, det = j.derivativesDetails || {};
+      Object.assign(d, { quelle: "onvista", geld: j.bid?.last ?? j.quote?.bid ?? null, brief: j.ask?.last ?? j.quote?.ask ?? null,
+        ko: bar("KNOCK_OUT"), basispreis: bar("STRIKE") ?? bar("KNOCK_OUT"), bv: +u.coverRatio || null,
+        basisName: u.instrument?.name || u.shortName || d.basisName || "", basisIsin: u.instrument?.isin || "", waehrung: u.isoCurrency || "",
+        richtung: det.nameExerciseRight === "PUT" ? "short" : det.nameExerciseRight === "CALL" ? "long" : d.richtung,
+        emittent: j.derivativesIssuer?.name || "", quanto: !!det.quanto, zeit: j.bid?.datetimeLast || j.quote?.datetimeBid || "" });
+      if (d.geld > 0) { i.kurs = d.geld; i.kursDatum = String(d.zeit || "").slice(0, 10) || heute(); i.kursQuelle = "Onvista · Geldkurs " + (d.emittent || "Emittent"); }
+    }
+  }
+  if (d.quelle !== "onvista") {
+    const n = derivatAusName(i.onvistaName || i.name);
+    // kein Hebelprodukt erkennbar (z. B. Index-Zertifikat ohne Long/Short) und nichts von Hand: nichts anlegen
+    if (!n.richtung && !i.richtung && !d.richtung && !d.basispreisHand) { delete i.derivat; return null; }
+    d.quelle = "name"; d.richtung ||= n.richtung; d.basispreis ??= n.basispreis; d.basisName ||= n.basisName;
+  }
+  d.richtung ||= i.richtung || richtungAusName(i.name) || "long";
+  if (!d.basisTicker && (d.basisIsin || d.basisName)) d.basisTicker = await basisTickerSuchen(d);
+  const j = await basisHeute(d.basisTicker), r = j?.chart?.result?.[0], m = r?.meta;
+  if (m?.regularMarketPrice > 0) {
+    const zu = r.indicators?.quote?.[0]?.close || [], z = (r.timestamp || []).map((t, k) => [t, zu[k]]).filter((x) => x[1] > 0), letzt = z.at(-1), tp = m.currentTradingPeriod;
+    let aus = null;
+    if (letzt && tp?.regular && tp?.post && (letzt[0] >= tp.post.start || letzt[0] < tp.regular.start) && Math.abs(letzt[1] / m.regularMarketPrice - 1) > 1e-6)
+      aus = { kurs: letzt[1], zeit: letzt[0], art: letzt[0] >= tp.post.start ? "nach" : "vor" };
+    Object.assign(d, { basisKurs: m.regularMarketPrice, basisZeit: m.regularMarketTime || null, basisWaehrung: m.currency || d.waehrung || "", ausser: aus });
+  }
+  d.fx = derivatFx(d.basisWaehrung || d.waehrung);
+  const x = derivatRechnung(i, null);
+  d.hebel = x?.hebel ?? null; d.stand = new Date().toISOString();
+  return d;
+}
+/** Rechnung: Hebel, Abstand Knock-out, Break-even im Basiswert (mit Gebühren), vor-/nachbörsliche Lage. Reine Funktion. */
+function derivatRechnung(i, p) {
+  const d = i?.derivat; if (!d) return null;
+  const long = d.richtung !== "short", K = zahl(d.basispreisHand) || d.basispreis, KO = zahl(d.koHand) || d.ko || K, U = d.basisKurs, fx = d.fx;
+  const C = d.geld > 0 ? d.geld : i.kurs;
+  if (!(K > 0) || !(U > 0)) return { unvollstaendig: true, long, K, KO, U, C };
+  const abst = long ? U - K : K - U;
+  let bv = zahl(d.bvHand) || d.bv || null, bvErmittelt = false;
+  if (!(bv > 0) && C > 0 && abst > 0 && fx > 0) { bv = bvRunden(C * fx / abst); bvErmittelt = true; }
+  const r = bv > 0 && fx > 0 ? bv / fx : C > 0 && abst > 0 ? C / abst : null;   // € je 1 Einheit Basiswert
+  const fair = r ? Math.max(0, abst) * r : null, hebel = r && C > 0 && abst > 0 ? U * r / C : null;
+  const koAbst = KO > 0 ? (long ? U - KO : KO - U) / U * 100 : null;
+  const be = p ? breakEven(p) : null;
+  let uBE = null, uBEpct = null;
+  if (be?.kursBE > 0 && r) { uBE = long ? K + be.kursBE / r : K - be.kursBE / r; uBEpct = (uBE / U - 1) * 100; }
+  let aus = null;
+  if (d.ausser?.kurs > 0 && r) {
+    const U2 = d.ausser.kurs, C2 = Math.max(0, (long ? U2 - K : K - U2) * r), f = (be?.gebuehr || 0) / 100;
+    const wert2 = p?.stueck > 0 ? C2 * p.stueck * (1 - f) : null;
+    aus = { ...d.ausser, pct: (U2 / U - 1) * 100, C2, gvPct: wert2 != null && p.einstand > 0 ? (wert2 / p.einstand - 1) * 100 : null,
+      erreicht: uBE != null ? (long ? U2 >= uBE : U2 <= uBE) : null, fehlt: uBE != null ? (uBE / U2 - 1) * 100 : null, ko: KO > 0 && (long ? U2 <= KO : U2 >= KO) };
+  }
+  return { long, K, KO, U, C, bv, bvErmittelt, r, fair, hebel, koAbst, uBE, uBEpct, be, aus, ko: KO > 0 && (long ? U <= KO : U >= KO) };
+}
+function derivatKarte(p, i) {
+  if (!istHebelBestand(i)) return "";
+  const d = i.derivat || {}, x = derivatRechnung(i, p), w = d.basisWaehrung || d.waehrung || "", id = esc(i.isin || i.name || "");
+  const bk = (v) => v == null || !(v > 0) ? "–" : verstecktAuch("kurse") ? ZU : fZahl.format(rund(v, v >= 100 ? 2 : 4)) + (w ? " " + w : "");
+  const zelle = (t, v, cls = "") => `<div><small>${t}</small><b class="${cls}">${v}</b></div>`;
+  const name = `<b data-kein-tr>${esc(d.basisName || "–")}</b>`;
+  const feld = (k, t, ph) => `<label>${t}<input data-derivat-feld="${k}" data-derivat-id="${id}" value="${esc(d[k] || "")}" placeholder="${ph}"></label>`;
+  let haupt = "";
+  if (!x || x.unvollstaendig) {
+    haupt = `<p class="klein" style="margin:6px 0 0">Für Hebel und Break-even fehlen noch Angaben (Basispreis oder Kurs des Basiswerts). Unter „Angaben zum Produkt“ eintragen oder „Daten holen“ tippen.</p>`;
+  } else {
+    // steigen: Basiswert muss sich noch in die Gewinnrichtung bewegen; sonst Puffer
+    const steigen = x.uBE != null && (x.long ? x.uBE > x.U : x.uBE < x.U);
+    const beText = x.long ? (steigen ? "Basiswert muss steigen auf" : "Basiswert darf fallen bis") : (steigen ? "Basiswert muss fallen auf" : "Basiswert darf steigen bis");
+    const a = x.aus;
+    haupt = `<div class="kennzahlen">
+        ${zelle("Hebel ca.", x.hebel ? fPct.format(rund(x.hebel, 2)) + "×" : "–")}
+        ${zelle("Knock-out", bk(x.KO))}
+        ${zelle("Abstand zum Knock-out", x.koAbst != null ? pct(x.koAbst).replace("+", "") : "–", x.koAbst != null && x.koAbst < 5 ? "minus-t" : "")}
+        ${zelle("Basiswert (Schluss)", bk(x.U))}
+        ${zelle("Bezugsverhältnis", x.bv ? fZahl.format(x.bv) + (x.bvErmittelt ? " *" : "") : "–")}
+        ${zelle("Rechnerischer Wert", x.fair != null ? kursE(x.fair) : "–")}
+        ${d.geld > 0 ? zelle("Geld / Brief", kursE(d.geld) + " / " + (d.brief > 0 ? kursE(d.brief) : "–")) : ""}
+      </div>
+      ${x.ko ? `<p class="minus-t" style="margin:6px 0 0"><b>💥 Der Basiswert liegt jenseits der Knock-out-Schwelle.</b></p>` : ""}
+      ${x.uBE != null ? `<div class="be-karte" style="margin-top:8px"><p style="margin:0"><b>🧮 Break-even mit Gebühren</b></p>
+        <div class="kennzahlen">${zelle(beText, bk(x.uBE))}${zelle(steigen ? "Nötige Bewegung" : "Puffer", pct(x.uBEpct), (steigen ? "minus" : "plus") + "-t")}</div></div>` : ""}
+      ${a ? `<div class="be-karte" style="margin-top:8px"><p style="margin:0"><b>${a.art === "vor" ? "🌅 Vorbörslich" : "🌙 Nachbörslich"}</b> <span class="klein">${new Date(a.zeit * 1000).toLocaleTimeString(LOC_DATUM(), { hour: "2-digit", minute: "2-digit" })}</span></p>
+        <div class="kennzahlen">${zelle("Basiswert", bk(a.kurs))}${zelle("Veränderung", pct(a.pct), vz(a.pct) + "-t")}${zelle("Zertifikat rechnerisch", kursE(a.C2))}${a.gvPct != null ? zelle("G/V rechnerisch", pct(a.gvPct), vz(a.gvPct) + "-t") : ""}</div>
+        <p style="margin:4px 0 0"><b class="${a.ko ? "minus" : a.erreicht ? "plus" : "warn"}-t">${a.ko ? "💥 jenseits Knock-out" : a.erreicht ? "✅ Break-even erreicht" : a.erreicht === false ? "⏳ noch nicht am Break-even" : ""}</b>${a.erreicht === false && !a.ko && a.fehlt != null ? ` <span class="klein">es fehlen ${pct(Math.abs(a.fehlt)).replace("+", "")}</span>` : ""}</p></div>`
+        : `<p class="klein" style="margin:6px 0 0">Vor-/nachbörslich: gerade kein Kurs (gibt es nur rund um die US-Handelszeit).</p>`}`;
+  }
+  return `<section class="karte" id="derivat-karte">
+    <p style="margin:0"><b>🎯 Hebelprodukt</b> <span class="klein">${x?.long === false || d.richtung === "short" ? "Short auf" : "Long auf"}</span> ${name}</p>
+    ${haupt}
+    <p class="klein" style="margin:8px 0 0"><span>Rechnerisch aus dem Basiswert, ohne Aufgeld und Finanzierungskosten – der Kurs beim Emittenten kann etwas abweichen.</span>${x?.bvErmittelt ? ` <span>* Bezugsverhältnis aus Preis und Abstand ermittelt.</span>` : ""} <span>Kurse: Onvista, Yahoo. Keine Anlageberatung.</span></p>
+    <details class="legende" style="margin-top:6px"><summary>✎ Angaben zum Produkt</summary>
+      <div class="zwei">${feld("basisTicker", "Basiswert (Yahoo-Ticker)", "z. B. NVDA")}${feld("basispreisHand", "Basispreis", d.basispreis ? fZahl.format(d.basispreis) : "z. B. 224,76")}</div>
+      <div class="zwei">${feld("koHand", "Knock-out", d.ko ? fZahl.format(d.ko) : "leer = Basispreis")}${feld("bvHand", "Bezugsverhältnis", d.bv ? fZahl.format(d.bv) : "z. B. 0,1")}</div>
+      <label>Richtung<select data-derivat-feld="richtung" data-derivat-id="${id}"><option value="long" ${d.richtung !== "short" ? "selected" : ""}>Long</option><option value="short" ${d.richtung === "short" ? "selected" : ""}>Short</option></select></label>
+    </details>
+    <div class="knoepfe" style="margin-top:6px"><button class="knopf" type="button" data-derivat-holen="${id}">🔄 Daten holen</button></div>
+  </section>`;
+}
+function derivatInstrument(id) { return Object.values(D.instrumente).find((i) => (i.isin || i.name || "") === id) || null; }
+document.addEventListener("click", async (ev) => {
+  const k = ev.target.closest?.("[data-derivat-holen]"); if (!k) return;
+  const i = derivatInstrument(k.dataset.derivatHolen); if (!i) return;
+  if (!APP) return meldung("Kurse gibt es nur in der App.");
+  if (netzGesperrt()) return;
+  meldung("Hole Daten zum Hebelprodukt …"); await derivatAktualisieren(i); sichernAlle(); zeichnen();
+  meldung(i.derivat?.basisKurs > 0 ? "Hebelprodukt aktualisiert." : "Kein Kurs für den Basiswert – Ticker unter „Angaben zum Produkt“ prüfen.");
+});
+document.addEventListener("change", (ev) => {
+  const f = ev.target.dataset?.derivatFeld; if (!f) return;
+  const i = derivatInstrument(ev.target.dataset.derivatId); if (!i) return;
+  const d = (i.derivat ||= {}), v = String(ev.target.value || "").trim();
+  if (f === "basisTicker") { d.basisTicker = v.toUpperCase(); d.basisKurs = null; d.ausser = null; }
+  else d[f] = v;
+  sichern(); zeichnen();
+});
+// Nach „Kurse aktualisieren“ (Aufruf in app.js, beide Erfolgswege): gekaufte Hebelprodukte (alle Depots) mit Geldkurs,
+// Hebel und Basiswert ergaenzen. Kein Umhuellen von kurseAktualisieren: extras.js laedt VOR app.js.
+async function hebelBestandAktualisieren() {
+  if (!APP || ui.gesperrt || sicherheitStatus().netzAus) return 0;
+  const liste = Object.values(S.depots).flatMap((dp) => Object.values(dp.instrumente)).filter((i) => HEBEL_BESTAND.has(i.art) && (istHebelBestand(i) || istIsin(i.isin)));
+  for (const [k, i] of liste.entries()) {
+    meldung(`Hebelprodukte ${k + 1}/${liste.length} …`);
+    try { await derivatAktualisieren(i); } catch (e) { /* ein Produkt darf die anderen nicht aufhalten */ }
+  }
+  return liste.filter(istHebelBestand).length;
 }

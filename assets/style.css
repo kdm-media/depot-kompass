@@ -268,3 +268,30 @@ input[type="range"] { accent-color: var(--akzent); }
 /* 0.79: KI-Knopf nur mit eingeschalteter KI - Leiste dann mit 5 Feldern */
 .leiste.ohne-ki { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .leiste button[hidden] { display: none; }
+
+/* 0.90 (F8): grosse Bildschirme (Tablet, Faltgeraet, Fenster frei veraenderbar ab Android 16) und Querformat.
+   Inhalt waechst mit, bleibt aber lesbar; Leiste, Plus-Knopf und Meldung richten sich am Inhalt aus. */
+@media (min-width: 900px) {
+  main { max-width: 1040px; padding: 8px 28px 32px; }
+  .kopf { padding-left: max(16px, calc(50vw - 520px)); padding-right: max(16px, calc(50vw - 520px)); }
+  .leiste { left: 50%; right: auto; width: min(1040px, 100%); transform: translateX(-50%); border: 1px solid var(--linie); border-bottom: 0; border-radius: 18px 18px 0 0; }
+  .fab { right: max(18px, calc(50vw - 520px + 18px)); }
+  #meldung { left: 50%; right: auto; width: min(640px, 90vw); transform: translateX(-50%); }
+  .kennzahlen { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+  .leiste button { font-size: 12px; }
+}
+@media (min-width: 1400px) {
+  main { max-width: 1240px; }
+  .kopf { padding-left: calc(50vw - 620px); padding-right: calc(50vw - 620px); }
+  .leiste { width: 1240px; }
+  .fab { right: calc(50vw - 620px + 18px); }
+}
+/* Querformat auf dem Handy: niedrige Hoehe - Leiste und Plus-Knopf kompakter, damit mehr Inhalt sichtbar bleibt */
+@media (orientation: landscape) and (max-height: 520px) {
+  .leiste { padding: 2px 4px 4px; }
+  .leiste button { min-height: 40px; flex-direction: row; justify-content: center; gap: 6px; }
+  .leiste svg { width: 20px; height: 20px; }
+  .fab { bottom: 58px; width: 50px; height: 50px; }
+  #meldung { bottom: 62px; }
+  body { padding-bottom: 56px; }
+}

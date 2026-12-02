@@ -14,7 +14,7 @@ const TYPEN = { kauf: "Kauf", verkauf: "Verkauf", einbuchung: "Einbuchung (Start
                 ausbuchung: "Ausbuchung", dividende: "Dividende",
                 einzahlung: "Einzahlung", auszahlung: "Auszahlung", karte: "Kartenzahlung",
                 zinsen: "Zinsen", gebuehr: "Kontogebühr", bonus: "Bonus/Gutschrift",
-                verlust: "Verlust (z. B. Challenge)" };
+                verlust: "Verlust (z. B. Challenge)", split: "Aktiensplit" };
 // Kontobewegungen: Geld, kein Wertpapier. betrag ist VORZEICHENRICHTIG
 // (+ rein, − raus), damit der Kontostand eine einfache Summe ist.
 const KONTO_TYPEN = new Set(["einzahlung", "auszahlung", "karte", "zinsen", "gebuehr", "bonus", "verlust"]);
@@ -119,6 +119,25 @@ function bestand() {
     }
   }
   return pos;
+}
+
+/** 0.90: Anzeige-Name einer Buchungsart (Split ist intern eine Einbuchung mit Einstand 0). */
+function typName(b) { return b.split ? "Aktiensplit " + b.split : TYPEN[b.typ] || b.typ; }
+
+/** 0.90: "4:1" -> Faktor 4, "1:10" -> 0,1 (neu:alt). Auch "4-fuer-1", "4/1", "4". */
+function splitVerhaeltnis(s) {
+  const m = String(s || "").trim().replace(/,/g, ".").match(/^(\d+(?:\.\d+)?)\s*(?:[:\/x×-]|für|for|fuer)?\s*(\d+(?:\.\d+)?)?$/i);
+  if (!m) return null;
+  const neu = +m[1], alt = m[2] != null ? +m[2] : 1;
+  if (!(neu > 0) || !(alt > 0) || neu === alt) return null;
+  return { faktor: neu / alt, text: `${fZahl.format(neu)}:${fZahl.format(alt)}` };
+}
+
+/** 0.90: Bestand eines Werts (ein Konto) bis einschliesslich Tag, ohne die gerade bearbeitete Buchung. */
+function splitBestand(iid, konto, tag, ohneNr) {
+  return D.buchungen.filter((b) => b.instrument === iid && (b.konto || "") === konto && b.datum && b.datum <= tag && b.nr !== ohneNr)
+    .sort((a, b) => a.datum.localeCompare(b.datum) || a.nr - b.nr)
+    .reduce((s, b) => b.typ === "kauf" || b.typ === "einbuchung" ? s + (+b.stueck || 0) : b.typ === "verkauf" || b.typ === "ausbuchung" ? Math.max(0, s - (+b.stueck || 0)) : s, 0);
 }
 
 /** Verrechnungskonto: nur fuer Konten, zu denen Kontobewegungen importiert
@@ -806,11 +825,11 @@ function wertverlauf(depotIds) {
       if (!k || b.datum <= von || b.datum > d) continue;
       if (imGeld) {
         if (["einzahlung", "auszahlung", "karte"].includes(b.typ)) f += kassenDelta(b);
-        else if ((b.typ === "einbuchung" && !b.ertrag) || b.typ === "ausbuchung")
+        else if ((b.typ === "einbuchung" && !b.ertrag && !b.split) || b.typ === "ausbuchung")
           f += (plus(b) ? 1 : -1) * (+b.stueck || 0) * (preis(t.inst[b.instrument], ts) ?? 0);
       } else if (["kauf", "verkauf", "dividende"].includes(b.typ)) {
         f -= kassenDelta(b);          // ohne Kontodatei: echtes Geld der Ausfuehrung (nicht Wochenkurs)
-      } else if ((b.typ === "einbuchung" && !b.ertrag) || b.typ === "ausbuchung") {
+      } else if ((b.typ === "einbuchung" && !b.ertrag && !b.split) || b.typ === "ausbuchung") {
         f += (plus(b) ? 1 : -1) * (+b.stueck || 0) * (preis(t.inst[b.instrument], ts) ?? 0);
       }
     }
@@ -1493,7 +1512,7 @@ function plusMenue() {
 
 function uebersicht() {
   const plus = (ui.plus ? plusMenue() : "") + (ui.depotEdit ? depotBearbeiten(ui.depotEdit) : "") + (ui.depotTeilen ? depotTeilenKarte(ui.depotTeilen) : "");
-  const neu = typeof wasNeuKarte === "function" ? wasNeuKarte() : "";
+  const neu = (typeof wasNeuKarte === "function" ? wasNeuKarte() : "") + (typeof startHinweise === "function" ? startHinweise() : "");
   if (gesamtAnsicht()) return plus + neu + sichtLeiste() + gesamtUebersicht();
   const { liste, summe } = positionen();
   if (!D.buchungen.length) return plus + (sichtLeiste() || depotReiter()) + `
@@ -1595,7 +1614,7 @@ function zeile(p) {
       <span class="mono">${esc(kuerzel(p.name))}</span>
       <span style="min-width:0">
         <span class="titel">${esc(p.name)}${st && st !== "ok" ? `<span class="marke-status st-${st}">${STATUS[st]}</span>` : ""}</span>
-        <span class="unter">${esc(p.inst.branche || p.inst.art || "")} · ${ant(p.gewicht)}${abw}${seitAkt(p.inst)}</span>
+        <span class="unter">${esc(p.inst.branche || p.inst.art || "")} · ${ant(p.gewicht)}${abw}${seitAkt(p.inst)}${p.inst.derivat?.hebel > 0 ? `<span> · Hebel ${fPct.format(rund(p.inst.derivat.hebel, 2))}×</span>` : ""}</span>
         <span class="balken"><i style="width:${Math.min(100, p.gewicht * 4)}%"></i>${zielStrich}</span>
       </span>
       <span class="rechts">${minichart(p.inst)}<b>${eur(p.wert)}</b>${p.ohneKurs
@@ -1667,8 +1686,10 @@ function detailSeite(id) {
       </div>${haltefristListe(id)}${breakEvenKarte(p, i)}` : `<p class="klein">Aktuell nicht im Bestand.</p>`}
       <div style="margin-top:14px">${minichart(i, 300, 90, true)}</div>
     </section>
+    ${p && typeof derivatKarte === "function" ? derivatKarte(p, i) : ""}
     ${quartalsTabelle(i)}
     ${analystenKarte(i)}
+    ${typeof chartMarkenKarte === "function" ? chartMarkenKarte(i) : ""}
     ${typeof kryptoMarktKarte === "function" ? kryptoMarktKarte(id, i) : ""}
     <h2>Angaben</h2>
     <form class="karte formular" id="instrument-form" data-id="${esc(id)}">
@@ -1744,9 +1765,9 @@ function breakEvenKarte(p, i) {
 function buchungsTabelle(liste) {
   if (!liste.length) return `<p class="klein">Keine Buchungen.</p>`;
   return `<table class="tabelle">${liste.map((b) => `
-    <tr><td>${datum(b.datum)}<br><span class="klein">${esc(TYPEN[b.typ] || b.typ)}${b.konto ? " · " + esc(b.konto) : ""}</span></td>
+    <tr><td>${datum(b.datum)}<br><span class="klein">${esc(typName(b))}${b.konto ? " · " + esc(b.konto) : ""}</span></td>
       <td>${esc(KONTO_TYPEN.has(b.typ) ? b.notiz || TYPEN[b.typ] : (D.instrumente[b.instrument] || {}).name || b.instrument)}${b.beleg ? " 📎" : ""}
-        <br><span class="klein">${KONTO_TYPEN.has(b.typ) ? eurVz(b.betrag) : b.typ === "dividende" ? eur(b.betrag) : `${stk(b.stueck)} × ${kursE(b.kurs)}`}</span></td>
+        <br><span class="klein">${KONTO_TYPEN.has(b.typ) ? eurVz(b.betrag) : b.typ === "dividende" ? eur(b.betrag) : b.split ? `${+b.stueck > 0 ? "+" : ""}${stk(b.stueck)} Stück · Einstand bleibt` : `${stk(b.stueck)} × ${kursE(b.kurs)}`}</span></td>
       <td><button class="knopf klein" data-bearbeiten="${b.nr}">✎</button></td></tr>`).join("")}</table>`;
 }
 
@@ -1793,7 +1814,7 @@ function depotWahl(id, ohne) {
 function buchungenSeite() {
   const liste = [...D.buchungen].sort((a, b) => (b.datum || "").localeCompare(a.datum || "") || b.nr - a.nr);
   const gruppen = importGruppen(), andere = Object.keys(S.depots).length > 1;
-  return `<h2>Importe <span class="klein">${esc(D.name)}</span></h2>
+  return `${typeof sparplanKarte === "function" ? sparplanKarte() : ""}<h2>Importe <span class="klein">${esc(D.name)}</span></h2>
     <section class="karte liste">${gruppen.length ? gruppen.map((x) => `
       <div class="zeile" style="grid-template-columns:minmax(0,1fr) auto">
         <span style="min-width:0"><span class="titel">${esc(x.info.format || "Import")}${x.info.datei ? " · " + esc(x.info.datei) : ""}</span>
@@ -1827,7 +1848,7 @@ function buchungsFormular() {
     <h2><button class="knopf klein" data-los="zurueck">‹ Abbrechen</button><span>${f.nr != null ? "Buchung ändern" : "Neue Buchung"}</span></h2>
     <form class="karte formular" id="buchung-form">
       <div class="zwei">
-        <label>Art<select name="typ">${Object.entries(TYPEN).map(([k, t]) => `<option value="${k}" ${b.typ === k ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+        <label>Art<select name="typ">${Object.entries(TYPEN).map(([k, t]) => `<option value="${k}" ${(b.split ? "split" : b.typ) === k ? "selected" : ""}>${t}</option>`).join("")}</select></label>
         <label>Datum<input type="date" name="datum" value="${esc(b.datum || heute())}" required></label>
       </div>
       <label>Wertpapier (vorhandenes wählen oder neuen Namen tippen)
@@ -1851,6 +1872,8 @@ function buchungsFormular() {
         <label>Betrag € (Dividende, Ein-/Auszahlung, Karte: − = raus)<input name="betrag" inputmode="decimal" value="${z(b.betrag)}"></label>
         <label>Einstand gesamt € (nur Einbuchung)<input name="einstand" inputmode="decimal" value="${z(b.einstand)}"></label>
       </div>
+      <label>Split-Verhältnis (nur Aktiensplit: neu:alt, z. B. 4:1 – umgekehrter Split 1:10)<input name="split" value="${esc(b.split || "")}" placeholder="z. B. 4:1"></label>
+      <p class="klein" style="margin-top:-4px">Aktiensplit: Die App rechnet die Stückzahl am Split-Tag um (alle Käufe davor), der Einstand bleibt gleich. Stück und Kurs bleiben dafür leer.</p>
       <label>Notiz<input name="notiz" value="${esc(b.notiz || "")}"></label>
       <label>Beleg / Screenshot<input type="file" name="beleg" accept="image/*"></label>
       ${b.beleg ? `<img class="beleg" src="${b.beleg}" alt="Beleg">` : ""}
@@ -3301,7 +3324,7 @@ function vorschauPruefen(v) {
   const startKonto = {};
   const startInst = {};
   // Startbestand = Einbuchung aus einer Bestandsdatei (nicht Staking o. Ae.)
-  for (const x of ziel.buchungen.filter((x) => x.typ === "einbuchung" && !x.ertrag)) {
+  for (const x of ziel.buchungen.filter((x) => x.typ === "einbuchung" && !x.ertrag && !x.split)) {
     if (!startKonto[x.konto] || x.datum > startKonto[x.konto]) startKonto[x.konto] = x.datum;
     if (!startInst[x.instrument] || x.datum > startInst[x.instrument]) startInst[x.instrument] = x.datum;
   }
@@ -3429,8 +3452,11 @@ function vorschauUebernehmen() {
   let ersetzt = 0;
   if (!/Screenshot/.test(v.format)) {
     const neu = v.buchungen.filter((b) => !b.ueberspringen && (b.typ === "kauf" || b.typ === "verkauf"));
-    const weg = D.buchungen.filter((a) => a.screenshot && neu.some((b) => b.datum === a.datum && b.typ === a.typ && Math.abs((+b.stueck || 0) - (+a.stueck || 0)) <= 1e-4 * Math.max(1, +a.stueck || 0)
-      && (instrumentId(b.isin, b.name, false) === a.instrument || namePasst((D.instrumente[a.instrument] || {}).name || a.instrument, b.name))));
+    const gleicherWert = (a, b) => instrumentId(b.isin, b.name, false) === a.instrument || namePasst((D.instrumente[a.instrument] || {}).name || a.instrument, b.name);
+    const tageAbstand = (x, y) => Math.abs(Date.parse(x + "T12:00Z") - Date.parse(y + "T12:00Z")) / 864e5;
+    const weg = D.buchungen.filter((a) => (a.screenshot && neu.some((b) => b.datum === a.datum && b.typ === a.typ && Math.abs((+b.stueck || 0) - (+a.stueck || 0)) <= 1e-4 * Math.max(1, +a.stueck || 0) && gleicherWert(a, b)))
+      // 0.90: vorgemerkte Sparplan-Kaeufe - der Export kennt den echten Kurs; +-4 Tage, Stueck +-5 %
+      || (a.sparplan && neu.some((b) => b.typ === "kauf" && b.datum && tageAbstand(a.datum, b.datum) <= 4 && Math.abs((+b.stueck || 0) - (+a.stueck || 0)) <= 0.05 * (+a.stueck || 0) && gleicherWert(a, b))));
     if (weg.length) { buchungenLoeschen(weg); ersetzt = weg.length; }
   }
   (D.importe ??= []).push({ id: imp, datei: v.datei || "", format: v.format, zeit: new Date().toISOString() });
@@ -3459,7 +3485,7 @@ function vorschauUebernehmen() {
   // Startbestand zurueckrechnen: Stichtag - Kaeufe + Verkaeufe davor, auf den Tag vor der ersten Buchung
   const rueckInst = new Set(v.buchungen.filter((b) => b.zurueck && !b.ueberspringen).map((b) => instrumentId(b.isin, b.name, false)));
   for (const iid of rueckInst) {
-    const e = D.buchungen.filter((b) => b.instrument === iid && b.typ === "einbuchung" && !b.ertrag).sort((a, b) => b.datum.localeCompare(a.datum))[0];
+    const e = D.buchungen.filter((b) => b.instrument === iid && b.typ === "einbuchung" && !b.ertrag && !b.split).sort((a, b) => b.datum.localeCompare(a.datum))[0];
     if (!e) continue;
     const davor = D.buchungen.filter((b) => b.instrument === iid && ["kauf", "verkauf"].includes(b.typ) && b.datum <= e.datum);
     const netto = davor.reduce((a, b) => a + (b.typ === "kauf" ? 1 : -1) * (+b.stueck || 0), 0);
@@ -3635,6 +3661,7 @@ async function kurseAktualisieren() {
   }
   if (!ticker.length) {
     if (zertOk) (S.einstellungen ??= {}).letzterAbruf = new Date().toISOString();
+    if (typeof hebelBestandAktualisieren === "function") await hebelBestandAktualisieren();   // 0.90: Geldkurs, Hebel, Break-even
     sichernAlle(); zeichnen();
     return meldung(zertOk ? `${zertOk} Zertifikat-Kurse aktualisiert${zertFehl.length ? ", ohne Kurs: " + zertFehl.slice(0, 3).join(", ") : ""}.` : "Kein Wertpapier hat einen Ticker oder eine ISIN/WKN.");
   }
@@ -3672,6 +3699,7 @@ async function kurseAktualisieren() {
     await zusatzdaten(t, jeTicker[t]);
   }
   if (ok) (S.einstellungen ??= {}).letzterAbruf = new Date().toISOString();
+  if (typeof hebelBestandAktualisieren === "function") await hebelBestandAktualisieren();   // 0.90: Geldkurs, Hebel, Break-even
   sichernAlle();
   zeichnen();
   fehl.push(...zertFehl);
@@ -4150,11 +4178,21 @@ document.addEventListener("submit", async (e) => {
     const id = vorhanden ? vorhanden[0] : instrumentId(istIsin(kennung) ? kennung : "", name, true,
       { art: String(f.get("wertart") || "Aktie"), status: "neu", ...(/^[A-Z0-9]{6}$/.test(kennung) ? { wkn: kennung } : {}),
         ...(richtungAusName(name) ? { richtung: richtungAusName(name) } : {}) });
+    // 0.90: Aktiensplit - Stueckzahl am Split-Tag umrechnen, Einstand bleibt (als Einbuchung mit Einstand 0 und Merker split)
+    let splitDaten = null;
+    if (f.get("typ") === "split") {
+      const v = splitVerhaeltnis(f.get("split"));
+      if (!v) return meldung("Split-Verhältnis bitte als neu:alt eingeben, z. B. 4:1 oder 1:10.");
+      const vorher = splitBestand(id, String(f.get("konto") || "").trim(), f.get("datum"), ui.formular.nr);
+      if (!(vorher > 0)) return meldung("Vor dem Split-Tag ist kein Bestand da – erst die Käufe eintragen.");
+      splitDaten = { typ: "einbuchung", split: v.text, stueck: rund(vorher * (v.faktor - 1), 8), kurs: null, einstand: 0, gebuehr: 0, steuer: 0, betrag: null };
+    }
     const b = ui.formular.nr != null ? D.buchungen.find((x) => x.nr === ui.formular.nr)
             : (D.buchungen.push({ nr: D.buchungen.reduce((m, x) => Math.max(m, x.nr || 0), 0) + 1, quelle: "von Hand" }), D.buchungen.at(-1));
     Object.assign(b, { typ: f.get("typ"), datum: f.get("datum"), instrument: id, konto: String(f.get("konto") || "").trim(),
       stueck: zahl(f.get("stueck")), kurs: zahl(f.get("kurs")), gebuehr: zahl(f.get("gebuehr")) || 0, steuer: zahl(f.get("steuer")) || 0,
       betrag: zahl(f.get("betrag")), einstand: zahl(f.get("einstand")), notiz: String(f.get("notiz") || "").trim() });
+    if (splitDaten) Object.assign(b, splitDaten); else delete b.split;
     const bild = f.get("beleg");
     if (bild && bild.size) { try { b.beleg = await bildLesen(bild); } catch { meldung("Bild nicht lesbar."); } }
     sichern(); ui.formular = null; meldung("Buchung gespeichert.");

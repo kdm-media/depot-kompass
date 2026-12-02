@@ -270,7 +270,7 @@ def netz_abruf(art: str, a: list) -> str:
         u = f"https://query1.finance.yahoo.com/v8/finance/chart/{q(a[0], safe='')}?range=1y&interval=1wk&events=div"
     elif art == "chartZeitraum":
         # 0.70 Zeitraum im Hebel-Chart - wie MainActivity.chartZeitraum nur feste Zeitraeume
-        p = {"1w": "range=5d&interval=60m", "1m": "range=1mo&interval=1d", "3m": "range=3mo&interval=1d", "6m": "range=6mo&interval=1d",
+        p = {"1t": "range=1d&interval=5m&includePrePost=true", "1w": "range=5d&interval=60m", "1m": "range=1mo&interval=1d", "3m": "range=3mo&interval=1d", "6m": "range=6mo&interval=1d",
              "1j": "range=1y&interval=1d", "5j": "range=5y&interval=1wk"}.get(a[1] if len(a) > 1 else "")
         if not p or not a[0] or len(a[0]) > 40:
             return ""
@@ -296,6 +296,11 @@ def netz_abruf(art: str, a: list) -> str:
         if not re.fullmatch(r"[A-Z_]{2,20}", a[0]) or not re.fullmatch(r"[A-Z]{2}[A-Z0-9]{9}[0-9]", a[1]):
             return ""
         u = f"https://api.onvista.de/api/v1/instruments/{a[0]}/ISIN:{a[1]}/snapshot"
+    elif art == "onvistaDerivat":
+        # 0.90 wie MainActivity.onvistaDerivat: Hebelprodukt (Geld/Brief, Knock-out, Bezugsverhaeltnis, Basiswert)
+        if not re.fullmatch(r"[A-Z]{2}[A-Z0-9]{9}[0-9]", a[0] or ""):
+            return ""
+        u = f"https://api.onvista.de/api/v1/derivatives/ISIN:{a[0]}/snapshot"
     elif art == "onvistaFinder":
         # 0.69 Zertifikate-Finder - wie MainActivity.onvistaFinder streng geprueft
         if (not re.fullmatch(r"[A-Z_]{2,20}", a[0]) or not re.fullmatch(r"[A-Za-z0-9._-]{1,40}", a[1])

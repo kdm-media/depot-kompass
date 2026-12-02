@@ -1593,6 +1593,93 @@ async function kalenderTest() {
 /** Englisch (0.38): jede Seite in kleinen und grossen Daten, Leiste/Kopf/Mehr uebersetzt, kein deutscher Text uebrig
  *  (ausser eigenen Namen: Depots, Wertpapiere, Notizen, Sachwerte, Importtexte). */
 const SPRACHE_ORIGINAL = window.sprache;
+/** 0.90: Aktiensplit, Sparplan, Chartmarken, Fehler-Hinweis beim Start, Ad-hoc DE+EN (F6). */
+async function neu090Test() {
+  const f = [], nah = (a, b, e = 1e-6) => Math.abs(a - b) <= e;
+  localStorage.clear(); S = leererGesamtstand(); S.einstellungen.einfuehrung = 99; oeffnen("d1"); ui.einfuehrung = null;
+  // 1. Split-Verhaeltnis lesen
+  if (splitVerhaeltnis("4:1")?.faktor !== 4) f.push("Split 4:1 nicht Faktor 4");
+  if (!nah(splitVerhaeltnis("1:10")?.faktor, 0.1)) f.push("Split 1:10 nicht Faktor 0,1");
+  if (splitVerhaeltnis("abc") || splitVerhaeltnis("1:1") || splitVerhaeltnis("0:3")) f.push("Split: ungueltiges Verhaeltnis angenommen");
+  // 2. Split ueber das echte Formular
+  D.instrumente.X = { name: "Testaktie", art: "Aktie" };
+  D.buchungen.push({ nr: 1, typ: "kauf", datum: "2026-01-10", instrument: "X", konto: "", stueck: 10, kurs: 100, gebuehr: 1, steuer: 0 });
+  const formular = (werte) => {
+    ui.formular = {}; ui.seite = "positionen"; zeichnen();
+    const fo = document.getElementById("buchung-form");
+    for (const [k, v] of Object.entries(werte)) fo.elements[k].value = v;
+    fo.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  };
+  const pos = () => positionen().liste.find((p) => p.id === "X") || { stueck: 0, einstand: 0 };
+  formular({ typ: "split", datum: "2026-02-01", instrument: "Testaktie", konto: "", split: "4:1" });
+  await new Promise((r) => setTimeout(r, 50));
+  if (!nah(pos().stueck, 40) || !nah(pos().einstand, 1001)) f.push(`Split 4:1: ${pos().stueck} Stück / ${pos().einstand} € statt 40 / 1001`);
+  const sb = D.buchungen.find((b) => b.split);
+  if (!sb || typName(sb) !== "Aktiensplit 4:1" || sb.einstand !== 0) f.push("Split-Buchung falsch gespeichert: " + JSON.stringify(sb));
+  D.buchungen.push({ nr: 9, typ: "kauf", datum: "2026-02-10", instrument: "X", konto: "", stueck: 10, kurs: 30, gebuehr: 0, steuer: 0 });
+  formular({ typ: "split", datum: "2026-03-01", instrument: "Testaktie", konto: "", split: "1:10" });
+  await new Promise((r) => setTimeout(r, 50));
+  if (!nah(pos().stueck, 5) || !nah(pos().einstand, 1301)) f.push(`Split 1:10: ${pos().stueck} Stück / ${pos().einstand} € statt 5 / 1301`);
+  if (stueckVor(D, "X", "2026-02-05") !== 40) f.push("stueckVor nach Split: " + stueckVor(D, "X", "2026-02-05"));
+  const ev = einsatzVerlauf(["d1"]);
+  if (ev && Math.max(...ev.einsatz) > 1301.5) f.push("Split zählt als eingesetztes Geld: " + Math.max(...ev.einsatz));
+  ui.seite = "buchungen"; ui.formular = null; zeichnen();
+  if (!/Aktiensplit 4:1/.test(document.getElementById("inhalt").textContent)) f.push("Split nicht in der Buchungsliste");
+  // 3. Sparplan: Faelligkeit, Buchen, Ueberspringen
+  const h = new Date(heute() + "T12:00Z"), ab = new Date(Date.UTC(h.getUTCFullYear(), h.getUTCMonth() - 2, 1)).toISOString().slice(0, 10);
+  const erwartet = 2 + (h.getUTCDate() >= 2 ? 1 : 0);
+  D.sparplaene = [{ id: "sp1", instrument: "X", konto: "", betrag: 25, gebuehr: 0.5, tag: 2, ab, erledigt: [] }];
+  if (sparplanFaellig(D).length !== erwartet) f.push(`Sparplan fällig: ${sparplanFaellig(D).length} statt ${erwartet}`);
+  zeige("buchungen");
+  const erst = sparplanFaellig(D)[0], feld = document.querySelector(`[data-spar-kurs="${erst.key}"]`);
+  if (!feld) f.push("Sparplan: Kursfeld fehlt"); else { feld.value = "50"; document.querySelector(`[data-spar-buchen="${erst.key}"]`).click(); }
+  const sk = D.buchungen.find((b) => b.sparplan);
+  if (!sk || !nah(sk.stueck, 0.5) || sk.datum !== erst.datum || sk.gebuehr !== 0.5) f.push("Sparplan-Kauf falsch: " + JSON.stringify(sk));
+  if (sparplanFaellig(D).length !== erwartet - 1) f.push("Sparplan nach Buchen noch fällig");
+  const zw = sparplanFaellig(D)[0]; document.querySelector(`[data-spar-skip="${zw.key}"]`)?.click();
+  if (!D.sparplaene[0].erledigt.includes(zw.ym) || D.buchungen.filter((b) => b.sparplan).length !== 1) f.push("Sparplan überspringen bucht oder merkt falsch");
+  if (!/1 Sparplan-Ausführung|Sparplan-Ausführungen/.test(startHinweise()) && sparplanFaellig(D).length) f.push("Start-Hinweis Sparplan fehlt");
+  // 4. Fehler-Hinweis: erstes Mal nur merken, danach neue Fehler zeigen, Netzfehler nicht
+  window.__protokoll = []; delete S.einstellungen.protokollGesehen; D.sparplaene = [];
+  if (startHinweise()) f.push("Fehler-Hinweis beim ersten Mal");
+  protokoll("Kurse", "Failed to fetch");
+  if (/technische/.test(startHinweise())) f.push("Netzfehler zählt als technischer Fehler");
+  protokoll("JS", "TypeError: x is undefined");
+  if (!/1 technischen Fehler/.test(startHinweise())) f.push("Fehler-Hinweis fehlt: " + startHinweise());
+  zeige("uebersicht"); document.querySelector("[data-fehler-weg]")?.click();
+  if (startHinweise()) f.push("Fehler-Hinweis nach Ausblenden noch da");
+  // 5. Chartmarken aus 52 Wochenkursen: Tiefs bei ~80 (3x), Hochs bei ~120, Kurs 100
+  const punkte = [];
+  for (let k = 0; k < 52; k++) punkte.push([1700000000 + k * 604800, 100 + 20 * Math.sin(k / 52 * 2 * Math.PI * 3.25 - Math.PI / 2) * -1]);
+  const inst = { name: "Marke", art: "Aktie", kurs: 100, faktorEUR: 1, verlauf: { punkte } };
+  const m = chartMarken(inst);
+  if (!m || !m.unter.length || !m.ueber.length) f.push("Chartmarken: keine Zonen " + JSON.stringify(m && { u: m.unter, o: m.ueber }));
+  else {
+    if (!(m.unter[0].mittel < 100 && m.unter[0].mittel > 78)) f.push("Unterstützung falsch: " + m.unter[0].mittel);
+    if (!(m.ueber[0].mittel > 100 && m.ueber[0].mittel < 122)) f.push("Widerstand falsch: " + m.ueber[0].mittel);
+    if (!m.gd10 || !m.gd40) f.push("Gleitende Durchschnitte fehlen");
+  }
+  if (!/Chartmarken-Vorschlag/.test(chartMarkenKarte(inst))) f.push("Chartmarken-Karte fehlt");
+  if (chartMarkenKarte({ ...inst, art: "Krypto" })) f.push("Chartmarken bei Krypto (dort gibt es Fibonacci)");
+  if (chartMarken({ ...inst, verlauf: { punkte: punkte.slice(0, 10) } })) f.push("Chartmarken mit zu wenig Kursen");
+  // 5b. Krypto-Paar, das Yahoo nicht kennt: altes Paar, alte Waehrung und alter Kurs bleiben
+  { const altK = window.kursHolen; window.kursHolen = async () => null;
+    ui.rechner = { richtung: "long", waehrung: "EUR", einstieg: "2,5", kursJetzt: 2.5, basis: "frei", basisFrei: { name: "XRP EUR", symbol: "XRP-EUR", waehrung: "EUR", punkte: [["2026-11-01", 2.4], ["2026-11-02", 2.5]] } };
+    ui.notizReiter = "derivate"; zeige("notizen");
+    const knopf = document.querySelector('[data-rechner-paar="CAD"]');
+    if (!knopf) f.push("Paar-Knopf CAD fehlt"); else { knopf.click(); await new Promise((r) => setTimeout(r, 50)); }
+    if (ui.rechner.basisFrei.symbol !== "XRP-EUR" || ui.rechner.waehrung !== "EUR" || ui.rechner.kursJetzt !== 2.5) f.push(`Unbekanntes Paar: ${ui.rechner.basisFrei.symbol} ${ui.rechner.waehrung} ${ui.rechner.kursJetzt}`);
+    window.kursHolen = altK; ui.notizReiter = null; ui.rechner = null; }
+  // 6. F6: Ad-hoc-Suche Deutsch immer, Englisch zusaetzlich
+  const alt = window.sprache;
+  if (adhocSuchen("SAP").length !== 1) f.push("Ad-hoc DE: nicht genau 1 Suche");
+  window.sprache = () => "en";
+  const en = adhocSuchen("SAP");
+  window.sprache = alt;
+  if (en.length !== 2 || !/hl=en-US/.test(en[1][0]) || !/inside information/.test(en[1][1])) f.push("Ad-hoc EN: " + JSON.stringify(en));
+  return f;
+}
+
 async function englischTest() {
   const f = [];
   window.sprache = () => "en";
@@ -1772,6 +1859,7 @@ async function zertifikatTest() {
     setz("stueck", "100"); setz("kurs", "4,50"); setz("gebuehr", "1");
     form.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
   };
+  window.__suche = { kurse: {}, yahoo: { NVIDIA: [{ symbol: "NVD.DE" }, { symbol: "NVDA" }], US67066G1040: [{ symbol: "NVDA" }] }, onvista: {} };   // 0.90: Basiswert-Suche
   eintragen("Nvidia Turbo Long", "BE0F1P", "Zertifikat");              // nur WKN
   await new Promise((r) => setTimeout(r, 50));
   const i = Object.values(D.instrumente)[0];
@@ -1779,9 +1867,46 @@ async function zertifikatTest() {
   await kurseAktualisieren();
   pruefe(i?.kurs === 5.57 && i?.isin === "DE000BE0F1P5" && i?.onvistaArt === "BOND" && /Onvista/.test(i?.kursQuelle || "") && i?.kursDatum === "2026-11-12",
          `Zertifikat-Kurs: ${JSON.stringify(i)}`);
-  pruefe(!window.__aufrufe.some((a) => a.startsWith("suche:")), "Yahoo-Tickersuche für Zertifikat sollte ausbleiben: " + window.__aufrufe.join(","));
+  pruefe(!window.__aufrufe.some((a) => /^suche:(DE000BE0F1P5|BE0F1P)$/.test(a)), "Yahoo-Tickersuche für Zertifikat sollte ausbleiben: " + window.__aufrufe.join(","));
   const p = positionen().liste[0];
   pruefe(p && nah(p.wert, 557) && nah(p.gv, 557 - 451), `Position: Wert ${p?.wert} G/V ${p?.gv}`);
+  // 0.90 (01.12.): gekauftes Hebelprodukt - Hebel, Break-even im Basiswert mit Gebuehren, nachboerslich (Sollwerte Python)
+  {
+    const d = i?.derivat || {}, x = derivatRechnung(i, p);
+    // Onvista kennt BE0F1P nur als „Anleihe“ -> aus dem Namen: Short, Basispreis 224,83; Basiswert NVDA ueber die Namenssuche
+    pruefe(d.quelle === "name" && d.richtung === "short" && d.basispreis === 224.83 && d.basisTicker === "NVDA" && d.basisKurs === 156.67 && d.fx === 1.1,
+      `0.90 Turbo aus Namen: ${JSON.stringify(d)}`);
+    // BV = 5,57*1,1/68,16 = 0,0899 -> 0,1 ; Hebel 156,67*0,1/1,1/5,57 = 2,557 ; BE 224,83-4,51*11 = 175,22 ; nachb. (224,83-155,31)/11 = 6,32
+    pruefe(x && x.bv === 0.1 && x.bvErmittelt && nah(x.hebel, 2.5571, 1e-3) && nah(x.uBE, 175.22, 1e-6) && nah(x.uBEpct, 11.8402, 1e-3),
+      `0.90 Turbo Rechnung: ${JSON.stringify(x && { bv: x.bv, hebel: x.hebel, uBE: x.uBE, uBEpct: x.uBEpct })}`);
+    pruefe(x?.aus && x.aus.art === "nach" && nah(x.aus.C2, 6.32, 1e-6) && x.aus.erreicht === true && !x.aus.ko && nah(x.aus.gvPct, 40.1330, 1e-3),
+      `0.90 Turbo nachbörslich: ${JSON.stringify(x?.aus)}`);
+    pruefe(nah(d.hebel, x?.hebel || 0, 1e-9), `0.90 Hebel gemerkt: ${d.hebel}`);
+    ui.detail = Object.keys(D.instrumente).find((k) => D.instrumente[k] === i); ui.seite = "positionen"; zeichnen();
+    const k = document.getElementById("derivat-karte"), t = k?.textContent || "";
+    pruefe(k && /Hebel ca\./.test(t) && /2,56×/.test(t) && /Break-even mit Gebühren/.test(t) && /175,22/.test(t) && /Nachbörslich/.test(t) && /Break-even erreicht/.test(t),
+      "0.90 Hebel-Karte: " + t.replace(/\s+/g, " ").slice(0, 400));
+    // Englisch: die ganze Detailseite mit Hebel-Karte ohne deutschen Rest
+    S.einstellungen.sprache = "en"; window.__fehlend = new Set(); zeichnen();
+    const namen2 = [i.name, i.isin, i.onvistaName, "NVIDIA"];   // wie englischTest: nur Woerter, keine Namen/Zahlen
+    const rest = [...window.__fehlend].filter((z) => /[a-zäöüß]{3}/.test(z) && !namen2.some((n) => n && (z.includes(n) || n.includes(z)))), ten = document.getElementById("derivat-karte")?.textContent || "";
+    pruefe(!rest.length && /Leverage approx\./.test(ten) && /Break-even reached/.test(ten), "0.90 Hebel-Karte englisch: " + rest.slice(0, 8).map((z) => "„" + z + "“").join(", "));
+    window.__fehlend = null; S.einstellungen.sprache = "de"; zeichnen();
+    ui.detail = null;
+    // Zweites Produkt mit vollen Onvista-Derivatedaten: Geldkurs des Emittenten wird der Kurs, Long, BV 0,1 von Onvista
+    const iid = "DE000PU4LL33"; D.instrumente[iid] = { name: "Nvidia Turbo Long PU4LL3", isin: iid, art: "Knock-out" };
+    D.buchungen.push({ nr: 98, typ: "kauf", datum: "2026-11-20", instrument: iid, konto: "", stueck: 100, kurs: 2, gebuehr: 1, steuer: 0, quelle: "von Hand" });
+    await kurseAktualisieren();
+    const j = D.instrumente[iid], p2 = positionen().liste.find((y) => y.id === iid), x2 = derivatRechnung(j, p2);
+    pruefe(j.kurs === 2.8 && /Geldkurs Testbank/.test(j.kursQuelle || "") && j.derivat?.quelle === "onvista" && j.derivat.richtung === "long" && j.derivat.ko === 126.4689,
+      `0.90 Geldkurs Emittent: ${JSON.stringify({ kurs: j.kurs, q: j.kursQuelle, d: j.derivat })}`);
+    // Hebel 156,67/11/2,8 = 5,0866 ; BE 126,4689+2,01*11 = 148,5789 ; KO-Abstand (156,67-126,4689)/156,67 = 19,277 %
+    pruefe(x2 && x2.bv === 0.1 && !x2.bvErmittelt && nah(x2.hebel, 5.0866, 1e-3) && nah(x2.uBE, 148.5789, 1e-6) && nah(x2.koAbst, 19.2769, 1e-3) && x2.aus?.erreicht === true,
+      `0.90 Onvista-Rechnung: ${JSON.stringify(x2 && { bv: x2.bv, hebel: x2.hebel, uBE: x2.uBE, koAbst: x2.koAbst, aus: x2.aus })}`);
+    ui.seite = "positionen"; ui.detail = null; zeichnen();
+    pruefe(/Hebel 5,09×/.test(document.getElementById("inhalt").textContent), "0.90 Hebel in der Positionszeile fehlt");
+    delete D.instrumente[iid]; D.buchungen = D.buchungen.filter((b) => b.nr !== 98);
+  }
   // Earnings (0.43): vergangener Termin mit Auswertung, kommender Termin, Aktualisieren ueber die Attrappe
   {
     const iid = "US0000TEST01"; D.instrumente[iid] = { name: "Earnings AG", isin: iid, art: "Aktie", ticker: "EARN" };
@@ -2088,6 +2213,9 @@ async function seitePruefen(q) {
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "screenshot") {
       const f = await screenshotTest();
+      text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
+    } else if (q.get("modus") === "neu090") {
+      const f = await neu090Test();
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "englisch") {
       const f = await englischTest();

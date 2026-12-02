@@ -44,6 +44,8 @@ echo "Originale + ZIP-Export/-Wiederherstellen (Attrappe): ${R:-keine Antwort}";
 # Texterkennung braucht ECHTE Rechenzeit (virtuelle Zeit wartet nicht) -> eigener Steuerer
 R=$(python3 cdp_lauf.py "http://127.0.0.1:$PORT/tests/testseite.html?modus=screenshot" --zeit 300 | head -1)
 echo "Screenshot-Import (Texterkennung, Export ersetzt Screenshots): ${R:-keine Antwort}"; [[ "$R" == "TEST OK" ]] || FEHLER=1
+R=$(titel "http://127.0.0.1:$PORT/tests/testseite.html?modus=neu090" 60000)
+echo "0.90 (Aktiensplit, Sparplan, Chartmarken, Fehler-Hinweis, Ad-hoc DE+EN): ${R:-keine Antwort}"; [[ "$R" == "TEST OK" ]] || FEHLER=1
 R=$(titel "http://127.0.0.1:$PORT/tests/testseite.html?modus=englisch" 120000)
 echo "Englisch (jede Seite, kein deutscher Rest): ${R:-keine Antwort}"; [[ "$R" == "TEST OK" ]] || FEHLER=1
 [[ -n "${NUR_RECHNEN:-}" ]] && { [[ $FEHLER == 0 ]] && echo "ALLES OK" || echo "FEHLER GEFUNDEN"; exit $FEHLER; }
@@ -53,6 +55,13 @@ for g in "360 780" "412 915" "440 960"; do set -- $g
       R=$(titel "http://127.0.0.1:$PORT/tests/rahmen.html?w=$1&h=$2&p=seite%3D${s//&/%26}%26schrift%3D$z")
       if [[ "$R" != "TEST OK" ]]; then echo "  $1px $z% ${s}: ${R:-keine Antwort}"; FEHLER=1; fi
     done
+  done
+done
+# 0.90 (F8): Tablet/Faltgeraet/Fenster und Handy quer - kein Ueberlauf
+for g in "1024 768" "1400 900" "915 412" "780 360"; do set -- $g
+  for s in uebersicht positionen kalender news notizen mehr buchungen "notizen&rechner=1" "notizen&nachkauf=1" "positionen&bedetail=plus" steuer einstellungen; do
+    R=$(titel "http://127.0.0.1:$PORT/tests/rahmen.html?w=$1&h=$2&p=seite%3D${s//&/%26}%26schrift%3D100")
+    if [[ "$R" != "TEST OK" ]]; then echo "  $1x$2 ${s}: ${R:-keine Antwort}"; FEHLER=1; fi
   done
 done
 for s in uebersicht positionen kalender mehr einstellungen ki daten sicherheit "notizen&nachkauf=1" "notizen&rechner3=1&gebuehr=1" "notizen&betrag=1&gebuehr=1" "positionen&bedetail=minus" "positionen&bedetail=plus" "notizen&rechner3=1&dollar=1" "notizen&nachkauf=1&dollar=1" "schluessel&ampel=1" "notizen&plannotiz=1" "ki&kichat=1" "ki&ki=1&kireiter=beispiele" "ki&kichat=1&kireiter=verlauf" hinweise "positionen&analysten=1" "uebersicht&teilen=1" "uebersicht&empfang=1" unterstuetzen; do

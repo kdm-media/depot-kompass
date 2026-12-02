@@ -2,6 +2,16 @@
 
 All versions are **alpha** (test phase). Newest first.
 
+## 0.90 – 1 Dec 2026 – Savings plans, stock split, chart levels, tablet
+- 🎯 Bought leveraged products (knock-out, turbo, mini future): the price is now the issuer's bid (Onvista), plus leverage, knock-out with distance, underlying, ratio and calculated value. Break-even including fees as a price of the underlying and the move needed in %. Pre-market and after hours: calculated certificate value, P/L and whether break-even is already reached. All details can be corrected by hand.
+- ⚡ Ad hoc in English: with the app in English, ad hoc announcements are also searched in English sources – the same announcement still arrives only once.
+- ✂️ Stock split as a booking type: enter the ratio (e.g. 4:1 or 1:10) – the number of shares is converted on the split day, the cost basis stays the same.
+- 🔁 Savings plans: create them under More → Bookings (rate, day of month). Each execution arrives as a suggestion and is only booked after you confirm it with the price. The broker export replaces it later automatically.
+- 🐞 Error notice: if there were technical errors since last time, the overview shows a notice with “View report”. Nothing is ever sent automatically.
+- 📐 Chart levels suggestion: in the detail of a stock or ETF the app calculates support, resistance and moving averages from the one-year chart – only levels, no forecast.
+- 📱 Tablet, foldable and landscape: wider view on large screens, compact bar in landscape, freely resizable window without restarting the app.
+- 🖥️ Desktop: update with one command (aktualisieren.sh or aktualisieren.ps1 in the desktop folder).
+
 ## 0.89 – 1 Dec 2026 – Calculator currencies, Binance, ad hoc
 - 💱 Calculators in Swiss franc, pound, Canadian dollar and USDT: now use their own symbol and their own rate to the euro instead of working as dollar.
 - 📥 Binance import: buys and sells against USDT/USDC can be converted to euros with one tap (daily rate of the trading day, only on request).

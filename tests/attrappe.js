@@ -22,5 +22,16 @@ if (new URLSearchParams(location.search).get("attrappe")) {
       antwort(id, { list: [ZERT.isin, ZERT.wkn].includes(b) ? [{ entityType: ZERT.entityType, isin: ZERT.isin, wkn: ZERT.wkn, name: ZERT.name }] : (S2 && S2.onvista[b]) || [] }); },
     onvistaKurs: (art, isin, id) => { window.__aufrufe.push("onvistaKurs:" + art + ":" + isin);
       antwort(id, art === ZERT.entityType && isin === ZERT.isin ? { quote: { last: 5.57, isoCurrency: "EUR", datetimeLast: "2026-11-12T19:47:37.913+00:00", market: { name: "Stuttgart" } } } : {}); },
+    // 0.90: Derivatedaten (Geld/Brief des Emittenten, Knock-out, Bezugsverhaeltnis) - Aufbau wie api.onvista.de/api/v1/derivatives/ISIN:…/snapshot
+    onvistaDerivat: (isin, id) => { window.__aufrufe.push("onvistaDerivat:" + isin);
+      antwort(id, isin === "DE000PU4LL33" ? { bid: { last: 2.8, datetimeLast: "2026-12-01T21:55:00.000+00:00" }, ask: { last: 2.81 },
+        derivativesDetails: { nameExerciseRight: "CALL", quanto: false }, derivativesIssuer: { name: "Testbank" },
+        derivativesUnderlyingList: { list: [{ coverRatio: 0.1, isoCurrency: "USD", instrument: { isin: "US67066G1040", name: "NVIDIA" },
+          derivativesBarrierList: { list: [{ typeBarrier: "KNOCK_OUT", barrier: 126.4689 }, { typeBarrier: "STRIKE", barrier: 126.4689 }] } }] } } : null); },
+    // 0.90: Tageschart mit vor-/nachboerslich (range=1d, includePrePost) - NVDA: Schluss 156,67, nachboerslich 155,31
+    chartZeitraum: (t, z, id) => { window.__aufrufe.push("chartZeitraum:" + t + ":" + z);
+      antwort(id, t === "NVDA" && z === "1t" ? { chart: { result: [{ meta: { regularMarketPrice: 156.67, currency: "USD", regularMarketTime: 1764622800,
+        currentTradingPeriod: { pre: { start: 1764579600, end: 1764599400 }, regular: { start: 1764599400, end: 1764622800 }, post: { start: 1764622800, end: 1764637200 } } },
+        timestamp: [1764622500, 1764630000], indicators: { quote: [{ close: [156.6, 155.31] }] } }] } } : null); },
   };
 }

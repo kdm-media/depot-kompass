@@ -565,7 +565,8 @@ public class MainActivity extends Activity {
         /** Zeitraum im Hebel-Chart (ab 0.70): nur feste Zeitraeume - bis 1 Jahr Tageskurse, 5 Jahre Wochenkurse. */
         @JavascriptInterface
         public void chartZeitraum(final String ticker, final String z, final String id) {
-            String p = "1w".equals(z) ? "range=5d&interval=60m" : "1m".equals(z) ? "range=1mo&interval=1d" : "3m".equals(z) ? "range=3mo&interval=1d"
+            // 0.90: "1t" = heute in 5-Minuten-Kerzen mit vor-/nachboerslichen Kursen (Break-even gekaufter Hebelprodukte)
+            String p = "1t".equals(z) ? "range=1d&interval=5m&includePrePost=true" : "1w".equals(z) ? "range=5d&interval=60m" : "1m".equals(z) ? "range=1mo&interval=1d" : "3m".equals(z) ? "range=3mo&interval=1d"
                     : "6m".equals(z) ? "range=6mo&interval=1d" : "1j".equals(z) ? "range=1y&interval=1d"
                     : "5j".equals(z) ? "range=5y&interval=1wk" : null;
             if (p == null || ticker == null || ticker.isEmpty() || ticker.length() > 40) { antworten(id, ""); return; }
@@ -616,6 +617,13 @@ public class MainActivity extends Activity {
                     || filter == null || !filter.matches("[A-Za-z0-9_=&;.-]{1,400}")) { antworten(id, ""); return; }
             abrufen("https://api.onvista.de/api/v1/derivatives/finder/configuration_query?application=WEBSITE&device=DESKTOP&entityTypeUnderlying="
                     + typ + "&entityValueUnderlying=" + Uri.encode(wert) + "&page=0&perPage=40&queryParameters=" + Uri.encode(filter), id);
+        }
+
+        /** 0.90: Hebelprodukt bei Onvista (Geld/Brief des Emittenten, Knock-out, Basispreis, Bezugsverhaeltnis, Basiswert) - nur mit gueltiger ISIN. */
+        @JavascriptInterface
+        public void onvistaDerivat(final String isin, final String id) {
+            if (isin == null || !isin.matches("[A-Z]{2}[A-Z0-9]{9}[0-9]")) { antworten(id, ""); return; }
+            abrufen("https://api.onvista.de/api/v1/derivatives/ISIN:" + isin + "/snapshot", id);
         }
 
         /** Letzter Kurs bei Onvista - nur mit gueltiger Art und ISIN, sonst keine Anfrage. */

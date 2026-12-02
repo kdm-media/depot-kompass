@@ -435,8 +435,11 @@ public class Wachter extends JobService {
             // 4) 0.85: Ad-hoc-Meldungen (nur abonnierte Werte) - nur Ueberschriften, die nach Ad-hoc/Insiderinformation aussehen
             if (adhocAn && w.optBoolean("adhoc", false) && !name.isEmpty()) {
                 try {
-                    String rss = holen("https://news.google.com/rss/search?hl=de&gl=DE&ceid=DE:de&q="
-                            + Uri.encode("\"" + w.optString("suche", name) + "\" (ad-hoc OR \"ad hoc\" OR Insiderinformation)"));
+                    String begriff = "\"" + w.optString("suche", name) + "\"";
+                    String rss = holen("https://news.google.com/rss/search?hl=de&gl=DE&ceid=DE:de&q=" + Uri.encode(begriff + " (ad-hoc OR \"ad hoc\" OR Insiderinformation)"));
+                    // 0.90 (F6): App auf Englisch -> zusaetzlich englische Quellen; Doppelte faengt adhocGesehen (F2)
+                    if ("en".equals(k.optString("sprache")))
+                        try { rss += holen("https://news.google.com/rss/search?hl=en-US&gl=US&ceid=US:en&q=" + Uri.encode(begriff + " (\"ad hoc\" OR \"inside information\")")); } catch (Exception ignored) { }
                     Matcher m = Pattern.compile("<item>[\\s\\S]*?<title>([\\s\\S]*?)</title>[\\s\\S]*?<pubDate>([^<]+)</pubDate>").matcher(rss);
                     SimpleDateFormat rfc = new SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss zzz", Locale.US);
                     Pattern adhocMuster = Pattern.compile("ad[- ]?hoc|insiderinformation|inside information", Pattern.CASE_INSENSITIVE);

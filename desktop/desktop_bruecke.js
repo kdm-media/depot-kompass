@@ -47,7 +47,7 @@
     exportVerschluesselt: (name, text) => { const s = sync("exportVerschluesselt", [name, text]); if (!s) return false; herunterladen(name, "application/octet-stream", s); return true; },
     kurs: (t, id) => netz("kurs", [t], id), suche: (b, id) => netz("suche", [b], id), verlauf: (t, id) => netz("verlauf", [t], id),
     termine: (t, id) => netz("termine", [t], id), yahooNews: (b, id) => netz("yahooNews", [b], id), googleNews: (b, id) => netz("googleNews", [b], id),
-    rss: (u, id) => netz("rss", [u], id), onvistaSuche: (b, id) => netz("onvistaSuche", [b], id), onvistaKurs: (a, i, id) => netz("onvistaKurs", [a, i], id),
+    rss: (u, id) => netz("rss", [u], id), onvistaSuche: (b, id) => netz("onvistaSuche", [b], id), onvistaKurs: (a, i, id) => netz("onvistaKurs", [a, i], id), onvistaDerivat: (i, id) => netz("onvistaDerivat", [i], id),
     onvistaFinder: (t, w, f, id) => netz("onvistaFinder", [t, w, f], id), stimmung: (w, id) => netz("stimmung", [w], id),
     krypto: (art, sym, id) => netz("krypto", [art, sym], id),   // 0.78
     updatePruefen: (id) => netz("update", [], id), istDesktop: () => true,   // 0.83
