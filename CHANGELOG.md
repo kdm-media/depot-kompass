@@ -2,6 +2,14 @@
 
 Alle Versionen sind **Alpha** (Testphase). Neueste oben.
 
+## 0.91 – 03.12.2026 – Sicherheits-Update / Hotfix: Kurse wie beim Broker
+- 🛡️ Sicherheits-Update / Hotfix: Kurse kommen jetzt von der Börse deines Brokers – Standard LS Exchange (Trade Republic, Handel bis 23 Uhr), Geldkurs wie beim Broker. Bisher kamen sie über Yahoo von Xetra oder Frankfurt, dadurch lag „seit Kauf“ teils mehrere Prozentpunkte daneben (im Test bis 4,5). Andere Börse wählbar unter Import → Aus dem Internet laden (gettex, Tradegate, Xetra oder Yahoo wie bisher).
+- 🔔 Alarme im Hintergrund prüfen mit demselben Börsenkurs wie die App – Kurs-Marken, Zonen und %-Alarme lösen nicht mehr an einem anderen Kurs aus.
+- 🎯 Trade-Republic-Import: Turbos und Knock-outs (z. B. „Long 106,1296 $“) werden als Hebelprodukt erkannt und bekommen den Geldkurs des Emittenten – schon importierte werden beim nächsten Aktualisieren umgestellt.
+- ℹ️ Im Detail einer Position steht jetzt, woher der Kurs kommt (Börse, Geld-/letzter Kurs, Uhrzeit).
+- 🔊 Alarme mit eigenem Ton: Neben dem Ton je Wert kann jetzt jeder einzelne Alarm einen eigenen Ton bekommen (z. B. Stop anders als Ziel). Werte ohne Yahoo-Ticker, aber mit ISIN (Kurs von der Börse) prüft jetzt auch der Hintergrund – mit Ton.
+- 🔌 Broker-Verbindungen (nur lesen) für Trading 212, Kraken, Binance, Bitpanda und Alpaca: Schlüssel einfügen – die App erkennt am Aufbau, von welchem Broker er ist, und zeigt, was er liefert. Auf Knopfdruck werden Stückzahlen und Guthaben beim Broker mit der App abgeglichen. Kein Handel, keine Auszahlung, es wird nichts gebucht.
+
 ## 0.90 – 01.12.2026 – Sparpläne, Aktiensplit, Chartmarken, Tablet
 - 🎯 Gekaufte Hebelprodukte (Knock-out, Turbo, Mini-Future): Kurs ist jetzt der Geldkurs des Emittenten (Onvista), dazu Hebel, Knock-out mit Abstand, Basiswert, Bezugsverhältnis und rechnerischer Wert. Break-even mit Gebühren als Kurs des Basiswerts und nötige Bewegung in %. Vor- und nachbörslich: Zertifikat rechnerisch, G/V und ob der Break-even schon erreicht ist. Alle Angaben von Hand korrigierbar.
 - ⚡ Ad-hoc auf Englisch: Steht die App auf Englisch, sucht sie Ad-hoc-Meldungen zusätzlich in englischen Quellen – dieselbe Meldung kommt trotzdem nur einmal.

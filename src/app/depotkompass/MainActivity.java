@@ -1008,6 +1008,27 @@ public class MainActivity extends Activity {
         /** Schluessel pruefen (ab 0.52): ein kleiner, fest eingebauter Lese-Abruf je Dienst - nur auf Knopfdruck bzw.
          *  nach dem Speichern, nur wenn Internet erlaubt ist. Antwort: {"status":HTTP-Code,"text":"Anfang der Antwort"}.
          *  Der Schluessel wird hier eingesetzt und erreicht nie die Oberflaeche. */
+        /** 0.91: Broker-Verbindung NUR LESEN (Bestand + Guthaben fuer den Abgleich). Feste Adressen in BrokerApi,
+         *  der Schluessel wird erst hier eingesetzt und erreicht nie die Oberflaeche. Nur auf Knopfdruck. */
+        @JavascriptInterface
+        public void brokerAbruf(final String broker, final String id) {
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    String antwort;
+                    try {
+                        if (netzAus()) throw new Exception("Internet ist in der App ausgeschaltet");
+                        String d = broker == null ? null : BrokerApi.dienst(broker);
+                        if (d == null) throw new Exception("unbekannter Broker");
+                        antwort = BrokerApi.abrufen(broker, schluessel(d));
+                    } catch (Exception e) {
+                        antwort = "{\"error\":{\"message\":\"" + String.valueOf(e.getMessage()).replaceAll("[^\\w .:-]", "") + "\"}}";
+                    }
+                    antworten(id, antwort);
+                }
+            }).start();
+        }
+
         @JavascriptInterface
         public void schluesselPruefen(final String dienst, final String id) {
             new Thread(new Runnable() {

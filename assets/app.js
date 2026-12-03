@@ -1679,7 +1679,7 @@ function detailSeite(id) {
         <div><small>G/V %</small><b class="${vz(p.gvPct)}-t">${pct(p.gvPct)}</b></div>
         ${(() => { const be = breakEven(p); return be ? `<div><small>${be.noetig > 0.005 ? "Bis Break-even" : "Puffer bis Break-even"}</small><b class="${be.noetig > 0.005 ? "minus" : "plus"}-t">${be.noetig > 0.005 ? pct(be.noetig) : pct(-be.puffer)}</b><small>nach Gebühren</small></div>` : ""; })()}
         <div><small>Ø Kaufkurs</small><b>${i.ohneStueck || !p.stueck ? "–" : kursE(p.einstand / p.stueck)}</b></div>
-        <div><small>Kurs jetzt</small><b>${i.kurs != null ? kursE(i.kurs) : "–"}</b></div>
+        <div><small>Kurs jetzt</small><b>${i.kurs != null ? kursE(i.kurs) : "–"}</b>${i.kursQuelle ? `<small style="display:block"><span>${esc(i.kursQuelle)}</span>${i.kursZeit ? " · " + esc(new Date(i.kursZeit).toLocaleString(LOC_DATUM(), { dateStyle: "short", timeStyle: "short" })) : ""}</small>` : ""}</div>
         <div><small>Seit Aktualisierung</small><b class="${vz(i.kursVorher ? i.kurs / i.kursVorher - 1 : null)}-t">${i.kursVorher ? pct((i.kurs / i.kursVorher - 1) * 100) : "–"}</b></div>
         ${i.termine?.kgv ? `<div><small>KGV</small><b>${fPct.format(i.termine.kgv)}</b></div>
         <div><small>KGV erwartet</small><b>${i.termine.kgvErwartet ? fPct.format(i.termine.kgvErwartet) : "–"}</b></div>` : ""}
@@ -1915,7 +1915,11 @@ function datenSeite() {
     </section>
     <h2>Aus dem Internet laden</h2>
     <section class="karte">
-      <p style="margin-top:0" class="klein">Die App arbeitet offline. Dieser Knopf holt von Yahoo für alle Wertpapiere – in allen Depots – den letzten Kurs (in Euro), den Jahres-Chart, Dividenden, Earnings-Termine und Quartalszahlen. Fehlende Ticker sucht er über die ISIN. Ca. 20–40 KB je Titel.</p>
+      <p style="margin-top:0" class="klein">Die App arbeitet offline. Dieser Knopf holt für alle Wertpapiere – in allen Depots – den Kurs (in Euro) von der Börse deines Brokers (Onvista), dazu von Yahoo den Jahres-Chart, Dividenden, Earnings-Termine und Quartalszahlen. Fehlende Ticker sucht er über die ISIN. Ca. 20–40 KB je Titel.</p>
+      <p class="klein" style="margin:8px 0 4px"><b>Kurse von der Börse</b> – so wie dein Broker rechnet (Geldkurs):</p>
+      <div class="reiter" style="flex-wrap:wrap;margin-bottom:6px">${Object.entries(KURS_BOERSEN).map(([w, b]) =>
+        `<button type="button" data-einst="kursBoerse" data-wert="${w}" class="${kursBoerse() === w ? "aktiv" : ""}">${esc(b.name)}</button>`).join("")}</div>
+      <p class="klein" style="margin-top:0">${KURS_BOERSEN[kursBoerse()].fuer ? `<span>Passt zu:</span> <b>${esc(KURS_BOERSEN[kursBoerse()].fuer)}</b><br>` : ""}<span>Gilt für Aktien und ETFs; Krypto und Hebelprodukte haben eigene Quellen. Gibt es dort keinen Euro-Kurs, nimmt die App die nächste Börse.</span></p>
       <button class="knopf haupt" data-los="kurse" style="width:100%">Kurse &amp; Daten aktualisieren</button>
       <p class="klein" style="margin-bottom:0">Derselbe Knopf sitzt oben rechts neben ⚙️ (🔄) – von jeder Seite aus erreichbar.</p>
     </section>
@@ -2176,7 +2180,9 @@ function erkennen(text, dateiname) {
       B.push({ typ, datum: z.date, name: z.name, isin: z.symbol, stueck: Math.abs(p(z.shares) || 0), kurs: p(z.price),
                betrag: typ === "dividende" ? Math.abs(p(z.amount) || 0) : null,
                gebuehr: Math.abs(p(z.fee) || 0), steuer: Math.abs(p(z.tax) || 0),
-               art: { STOCK: "Aktie", FUND: "ETF", CRYPTO: "Krypto", BOND: "Anleihe" }[z.asset_class] || "Aktie",
+               // 0.91: DERIVATIVE (Turbo/Knock-out) war "Aktie" -> Kurs kam von Yahoo statt Geldkurs des Emittenten
+               art: { STOCK: "Aktie", FUND: "ETF", CRYPTO: "Krypto", BOND: "Anleihe" }[z.asset_class]
+                    || (z.asset_class === "DERIVATIVE" ? (/turbo|knock|ko\b|mini/i.test(z.description || "") ? "Knock-out" : "Zertifikat") : "Aktie"),
                kasse: typ === "dividende" ? null : p(z.amount),      // wie gebucht, nicht Stueck x Kurs
                ref: "tr:" + z.transaction_id });
     }
@@ -3611,6 +3617,77 @@ async function zertifikatKurs(i) {
   return { kurs: +q.last, waehrung: q.isoCurrency || "EUR", datum: String(q.datetimeLast || "").slice(0, 10) || heute(), boerse: q.market?.name || "" };
 }
 
+// ------------------------------------------------------------ 0.91 (Hotfix 03.12.): Kurs von der Boerse des Brokers
+// Yahoo lieferte Xetra/Frankfurt (Schluss 17:30 bzw. frueher) - Trade Republic handelt bis 23:00 an der LS Exchange.
+// Pruefung 03.12. mit TR-Export + Screenshots: TR = Einstand inkl. Gebuehr + GELDKURS der LS Exchange (Anthropic 0.90: -4,5 %-Punkte daneben).
+// Onvista-Snapshot (schon erlaubt, Android + Desktop) liefert alle Handelsplaetze: quoteList.list[].market.codeMarket.
+const KURS_BOERSEN = {
+  lsx: { name: "LS Exchange", codes: ["_LSX", "@_LUSG"], fuer: "Trade Republic" },
+  gettex: { name: "gettex", codes: ["_TRO"], fuer: "Scalable Capital, finanzen.net zero" },
+  tradegate: { name: "Tradegate", codes: ["_GAT"], fuer: "Smartbroker+, Trading 212" },
+  xetra: { name: "Xetra", codes: ["_GER"], fuer: "Comdirect, ING, Consorsbank" },
+  yahoo: { name: "Yahoo (wie bis 0.90)", codes: [], fuer: "" },
+};
+const kursBoerse = () => KURS_BOERSEN[EIN().kursBoerse] ? EIN().kursBoerse : "lsx";
+/** Onvista-Codes in Reihenfolge: gewaehlte Boerse, dann die anderen (falls dort kein Euro-Kurs). Leer = nur Yahoo. */
+function kursBoerseCodes() {
+  const b = kursBoerse();
+  if (b === "yahoo") return [];
+  return [...new Set([...KURS_BOERSEN[b].codes, ...["lsx", "gettex", "tradegate", "xetra"].flatMap((k) => KURS_BOERSEN[k].codes)])];
+}
+/** Euro-Kurs eines Wertpapiers (Aktie/ETF) an der gewaehlten Boerse: Geldkurs, sonst letzter. { kurs, datum, zeit, boerse, art, vortag } oder null. */
+function boersenQuote(liste, codes) {
+  for (const c of codes) {
+    const q = (liste || []).find((x) => x.market?.codeMarket === c && x.isoCurrency === "EUR" && (+x.bid > 0 || +x.last > 0));
+    if (q) {
+      const geld = +q.bid > 0, zeit = String((geld ? q.datetimeBid : q.datetimeLast) || q.datetimeLast || "");
+      return { kurs: geld ? +q.bid : +q.last, art: geld ? "Geldkurs" : "letzter Kurs", zeit, datum: zeit.slice(0, 10) || heute(),
+               boerse: q.market.name || c, vortag: +q.previousLast > 0 ? +q.previousLast : null };
+    }
+  }
+  return null;
+}
+async function boersenKurs(i) {
+  const codes = kursBoerseCodes();
+  if (!codes.length || !APP?.onvistaSuche || !istIsin(i.isin)) return null;
+  if (!i.onvistaArt) {
+    const x = ((await kursHolen(i.isin, "onvistaSuche"))?.list || []).find((y) => y.isin === i.isin);
+    if (!x) return null;
+    i.onvistaArt = x.entityType;
+  }
+  if (!["STOCK", "FUND"].includes(i.onvistaArt)) return null;
+  return boersenQuote((await onvistaAbruf(i.onvistaArt, i.isin))?.quoteList?.list, codes);
+}
+/** Nach Yahoo: Aktien/ETFs (Depots + Watchlist) auf den Kurs der Broker-Boerse setzen. Yahoo bleibt fuer Chart, Dividenden, Termine. */
+async function boersenKurseAktualisieren() {
+  if (!kursBoerseCodes().length || !APP?.onvistaSuche) return { ok: 0, fehl: [], namen: new Set() };
+  const je = {};
+  const passt = (x) => istIsin(x.isin) && x.art !== "Krypto" && !ZERT_ARTEN.has(x.art) && !x.kursHand;
+  for (const d of Object.values(S.depots)) for (const i of Object.values(d.instrumente)) if (passt(i)) (je[i.isin] ??= []).push(i);
+  for (const w of S.watchlist || []) if (passt(w)) (je[w.isin] ??= []).push(w);
+  let ok = 0, n = 0;
+  const fehl = [], namen = new Set(), gesamt = Object.keys(je).length;
+  for (const [isin, liste] of Object.entries(je)) {
+    meldung(`Börsenkurse ${++n}/${gesamt} …`);
+    let r = null;
+    try { r = await boersenKurs(liste[0]); } catch { r = null; }
+    if (!r) { fehl.push(liste[0].name || isin); continue; }
+    // Schutz gegen Fehlzuordnung (anderes Papier/Waehrungslinie): mehr als 25 % neben Yahoo -> Yahoo behalten
+    const y = liste[0].kurs;
+    if (y > 0 && Math.abs(r.kurs / y - 1) > 0.25) { fehl.push((liste[0].name || isin) + " (unplausibel)"); continue; }
+    for (const x of liste) {
+      if (x !== liste[0]) x.onvistaArt = liste[0].onvistaArt;
+      x.kursYahoo = x.kurs ?? null;
+      x.kurs = r.kurs; x.kursDatum = r.datum; x.kursZeit = r.zeit; x.kursQuelle = r.boerse + " · " + r.art;
+      if (r.vortag) x.kursVortag = r.vortag;
+      if (x.kursStart == null && x.aufgenommen) x.kursStart = x.kurs;
+      namen.add(x.name);
+    }
+    ok++;
+  }
+  return { ok, fehl, namen };
+}
+
 async function kurseAktualisieren() {
   if (ui.gesperrt) return;
   if (!APP) return meldung("Kurse gibt es nur in der App.");
@@ -3628,6 +3705,9 @@ async function kurseAktualisieren() {
       const k = (await kursHolen(t))?.chart?.result?.[0]?.meta?.regularMarketPrice;
       if (k > 0) fx[w] = { kurs: um ? rund(1 / k, 6) : k, datum: heute() };
     } }
+  // 0.91: TR-Hebelprodukte, die bis 0.90 als "Aktie" importiert wurden (Name "Long 106,1296 $" / "Short …"), richtig einordnen
+  for (const i of Object.values(S.depots).flatMap((d) => Object.values(d.instrumente)))
+    if (i.art === "Aktie" && /^(long|short)\s+[\d.,]+\s*\S{0,3}$/i.test(String(i.name || "").trim())) { i.art = "Knock-out"; delete i.ticker; }
   // Fehlende Ticker einmalig ueber die ISIN suchen (z. B. nach TR-Import).
   const ohne = Object.values(S.depots).flatMap((d) => Object.values(d.instrumente)).filter((i) => !i.ticker && i.isin && !ZERT_ARTEN.has(i.art));
   if (ohne.length) meldung(`Suche ${ohne.length} Ticker …`);
@@ -3660,7 +3740,8 @@ async function kurseAktualisieren() {
     zertOk++;
   }
   if (!ticker.length) {
-    if (zertOk) (S.einstellungen ??= {}).letzterAbruf = new Date().toISOString();
+    const bk = await boersenKurseAktualisieren();   // 0.91: Kurs der Broker-Boerse (auch ohne Yahoo-Ticker)
+    if (zertOk || bk.ok) (S.einstellungen ??= {}).letzterAbruf = new Date().toISOString();
     if (typeof hebelBestandAktualisieren === "function") await hebelBestandAktualisieren();   // 0.90: Geldkurs, Hebel, Break-even
     sichernAlle(); zeichnen();
     return meldung(zertOk ? `${zertOk} Zertifikat-Kurse aktualisiert${zertFehl.length ? ", ohne Kurs: " + zertFehl.slice(0, 3).join(", ") : ""}.` : "Kein Wertpapier hat einen Ticker oder eine ISIN/WKN.");
@@ -3698,12 +3779,14 @@ async function kurseAktualisieren() {
     meldung(`Lade Chart und Termine ${ok}/${ticker.length} …`);
     await zusatzdaten(t, jeTicker[t]);
   }
-  if (ok) (S.einstellungen ??= {}).letzterAbruf = new Date().toISOString();
+  const bk = await boersenKurseAktualisieren();   // 0.91: Kurs der Broker-Boerse statt Xetra/Frankfurt von Yahoo
+  if (ok || bk.ok) (S.einstellungen ??= {}).letzterAbruf = new Date().toISOString();
   if (typeof hebelBestandAktualisieren === "function") await hebelBestandAktualisieren();   // 0.90: Geldkurs, Hebel, Break-even
   sichernAlle();
   zeichnen();
   fehl.push(...zertFehl);
-  meldung(`${ok + zertOk} Werte aktualisiert${zertOk ? ` (davon ${zertOk} Zertifikate über Onvista)` : ""}${fehl.length ? ", ohne Kurs: " + fehl.slice(0, 3).join(", ") + (fehl.length > 3 ? " …" : "") : ""}.`);
+  fehl = fehl.filter((n) => !bk.namen.has(n));   // Yahoo/Onvista-Standard ohne Kurs, aber Boersenkurs da -> kein Fehler
+  meldung(`${ok + zertOk} Werte aktualisiert${bk.ok ? ` · ${bk.ok} mit Kurs ${KURS_BOERSEN[kursBoerse()].name}` : ""}${zertOk ? ` (davon ${zertOk} Zertifikate über Onvista)` : ""}${fehl.length ? ", ohne Kurs: " + fehl.slice(0, 3).join(", ") + (fehl.length > 3 ? " …" : "") : ""}.`);
 }
 
 /** Wochenkurse 1 Jahr (Mini-Chart), Dividenden der letzten 12 Monate, und
@@ -3828,7 +3911,7 @@ function zeichnen() {
     : { uebersicht, positionen: positionenSeite, buchungen: buchungenSeite, daten: datenSeite, depots: depotsSeite,
         kalender: kalenderSeite, watchlist: watchlistSeite, mehr: mehrSeite, notizen: notizenSeite, ki: kiSeite,
         schluessel: schluesselSeite, datenschutz: datenschutzSeite, news: newsSeite, sicherheit: sicherheitSeite,
-        sachwerte: sachwerteSeite, einstellungen: einstellungenSeite, steuer: steuerSeite, feedback: feedbackSeite, hinweise: hinweiseSeite, unterstuetzen: unterstuetzenSeite, fehlerprotokoll: fehlerprotokollSeite }[ui.seite]());
+        sachwerte: sachwerteSeite, einstellungen: einstellungenSeite, steuer: steuerSeite, feedback: feedbackSeite, hinweise: hinweiseSeite, unterstuetzen: unterstuetzenSeite, fehlerprotokoll: fehlerprotokollSeite, broker: brokerSeite }[ui.seite]());
   if (!ui.formular && !ui.detail && !ui.notiz && !ui.watch && !ui.alarm && !ui.termin && !ui.vorschau && ui.seite === "uebersicht")
     inhalt.insertAdjacentHTML("beforeend", `<button class="fab" data-plus="auf" aria-label="Hinzufügen: Datei, Depot, Buchung, Sachwert">+</button>`);
   else if (!ui.formular && !ui.detail && !ui.notiz && !ui.watch && !ui.alarm && !ui.termin && !ui.vorschau && ["positionen", "buchungen"].includes(ui.seite) && D.buchungen.length)
@@ -3856,7 +3939,7 @@ window.zurueck = () => {
   if (ui.zuordnung) { ui.zuordnung = null; zeichnen(); return true; }
   if (ui.formular || ui.detail || ui.vorschau || ui.watch) { ui.formular = null; ui.detail = null; ui.vorschau = null; ui.watch = null; ui.treffer = null; ui.watchEntwurf = null; zeichnen(); return true; }
   if (ui.wiederherstellen) { ui.wiederherstellen = null; zeichnen(); return true; }
-  if (["buchungen", "daten", "schluessel", "datenschutz", "depots", "sicherheit", "sachwerte", "einstellungen", "steuer", "feedback"].includes(ui.seite)) { zeige("mehr"); return true; }
+  if (["buchungen", "daten", "schluessel", "datenschutz", "depots", "sicherheit", "sachwerte", "einstellungen", "steuer", "feedback", "broker"].includes(ui.seite)) { zeige("mehr"); return true; }
   if (ui.seite !== "uebersicht") { zeige("uebersicht"); return true; }
   return false;
 };

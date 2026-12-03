@@ -1712,3 +1712,88 @@ Object.assign(UEB.en, {
   "Hebelprodukte #/# …": "Leveraged products #/# …", "# Hebelprodukt mit Hebel und Break-even aktualisiert.": "# leveraged product updated with leverage and break-even.",
   "# Hebelprodukte mit Hebel und Break-even aktualisiert.": "# leveraged products updated with leverage and break-even.",
 });
+
+// 0.91 (Hotfix): Kurs von der Boerse des Brokers
+Object.assign(UEB.en, {
+  "Die App arbeitet offline. Dieser Knopf holt für alle Wertpapiere – in allen Depots – den Kurs (in Euro) von der Börse deines Brokers (Onvista), dazu von Yahoo den Jahres-Chart, Dividenden, Earnings-Termine und Quartalszahlen. Fehlende Ticker sucht er über die ISIN. Ca. 20–40 KB je Titel.":
+    "The app works offline. This button fetches the price (in euros) for all securities – in all portfolios – from your broker's exchange (Onvista), plus the one-year chart, dividends, earnings dates and quarterly results from Yahoo. Missing tickers are looked up by ISIN. Approx. 20–40 KB per security.",
+  "Kurse von der Börse": "Prices from the exchange", "– so wie dein Broker rechnet (Geldkurs):": "– the way your broker calculates (bid price):",
+  "Passt zu:": "Fits:", "Yahoo (wie bis #)": "Yahoo (as up to #)",
+  "LS Exchange": "LS Exchange", "gettex": "gettex", "Tradegate": "Tradegate", "Xetra": "Xetra",
+  "Gilt für Aktien und ETFs; Krypto und Hebelprodukte haben eigene Quellen. Gibt es dort keinen Euro-Kurs, nimmt die App die nächste Börse.":
+    "Applies to stocks and ETFs; crypto and leveraged products have their own sources. If there is no euro price there, the app uses the next exchange.",
+  "Börsenkurse #/# …": "Exchange prices #/# …",
+  "🛡️ Sicherheits-Update / Hotfix: Kurse kommen jetzt von der Börse deines Brokers – Standard LS Exchange (Trade Republic, Handel bis 23 Uhr), Geldkurs wie beim Broker. Bisher kamen sie über Yahoo von Xetra oder Frankfurt, dadurch lag „seit Kauf“ teils mehrere Prozentpunkte daneben (im Test bis 4,5). Andere Börse wählbar unter Import → Aus dem Internet laden (gettex, Tradegate, Xetra oder Yahoo wie bisher).": "🛡️ Security update / hotfix: prices now come from your broker's exchange – default LS Exchange (Trade Republic, trading until 11 pm), bid price as at the broker. Until now they came via Yahoo from Xetra or Frankfurt, so “since purchase” was sometimes several percentage points off (up to 4.5 in testing). Choose another exchange under Import → Load from the internet (gettex, Tradegate, Xetra or Yahoo as before).",
+  "🔔 Alarme im Hintergrund prüfen mit demselben Börsenkurs wie die App – Kurs-Marken, Zonen und %-Alarme lösen nicht mehr an einem anderen Kurs aus.": "🔔 Background alerts check with the same exchange price as the app – price levels, zones and % alerts no longer trigger on a different price.",
+  "🎯 Trade-Republic-Import: Turbos und Knock-outs (z. B. „Long 106,1296 $“) werden als Hebelprodukt erkannt und bekommen den Geldkurs des Emittenten – schon importierte werden beim nächsten Aktualisieren umgestellt.": "🎯 Trade Republic import: turbos and knock-outs (e.g. “Long 106,1296 $”) are recognised as leveraged products and get the issuer's bid – already imported ones are switched on the next update.",
+  "ℹ️ Im Detail einer Position steht jetzt, woher der Kurs kommt (Börse, Geld-/letzter Kurs, Uhrzeit).": "ℹ️ The position detail now shows where the price comes from (exchange, bid/last price, time).",
+
+});
+UEB_MUSTER.en.push([/^(.+) · Geldkurs$/, "$1 · bid"], [/^(.+) · letzter Kurs$/, "$1 · last price"],
+  [/^Onvista · Geldkurs (.+)$/, "Onvista · bid $1"], [/^(Onvista · [^·]+)$/, "$1"]);   // Kursquelle im Detail (Eigennamen bleiben)
+UEB_MUSTER.en.push([/^(\d+) Werte aktualisiert( · (\d+) mit Kurs ([^(,]+?))?( \(davon (\d+) Zertifikate über Onvista\))?(, ohne Kurs: (.+))?\.$/,
+  (_, n, a, k, b, z, zn, o, liste) => `${n} securities updated${a ? ` · ${k} with ${b} price` : ""}${z ? ` (incl. ${zn} certificates via Onvista)` : ""}${o ? `, no price: ${liste}` : ""}.`]);
+// 0.91: Alarme ueber ISIN im Hintergrund, Ton je Alarm
+Object.assign(UEB.en, {
+  "ohne Ticker/ISIN: nur in der App": "no ticker/ISIN: app only",
+  "ohne Ticker/ISIN – nur die App prüft, kein Hintergrund-Alarm": "no ticker/ISIN – only the app checks, no background alert",
+  "Hintergrund prüft über die ISIN (Börsenkurs)": "background checks via the ISIN (exchange price)",
+  "Alarm gespeichert – ohne Ticker/ISIN prüft ihn nur die App, kein Hintergrund-Alarm.": "Alert saved – without a ticker/ISIN only the app checks it, no background alert.",
+  "Der Hintergrund prüft Werte mit Yahoo-Ticker oder ISIN (Kurs der Broker-Börse). Werte mit Handkurs prüft nur die App selbst.":
+    "The background checks assets with a Yahoo ticker or ISIN (price from your broker's exchange). Assets with a manual price are only checked by the app itself.",
+  "Töne gibt es für Werte mit Yahoo-Ticker oder ISIN (nur die prüft der Hintergrund).": "Sounds are available for assets with a Yahoo ticker or ISIN (only those are checked in the background).",
+  "Jeder Wert kann einen eigenen Ton bekommen – so hörst du am Klang, welcher Wert sich meldet. Im einzelnen Alarm lässt sich zusätzlich ein eigener Ton wählen (z. B. Stop anders als Ziel); der gilt dann vor dem Ton des Werts. Melden sich mehrere gleichzeitig, kommen die Töne nacheinander (ca. 2 Sekunden Abstand). Lautstärke und Ton lassen sich zusätzlich in den Android-Einstellungen je Kanal ändern.":
+    "Each asset can get its own sound – so you can tell by ear which asset is calling. Each single alert can also get its own sound (e.g. stop different from target); it then takes priority over the asset's sound. If several trigger at once, the sounds play one after another (about 2 seconds apart). Volume and sound can also be changed per channel in the Android settings.",
+  "Ton für diesen Alarm": "Sound for this alert", "wie beim Wert": "same as asset", "▶ Ton anhören": "▶ Listen to sound",
+  "Erst einen Ton wählen – „wie beim Wert“ spielt den Ton des Werts.": "Choose a sound first – “same as asset” plays the asset's sound.",
+});
+// 0.91: Broker-Verbindungen (nur lesen)
+Object.assign(UEB.en, {
+  "Broker-Verbindungen": "Broker connections", "Bestand beim Broker mit der App abgleichen – nur lesen": "Compare holdings at your broker with the app – read only",
+  "Nur lesen: Die App holt auf Knopfdruck Bestand und Guthaben bei deinem Broker und vergleicht sie mit deinen Zahlen. Sie kann damit nicht handeln, nichts abheben und nichts ändern. Der Schlüssel bleibt verschlüsselt auf dem Gerät und geht nur an diesen einen Broker.":
+    "Read only: at the push of a button the app fetches holdings and cash from your broker and compares them with your numbers. It cannot trade, withdraw or change anything with it. The key stays encrypted on the device and only goes to this one broker.",
+  "verbunden": "connected", "Liefert:": "Provides:", "Rechte:": "Permissions:", "⏳ wird geholt …": "⏳ fetching …", "🔄 Abgleichen": "🔄 Compare", "Trennen": "Disconnect",
+  "Broker verbinden": "Connect a broker", "Schlüssel beim Broker erzeugen –": "Create a key at your broker –", "nur mit Leserechten": "read-only permissions only",
+  "– und hier einfügen. Die App erkennt am Aufbau, von welchem Broker er ist.": "– and paste it here. The app recognises from its format which broker it belongs to.",
+  "Schlüssel (API Key) einfügen": "Paste key (API key)", "Zweiter Schlüssel (Secret / Private Key), falls vorhanden": "Second key (secret / private key), if any",
+  "Erkannt:": "Detected:", "Nicht eindeutig erkannt – bitte den Broker wählen.": "Not clearly detected – please choose the broker.",
+  "– automatisch erkennen –": "– detect automatically –", "🔍 Erkennen": "🔍 Detect",
+  "Was jeder Broker liefert": "What each broker provides", "Ohne Verbindung": "Without a connection",
+  "Aktien und ETFs (Stück, Ø Kaufkurs), Guthaben": "Stocks and ETFs (units, avg. purchase price), cash",
+  "Schlüssel mit Leserechten für Portfolio und Konto": "Key with read permissions for portfolio and account",
+  "Coins und Euro-Guthaben (Stück)": "Coins and euro cash (units)", "nur „Query Funds“ ankreuzen – nichts zum Handeln oder Abheben": "tick only “Query Funds” – nothing for trading or withdrawing",
+  "Coins und Guthaben (Stück, frei + gesperrt)": "Coins and cash (units, free + locked)", "nur „Enable Reading“ – Handel und Abheben aus": "only “Enable Reading” – trading and withdrawals off",
+  "Krypto, Aktien, ETFs, Metalle (Stück), Euro-Guthaben": "Crypto, stocks, ETFs, metals (units), euro cash", "nur Leserechte (Guthaben/Wallets)": "read permissions only (balances/wallets)",
+  "US-Aktien und ETFs (Stück, Ø Kaufkurs), Guthaben in Dollar": "US stocks and ETFs (units, avg. purchase price), cash in dollars",
+  "Schlüssel aus dem Dashboard (Paper-Schlüssel beginnen mit PK)": "Key from the dashboard (paper keys start with PK)",
+  "keine offizielle Schnittstelle – Import der Transaktionen (CSV) oder Abrechnungen (PDF)": "no official interface – import transactions (CSV) or contract notes (PDF)",
+  "keine offizielle Schnittstelle – Import Broker-Transactions.csv oder PDF": "no official interface – import Broker-Transactions.csv or PDF",
+  "Schnittstelle verlangt bei jeder Anmeldung eine TAN – die App löst nie selbst eine TAN aus; Import per CSV/PDF": "the interface asks for a TAN at every login – the app never triggers a TAN itself; import via CSV/PDF",
+  "braucht ein eigenes Gateway-Programm auf dem Rechner – Import per Flex-Query (CSV)": "needs its own gateway program on the computer – import via Flex Query (CSV)",
+  "neue Schlüssel nur mit eigenem Signaturverfahren – Import per CSV": "new keys only with their own signing method – import via CSV",
+  "Abgleich nur auf Knopfdruck und nur, wenn Internet erlaubt ist – im Hintergrund fragt die App keinen Broker ab.": "Comparison only at the push of a button and only when internet is allowed – the app never queries a broker in the background.",
+  "Geprüft werden Stückzahlen und Guthaben. Kaufkurse und Gewinne rechnet die App weiter aus deinen Buchungen – so wie dein Broker.": "Units and cash are checked. Purchase prices and gains are still calculated from your transactions – the way your broker does.",
+  "Trennen löscht den Schlüssel auf dem Gerät. Beim Broker kannst du ihn zusätzlich jederzeit sperren.": "Disconnecting deletes the key on the device. You can also revoke it at your broker at any time.",
+  "ℹ️ So funktioniert die Verbindung": "ℹ️ How the connection works",
+  "Vergleichen mit Depot": "Compare with portfolio", "Alles stimmt mit dem Broker überein.": "Everything matches your broker.", "Es gibt Abweichungen – Details unten.": "There are differences – details below.",
+  "stimmt": "matches", "abweichend": "differs", "fehlt in der App": "missing in the app", "nur in der App": "only in the app",
+  "App": "App", "Guthaben (Euro)": "Cash (euro)", "Guthaben": "Cash",
+  "Abweichung? Meist fehlt ein Kauf, Verkauf oder eine Gebühr in der App – den aktuellen Export des Brokers importieren (⬆️ Import). Die Verbindung bucht selbst nichts.":
+    "A difference? Usually a purchase, sale or fee is missing in the app – import your broker's current export (⬆️ Import). The connection itself books nothing.",
+  "Kein Depot zum Vergleichen – erst ein Depot anlegen oder importieren.": "No portfolio to compare – create or import a portfolio first.",
+  "Verbindung gespeichert – nur lesen.": "Connection saved – read only.", "Bitte einen Broker wählen.": "Please choose a broker.", "Bitte den Schlüssel einfügen.": "Please paste the key.",
+  "Bitte auch den zweiten Schlüssel (Secret) einfügen.": "Please also paste the second key (secret).", "Bitte den Broker bestätigen.": "Please confirm the broker.",
+  "Nicht erkannt – bitte den Broker wählen.": "Not detected – please choose the broker.", "Verbindung getrennt.": "Connection removed.",
+  "Verbindung trennen und Schlüssel auf diesem Gerät löschen?": "Disconnect and delete the key on this device?",
+  "Die Verbindung geht nur in der App (Android oder Desktop).": "The connection only works in the app (Android or desktop).",
+  "Internet ist in der App ausgeschaltet.": "Internet is switched off in the app.", "Keine Verbindung.": "No connection.", "Antwort nicht lesbar.": "Response not readable.",
+  "Der Broker meldet keinen Bestand.": "The broker reports no holdings.", "kein Schluessel": "no key", "Internet ist in der App ausgeschaltet": "Internet is switched off in the app",
+});
+UEB_MUSTER.en.push([/^(.+) meldet (\d{3})( – Schlüssel falsch oder ohne Leserecht)?\.$/, (_, b, c, f) => `${b} reports ${c}${f ? " – key wrong or without read permission" : ""}.`]);
+// 0.91 Changelog (Alarm-Toene, Broker-Verbindungen)
+Object.assign(UEB.en, {
+  "🔊 Alarme mit eigenem Ton: Neben dem Ton je Wert kann jetzt jeder einzelne Alarm einen eigenen Ton bekommen (z. B. Stop anders als Ziel). Werte ohne Yahoo-Ticker, aber mit ISIN (Kurs von der Börse) prüft jetzt auch der Hintergrund – mit Ton.":
+    "🔊 Alerts with their own sound: besides the sound per asset, each single alert can now get its own sound (e.g. stop different from target). Assets without a Yahoo ticker but with an ISIN (price from the exchange) are now also checked in the background – with sound.",
+  "🔌 Broker-Verbindungen (nur lesen) für Trading 212, Kraken, Binance, Bitpanda und Alpaca: Schlüssel einfügen – die App erkennt am Aufbau, von welchem Broker er ist, und zeigt, was er liefert. Auf Knopfdruck werden Stückzahlen und Guthaben beim Broker mit der App abgeglichen. Kein Handel, keine Auszahlung, es wird nichts gebucht.":
+    "🔌 Broker connections (read only) for Trading 212, Kraken, Binance, Bitpanda and Alpaca: paste a key – the app recognises from its format which broker it belongs to and shows what it provides. At the push of a button, units and cash at the broker are compared with the app. No trading, no withdrawals, nothing is booked.",
+});

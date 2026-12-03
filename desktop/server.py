@@ -366,6 +366,67 @@ def netz_abruf(art: str, a: list) -> str:
         return ""
 
 
+BROKER_DIENST = {"trading212": "brokertrading", "kraken": "brokerkraken", "binance": "brokerbinance", "bitpanda": "brokerbitpanda", "alpaca": "brokeralpaca"}
+
+
+def broker_abruf(broker: str) -> str:
+    """0.91 wie BrokerApi.java: NUR LESEN (Bestand + Guthaben), feste Adressen, Schluessel setzt erst der Server ein."""
+    import hashlib, hmac
+    def fehler(msg): return json.dumps({"error": {"message": msg}})
+    if netz_aus():
+        return fehler("Internet ist in der App ausgeschaltet")
+    d = BROKER_DIENST.get(broker)
+    if not d:
+        return fehler("unbekannter Broker")
+    roh = (api_schluessel() if schluessel_holen() else {}).get(d)
+    if not roh:
+        return fehler("kein Schluessel")
+    key, _, secret = roh.partition("\n")
+    key, secret = key.strip(), secret.strip()
+
+    def senden(url, kopf, koerper=None):
+        r = urllib.request.Request(url, data=koerper.encode() if koerper is not None else None,
+                                   headers={"Accept": "application/json", "User-Agent": "Depot-Kompass", **kopf,
+                                            **({"Content-Type": "application/x-www-form-urlencoded"} if koerper is not None else {})})
+        try:
+            with urllib.request.urlopen(r, timeout=30) as a:
+                return {"status": a.status, "roh": a.read(2_000_000).decode("utf-8", "replace")}
+        except urllib.error.HTTPError as e:
+            return {"status": e.code, "roh": e.read(100_000).decode("utf-8", "replace")}
+    t = {}
+    try:
+        if broker == "trading212":
+            auth = key if not secret else "Basic " + base64.b64encode(f"{key}:{secret}".encode()).decode()
+            b = "https://live.trading212.com/api/v0/equity/"
+            t = {"bestand": senden(b + "portfolio", {"Authorization": auth}), "cash": senden(b + "account/cash", {"Authorization": auth}),
+                 "konto": senden(b + "account/info", {"Authorization": auth})}
+        elif broker == "kraken":
+            if not secret:
+                return fehler("Private Key fehlt")
+            pfad, nonce = "/0/private/Balance", str(int(time.time() * 1_000_000))
+            koerper = "nonce=" + nonce
+            sig = hmac.new(base64.b64decode(secret), pfad.encode() + hashlib.sha256((nonce + koerper).encode()).digest(), hashlib.sha512).digest()
+            t = {"bestand": senden("https://api.kraken.com" + pfad, {"API-Key": key, "API-Sign": base64.b64encode(sig).decode()}, koerper)}
+        elif broker == "binance":
+            if not secret:
+                return fehler("Secret Key fehlt")
+            qs = f"omitZeroBalances=true&recvWindow=10000&timestamp={int(time.time() * 1000)}"
+            sig = hmac.new(secret.encode(), qs.encode(), hashlib.sha256).hexdigest()
+            t = {"bestand": senden(f"https://api.binance.com/api/v3/account?{qs}&signature={sig}", {"X-MBX-APIKEY": key})}
+        elif broker == "bitpanda":
+            t = {"bestand": senden("https://api.bitpanda.com/v1/asset-wallets", {"X-Api-Key": key}),
+                 "cash": senden("https://api.bitpanda.com/v1/fiatwallets", {"X-Api-Key": key})}
+        elif broker == "alpaca":
+            if not secret:
+                return fehler("Secret Key fehlt")
+            b = "https://paper-api.alpaca.markets/v2/" if key.startswith("PK") else "https://api.alpaca.markets/v2/"
+            k = {"APCA-API-KEY-ID": key, "APCA-API-SECRET-KEY": secret}
+            t = {"bestand": senden(b + "positions", k), "konto": senden(b + "account", k)}
+    except Exception as e:
+        return fehler(re.sub(r"[^\w .:-]", "", type(e).__name__))
+    return json.dumps({"broker": broker, "teile": t})
+
+
 def ki_anfrage(anbieter: str, modell: str, koerper: str) -> str:
     """Wie MainActivity.kiAnfrage - Schluessel setzt erst der Server ein."""
     def fehler(msg): return json.dumps({"error": {"message": msg}})
@@ -695,7 +756,7 @@ class Anfrage(BaseHTTPRequestHandler):
         try:
             if pfad.startswith("/api/netz/"):
                 art = pfad[len("/api/netz/"):]
-                antwort = ki_anfrage(*a) if art == "kiAnfrage" else ki_anfrage("openrouter", "", a[0]) if art == "ki" else netz_abruf(art, a)
+                antwort = broker_abruf(str(a[0])) if art == "brokerAbruf" else ki_anfrage(*a) if art == "kiAnfrage" else ki_anfrage("openrouter", "", a[0]) if art == "ki" else netz_abruf(art, a)
                 return self.senden(200, antwort.encode())
             if pfad.startswith("/api/"):
                 r = bruecke(name, a)

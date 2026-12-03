@@ -5,7 +5,11 @@ if (new URLSearchParams(location.search).get("attrappe")) {
   const ZERT = { isin: "DE000BE0F1P5", wkn: "BE0F1P", entityType: "BOND", name: "VONTOBEL TURBOP O.END NVIDIA 224,83" };
   window.__aufrufe = []; window.__ablage = {}; window.__ablageNr = 0;
   window.Android = {
-    laden: () => "", sichern: () => "ok", version: () => "Test", schluesselEnde: () => "",
+    laden: () => "", sichern: () => "ok", version: () => "Test",
+    // 0.91: Schluessel-Tresor (nur Ende sichtbar) + Broker-Abgleich (nur lesen) - Antwort aus window.__broker
+    schluesselEnde: (d) => ((window.__schluessel || {})[d] || "").slice(-4),
+    schluesselSetzen: (d, w) => { (window.__schluessel ||= {})[d] = w || ""; if (!w) delete window.__schluessel[d]; return true; },
+    brokerAbruf: (b, id) => { window.__aufrufe.push("brokerAbruf:" + b); antwort(id, (window.__broker || {})[b] || { error: { message: "kein Schluessel" } }); },
     sicherheitStatus: () => JSON.stringify({ sperre: false, schutz: false, netzAus: false, pin: true, passwort: false, ordner: null, letzte: 0, datei: "" }),
     kurs: (t, id) => { window.__aufrufe.push("kurs:" + t); const S2 = window.__suche;
       const p = t === "EURUSD=X" ? [1.1, "USD"] : S2 && S2.kurse[t] ? S2.kurse[t] : null;
@@ -21,6 +25,7 @@ if (new URLSearchParams(location.search).get("attrappe")) {
     onvistaSuche: (b, id) => { window.__aufrufe.push("onvistaSuche:" + b); const S2 = window.__suche;
       antwort(id, { list: [ZERT.isin, ZERT.wkn].includes(b) ? [{ entityType: ZERT.entityType, isin: ZERT.isin, wkn: ZERT.wkn, name: ZERT.name }] : (S2 && S2.onvista[b]) || [] }); },
     onvistaKurs: (art, isin, id) => { window.__aufrufe.push("onvistaKurs:" + art + ":" + isin);
+      if (window.__boerse && window.__boerse[isin]) return antwort(id, window.__boerse[isin]);   // 0.91: Handelsplaetze (quoteList)
       antwort(id, art === ZERT.entityType && isin === ZERT.isin ? { quote: { last: 5.57, isoCurrency: "EUR", datetimeLast: "2026-11-12T19:47:37.913+00:00", market: { name: "Stuttgart" } } } : {}); },
     // 0.90: Derivatedaten (Geld/Brief des Emittenten, Knock-out, Bezugsverhaeltnis) - Aufbau wie api.onvista.de/api/v1/derivatives/ISIN:…/snapshot
     onvistaDerivat: (isin, id) => { window.__aufrufe.push("onvistaDerivat:" + isin);

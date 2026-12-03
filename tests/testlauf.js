@@ -1848,6 +1848,159 @@ async function suchTest() {
 }
 
 /** Zertifikate (0.42): Eintragen von Hand mit WKN bzw. ISIN, dann "Kurse & Daten aktualisieren" -> Onvista (Attrappe). */
+/** 0.91 (Hotfix 03.12.): Kurs von der Broker-Boerse statt Yahoo-Xetra. Sollwerte mit Python (rechne):
+ *  Einstand 3 x 85,94 + 1 = 258,82; LS-Geld 102,68 -> +19,017078 %; gettex 102,5 -> +18,808438 %; Yahoo 98,84 -> +14,566108 % (= Anzeige 0.90). */
+async function boerseTest() {
+  const f = [], pruefe = (ok, text) => { if (!ok) f.push(text); };
+  if (!APP?.onvistaSuche) return ["Attrappe fehlt"];
+  localStorage.clear(); S = leererGesamtstand(); S.einstellungen.einfuehrung = 99; oeffnen("d1"); ui.einfuehrung = null;
+  const ISIN = "DE000TEST0A1", TURBO = "DE000TURB0A7";
+  const tr = '"datetime","date","account_type","category","type","asset_class","name","symbol","shares","price","amount","fee","tax","currency","original_amount","original_currency","fx_rate","description","transaction_id","counterparty_name","counterparty_iban","payment_reference","mcc_code"\n'
+    + `"2026-11-23T10:00:00Z","2026-11-23","DEFAULT","TRADING","BUY","STOCK","Testaktie","${ISIN}","3.0000000000","85.9400000000","-257.82","-1.00","","EUR","","","","Buy trade","t1","","","",""\n`
+    + `"2026-11-24T10:00:00Z","2026-11-24","DEFAULT","TRADING","BUY","DERIVATIVE","Long 106,1296 $","${TURBO}","25.0000000000","4.8700000000","-121.75","-1.00","","EUR","","","","Buy trade ${TURBO} Open End Turbo auf NVIDIA","t2","","","",""\n`;
+  ui.seite = "daten"; ui.vorschau = erkennen(tr, "Transaktionsexport.csv"); zeichnen();
+  document.querySelector('[data-umfang="alles"]')?.click(); vorschauUebernehmen(); oeffnen(Object.keys(S.depots)[0]);
+  const a = D.instrumente[ISIN], t = D.instrumente[TURBO];
+  pruefe(t?.art === "Knock-out", `TR DERIVATIVE als Knock-out: ${t?.art}`);
+  pruefe(a?.art === "Aktie", `TR STOCK als Aktie: ${a?.art}`);
+  a.ticker = "TST.DE";
+  window.__suche = { kurse: { "TST.DE": [98.84, "EUR"] }, yahoo: {}, onvista: { [ISIN]: [{ entityType: "STOCK", isin: ISIN, name: "Testaktie" }] } };
+  window.__boerse = { [ISIN]: { quoteList: { list: [
+    { market: { name: "Nasdaq", codeMarket: "_NMS" }, isoCurrency: "USD", last: 111.78, bid: 111.7 },
+    { market: { name: "Xetra", codeMarket: "_GER" }, isoCurrency: "EUR", last: 102.88, bid: 102.9 },
+    { market: { name: "gettex", codeMarket: "_TRO" }, isoCurrency: "EUR", last: 102.6, bid: 102.5 },
+    { market: { name: "LS Exchange", codeMarket: "_LSX" }, isoCurrency: "EUR", last: 102.7, bid: 102.68, previousLast: 101.49, datetimeBid: "2026-12-02T21:57:51.000+00:00" } ] } } };
+  const gv = () => positionen().liste.find((x) => x.id === ISIN)?.gvPct;
+  pruefe(kursBoerse() === "lsx" && kursBoerseCodes()[0] === "_LSX", "Standard = LS Exchange");
+  await kurseAktualisieren();
+  pruefe(a.kurs === 102.68 && a.kursQuelle === "LS Exchange · Geldkurs" && a.kursDatum === "2026-12-02" && a.kursVortag === 101.49 && a.kursYahoo === 98.84,
+         `LS-Geldkurs: ${JSON.stringify({ k: a.kurs, q: a.kursQuelle, d: a.kursDatum, v: a.kursVortag, y: a.kursYahoo })}`);
+  pruefe(nah(gv(), 19.017078, 1e-5), `G/V % mit LS ${gv()} statt 19,017078`);
+  S.einstellungen.kursBoerse = "gettex"; await kurseAktualisieren();
+  pruefe(a.kurs === 102.5 && nah(gv(), 18.808438, 1e-5), `gettex: ${a.kurs} ${gv()}`);
+  S.einstellungen.kursBoerse = "yahoo"; await kurseAktualisieren();
+  pruefe(a.kurs === 98.84 && nah(gv(), 14.566108, 1e-5), `Yahoo wie 0.90: ${a.kurs} ${gv()}`);
+  pruefe(kursBoerseCodes().length === 0, "Yahoo = keine Boersen-Codes");
+  // nur gewaehlte Boerse fehlt -> naechste (LS fehlt, gettex da)
+  S.einstellungen.kursBoerse = "lsx";
+  window.__boerse[ISIN].quoteList.list = window.__boerse[ISIN].quoteList.list.filter((x) => x.market.codeMarket !== "_LSX");
+  await kurseAktualisieren();
+  pruefe(a.kurs === 102.5 && /gettex/.test(a.kursQuelle), `Ersatzboerse: ${a.kurs} ${a.kursQuelle}`);
+  // Schutz: Euro-Kurs > 25 % neben Yahoo (falsche Linie) -> Yahoo bleibt
+  window.__boerse[ISIN].quoteList.list = [{ market: { name: "LS Exchange", codeMarket: "_LSX" }, isoCurrency: "EUR", last: 140, bid: 140 }];
+  await kurseAktualisieren();
+  pruefe(a.kurs === 98.84, `unplausibler Boersenkurs uebernommen: ${a.kurs}`);
+  // Migration: bis 0.90 als Aktie importierter Turbo
+  t.art = "Aktie"; t.ticker = "XYZ"; await kurseAktualisieren();
+  pruefe(t.art === "Knock-out" && !t.ticker, `Migration Turbo: ${t.art} ${t.ticker}`);
+  // Hintergrund-Waechter bekommt Boerse + ISIN
+  pruefe(JSON.stringify(kursBoerseCodes()) === JSON.stringify(["_LSX", "@_LUSG", "_TRO", "_GAT", "_GER"]), "Boersen-Reihenfolge " + kursBoerseCodes());
+  if (typeof wachterWerte === "function") {
+    S.einstellungen.kursBoerse = "lsx";
+    const w = wachterWerte().find((x) => x.ticker === "TST.DE");
+    pruefe(!w || (w.isin === ISIN && w.oart === "STOCK"), `Waechter-Wert ohne ISIN: ${JSON.stringify(w)}`);
+    // 0.91: Alarm auf Wert OHNE Yahoo-Ticker (nur ISIN/Boersenkurs) -> Hintergrund + Ton je Wert + Ton je Alarm
+    const aAlt = S.alarme, tAlt = S.einstellungen.alarmToene, tickAlt = a.ticker, wlAlt = S.watchlist;
+    a.ticker = ""; a.onvistaArt = "STOCK";
+    const did = Object.keys(S.depots)[0];
+    S.alarme = [{ id: "aT1", name: "Stop", bezug: `p:${did}:${ISIN}`, art: "unter", wert: 90, an: true, ton: 5 },
+                { id: "aT2", name: "Ziel", bezug: `p:${did}:${ISIN}`, art: "ueber", wert: 120, an: true }];
+    S.einstellungen.alarmToene = { ["ISIN:" + ISIN]: 4 };
+    pruefe(alarmWert(`p:${did}:${ISIN}`)?.kennung === "ISIN:" + ISIN, "alarmWert-Kennung ISIN fehlt");
+    const wi = wachterWerte().find((x) => x.isin === ISIN && !x.ticker);
+    pruefe(wi && wi.oart === "STOCK" && wi.marken.length === 2 && wi.ton === 4, `ISIN-Alarm nicht im Hintergrund: ${JSON.stringify(wi)}`);
+    pruefe(wi && wi.marken.find((m) => m.id === "aT1")?.ton === 5 && wi.marken.find((m) => m.id === "aT2")?.ton == null, `Ton je Alarm: ${JSON.stringify(wi?.marken)}`);
+    const html = alarmSeite();
+    pruefe(html.includes(`data-alarm-ton="ISIN:${ISIN}"`), "Ton-Karte zeigt ISIN-Wert nicht");
+    pruefe(!/ohne Ticker\/ISIN/.test(html), "ISIN-Alarm faelschlich als 'nur in der App' markiert");
+    // Watchlist mit Handkurs: kein Hintergrund, auch mit ISIN
+    S.watchlist = [{ id: "wH", name: "Handwert", isin: ISIN, onvistaArt: "STOCK", kursHand: true, kurs: 10 }];
+    pruefe(!alarmWert("w:wH")?.kennung, "Handkurs darf keine Hintergrund-Kennung haben");
+    a.ticker = tickAlt; S.alarme = aAlt; S.einstellungen.alarmToene = tAlt; S.watchlist = wlAlt;
+  }
+  window.__boerse = null;
+  return f;
+}
+
+/** 0.91: Broker-Verbindungen (nur lesen) - Erkennung am Schluessel-Aufbau, Abgleich Broker gegen App, Schluessel nie im Stand. */
+async function brokerTest() {
+  const f = [], pruefe = (ok, text) => { if (!ok) f.push(text); };
+  if (!APP?.brokerAbruf) return ["Attrappe fehlt"];
+  localStorage.clear(); S = leererGesamtstand(); S.einstellungen.einfuehrung = 99; oeffnen("d1"); ui.einfuehrung = null;
+  const A = (n, z = "A") => z.repeat(n);
+  // 1) Erkennung (Aufbau wie bei den Brokern, Werte ausgedacht)
+  const kr = brokerErkennen("abcDEF+/" + A(48, "x"), "kQH5HW/8p1uGOVjbgWA7FunAmGO8lsSUXNsu3eow76sz84Q18fWxnyRzBHCd3pd5nE9qa99HAZtuZuj6F1huXg==");
+  pruefe(kr[0] === "kraken" && kr.length === 1, "Erkennung Kraken: " + kr);
+  pruefe(brokerErkennen(A(32, "b1"), A(32, "c2")).join() === "binance", "Erkennung Binance: " + brokerErkennen(A(32, "b1"), A(32, "c2")));
+  pruefe(brokerErkennen("PK" + A(18, "Q"), A(40, "s")).join() === "alpaca", "Erkennung Alpaca");
+  pruefe(brokerErkennen(A(32, "k")).join() === "trading212", "Erkennung Trading 212: " + brokerErkennen(A(32, "k")));
+  pruefe(brokerErkennen(A(100, "z")).join() === "bitpanda", "Erkennung Bitpanda: " + brokerErkennen(A(100, "z")));
+  pruefe(brokerErkennen("abc").length === 0, "Unsinn erkannt");
+  // 2) Depot "Kraken" aus bestand.csv: Bitcoin 0,5 · Ethereum 2 · Cash 100,50 (von Hand)
+  const csv = "Konto,Instrument,Art,Ticker,Stueck,Wert_EUR,Einstand_EUR,Haltefrist_Ende,Notiz\nKraken,Bitcoin,Krypto,BTC-EUR,0.5,27000.00,20000.00,,\nKraken,Ethereum,Krypto,ETH-EUR,2,6000.00,5000.00,,\n";
+  ui.seite = "daten"; ui.vorschau = erkennen(csv, "bestand.csv"); zeichnen();
+  vorschauUebernehmen();
+  const did = Object.keys(S.depots).find((id) => S.depots[id].buchungen.length);
+  if (did) S.depots[did].name = "Kraken";
+  pruefe(!!did, "Depot Kraken fehlt: " + Object.values(S.depots).map((d) => d.name));
+  if (!did) return f;
+  S.depots[did].cash = 100.5;
+  pruefe(brokerDepotVorschlag("kraken") === did, "Depot-Vorschlag Kraken");
+  // 3) Schluessel ueber das Formular speichern -> nur im Tresor, nie im Stand
+  zeige("broker");
+  const fo = document.getElementById("broker-form");
+  pruefe(!!fo && document.body.textContent.includes("Broker-Verbindungen"), "Broker-Seite fehlt");
+  const KEY = "abcDEF+/" + A(48, "x"), SEC = "kQH5HW/8p1uGOVjbgWA7FunAmGO8lsSUXNsu3eow76sz84Q18fWxnyRzBHCd3pd5nE9qa99HAZtuZuj6F1huXg==";
+  fo.elements.key.value = KEY; fo.elements.secret.value = SEC;
+  fo.requestSubmit();
+  pruefe(brokerVerbunden().join() === "kraken", "Kraken nicht verbunden: " + brokerVerbunden());
+  pruefe(!JSON.stringify(S).includes("kQH5HW") && !JSON.stringify(S).includes(KEY), "Schluessel im Stand!");
+  pruefe(!(localStorage.getItem("dk-depot") || "").includes("kQH5HW"), "Schluessel im Speicher!");
+  // 4) Abgleich: BTC gleich, ETH nur in der App, ADA fehlt, Euro-Guthaben gleich
+  const kraken = (r) => ({ broker: "kraken", teile: { bestand: { status: 200, roh: JSON.stringify({ error: [], result: r }) } } });
+  window.__broker = { kraken: kraken({ ZEUR: "100.5000", XXBT: "0.5000000000", ADA: "10.00000000", "XETH": "0" }) };
+  await brokerAbgleichen("kraken");
+  let e = ui.brokerErgebnis?.kraken, a = e && brokerAbgleich(e.aus, did);
+  const st = (n) => a?.zeilen.find((z) => z.name === n)?.status;
+  pruefe(a && st("Bitcoin") === "gleich" && st("Ethereum") === "nurApp" && st("Cardano") === "fehlt", "Abgleich-Status: " + JSON.stringify(a?.zeilen));
+  pruefe(a?.cash?.status === "gleich" && a.cash.broker === 100.5, "Cash-Abgleich: " + JSON.stringify(a?.cash));
+  pruefe(a && !a.ok, "Abgleich darf nicht 'alles stimmt' sein");
+  // 5) Stueck weicht ab
+  window.__broker.kraken = kraken({ ZEUR: "100.50", XXBT: "0.4", XETH: "2.0" });
+  await brokerAbgleichen("kraken");
+  e = ui.brokerErgebnis.kraken; a = brokerAbgleich(e.aus, did);
+  pruefe(st("Bitcoin") === "abweichend" && Math.abs(a.zeilen.find((z) => z.name === "Bitcoin").diff + 0.1) < 1e-12 && st("Ethereum") === "gleich", "Abweichung: " + JSON.stringify(a.zeilen));
+  window.__broker.kraken = kraken({ ZEUR: "100.50", XXBT: "0.5", XETH: "2" });
+  await brokerAbgleichen("kraken");
+  pruefe(brokerAbgleich(ui.brokerErgebnis.kraken.aus, did).ok, "Gleicher Bestand nicht als 'stimmt' erkannt");
+  pruefe(document.body.textContent.includes("Alles stimmt mit dem Broker überein."), "Ergebnis nicht angezeigt");
+  // 6) Betraege aus: keine Stueckzahlen/Guthaben sichtbar
+  ui.verdeckt = true; zeichnen();
+  pruefe(!/100,50|0,5\b/.test(brokerErgebnisKarte("kraken")), "Betraege aus zeigt Stueck/Guthaben");
+  ui.verdeckt = false;
+  // 7) Fehler des Brokers (Schluessel falsch)
+  window.__broker.kraken = { broker: "kraken", teile: { bestand: { status: 403, roh: "{}" } } };
+  await brokerAbgleichen("kraken");
+  pruefe(/403/.test(ui.brokerErgebnis.kraken.aus.fehler), "403 nicht gemeldet: " + ui.brokerErgebnis.kraken.aus.fehler);
+  // 8) Auswertung der anderen Broker (Aufbau laut Doku)
+  const t212 = brokerAuswerten("trading212", { teile: { bestand: { status: 200, roh: JSON.stringify([{ ticker: "AAPL_US_EQ", quantity: 1.5, averagePrice: 180 }, { ticker: "SAPd_EQ", quantity: 2, averagePrice: 150 }]) },
+    cash: { status: 200, roh: JSON.stringify({ free: 12.34, total: 500 }) }, konto: { status: 200, roh: JSON.stringify({ currencyCode: "EUR" }) } } });
+  pruefe(t212.posten.map((p) => p.code).join() === "AAPL,SAP" && t212.cash[0].betrag === 12.34, "Trading 212: " + JSON.stringify(t212));
+  const bin = brokerAuswerten("binance", { teile: { bestand: { status: 200, roh: JSON.stringify({ balances: [{ asset: "BTC", free: "0.1", locked: "0.05" }, { asset: "USDT", free: "20", locked: "0" }, { asset: "LDETH", free: "1", locked: "0" }] }) } } });
+  pruefe(bin.posten.length === 2 && Math.abs(bin.posten[0].stueck - 0.15) < 1e-12 && bin.posten[1].code === "ETH" && bin.cash[0].waehrung === "USDT", "Binance: " + JSON.stringify(bin));
+  const bp = brokerAuswerten("bitpanda", { teile: { bestand: { status: 200, roh: JSON.stringify({ data: { attributes: { cryptocoin: { attributes: { wallets: [{ attributes: { cryptocoin_symbol: "BTC", balance: "0.2" } }, { attributes: { cryptocoin_symbol: "BTC", balance: "0.1" } }] } } } } }) },
+    cash: { status: 200, roh: JSON.stringify({ data: [{ attributes: { fiat_symbol: "EUR", balance: "5.00" } }] }) } } });
+  pruefe(bp.posten.length === 1 && Math.abs(bp.posten[0].stueck - 0.3) < 1e-12 && bp.cash[0].betrag === 5, "Bitpanda: " + JSON.stringify(bp));
+  const al = brokerAuswerten("alpaca", { teile: { bestand: { status: 200, roh: JSON.stringify([{ symbol: "NVDA", qty: "3", avg_entry_price: "120.5", asset_class: "us_equity" }]) }, konto: { status: 200, roh: JSON.stringify({ cash: "10.5", currency: "USD" }) } } });
+  pruefe(al.posten[0].code === "NVDA" && al.posten[0].stueck === 3 && al.cash[0].waehrung === "USD", "Alpaca: " + JSON.stringify(al));
+  // 9) Trennen loescht den Schluessel
+  window.confirm = () => true;
+  document.querySelector('[data-broker-weg="kraken"]')?.click();
+  pruefe(brokerVerbunden().length === 0, "Trennen hat den Schluessel nicht geloescht");
+  window.__broker = null; zeige("uebersicht");
+  return f;
+}
+
 async function zertifikatTest() {
   const f = [], pruefe = (ok, text) => { if (!ok) f.push(text); };
   if (!APP?.onvistaSuche) return ["Attrappe fehlt"];
@@ -2207,6 +2360,12 @@ async function seitePruefen(q) {
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "suche") {
       const f = await suchTest();
+      text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
+    } else if (q.get("modus") === "boerse") {
+      const f = await boerseTest();
+      text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
+    } else if (q.get("modus") === "broker") {
+      const f = await brokerTest();
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "zertifikat") {
       const f = await zertifikatTest();

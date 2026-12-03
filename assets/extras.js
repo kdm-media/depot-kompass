@@ -1148,6 +1148,7 @@ function mehrSeite() {
       ${k("hinweise", "🔔", "Benachrichtigungen", EIN().hinweise?.an ? "an · Kurse, Earnings, Schlagzeilen" : "aus · nur mit Internet")}
       ${k("fehlerprotokoll", "🐞", "Fehlerprotokoll", "technische Fehler sammeln, auswerten und teilen – ohne Beträge")}
       ${k("sicherheit", "🔒", "Sicherheit &amp; Sicherung", "App-Sperre, Bildschirmschutz, verschlüsselte Sicherung")}
+      ${k("broker", "🔌", "Broker-Verbindungen", "Bestand beim Broker mit der App abgleichen – nur lesen")}
       ${k("schluessel", "🔑", "API-Schlüssel", EIN().ki ? "KI (OpenRouter, Claude, ChatGPT, Gemini) und weitere Dienste – eigene Schlüssel eintragen" : "eigene Schlüssel für Dienste eintragen")}
       ${k("datenschutz", "🛡️", "Datenschutz", "was die App wann sendet")}
       <button class="zeile" data-einf="1"><span class="mono">ℹ️</span>
@@ -1591,6 +1592,7 @@ document.addEventListener("click", (ev) => {
   e[k] = k === "kalTage" || k === "maxHebel" ? +w : w;
   if (k === "design") designAnwenden();
   sichern(); zeichnen();
+  if (k === "kursBoerse" && typeof wachterAbgleich === "function") wachterAbgleich();   // 0.91: Hintergrund-Alarme mit derselben Boerse
 });
 document.addEventListener("change", (ev) => {
   const m = ev.target.dataset?.modul;
@@ -2645,7 +2647,7 @@ const adhocAbo = () => new Set(EIN().adhocAbo || []);
 const hinweise = () => ({ ...HINWEIS_STD, ...(EIN().hinweise || {}) });
 
 /** Alle Werte aus allen Depots (mit Bestand) und der Watchlist - Name, Ticker, kommende Earnings - plus (0.62) alle
- *  eingeschalteten Alarme mit Yahoo-Ticker als "marken": { id, name, art: unter|ueber|zone|prozent, wert, von, bis, prozent, basis, text }. */
+ *  eingeschalteten Alarme mit Yahoo-Ticker oder (0.91) ISIN als "marken": { id, name, art: unter|ueber|zone|prozent, wert, von, bis, prozent, basis, text }. */
 /** Datum (JJJJ-MM-TT) vor n Tagen. */
 function vorTagen(n) { const d = new Date(Date.now() - n * 864e5); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
 
@@ -2669,17 +2671,25 @@ function wachterWerte() {
   for (const a of alarme()) {
     if (a.an === false) continue;
     const w = alarmWert(a.bezug);
-    if (!w || !w.ticker) continue;
-    const e = m.get(w.ticker) || { name: w.name, ticker: w.ticker, earnings: [], suche: newsBegriff(w.name), news: false, marken: [] };
-    e.marken.push({ id: a.id, name: a.name, art: a.art, wert: a.wert, von: a.von, bis: a.bis, prozent: a.prozent, basis: a.basis, text: tr(alarmBedingung(a, true)) });
-    m.set(w.ticker, e);
+    if (!w || !w.kennung) continue;
+    const e = m.get(w.kennung) || { name: w.name, ticker: w.ticker, earnings: [], suche: newsBegriff(w.name), news: false, marken: [] };
+    if (w.isin && !e.isin) { e.isin = w.isin; e.oart = w.oart; }
+    const mk = { id: a.id, name: a.name, art: a.art, wert: a.wert, von: a.von, bis: a.bis, prozent: a.prozent, basis: a.basis, text: tr(alarmBedingung(a, true)) };
+    if (a.ton >= 1 && a.ton <= ALARM_TOENE.length) mk.ton = +a.ton;   // 0.91: eigener Ton je Alarm (z. B. Stop anders als Ziel)
+    e.marken.push(mk);
+    m.set(w.kennung, e);
   }
+  // 0.91: ISIN + Onvista-Art mitgeben -> Hintergrund prueft Alarme mit dem Kurs der Broker-Boerse (wie in der App), Yahoo nur als Ersatz
+  { const je = {};
+    for (const d of Object.values(S.depots || {})) for (const i of Object.values(d.instrumente || {})) if (i.ticker && istIsin(i.isin) && ["STOCK", "FUND"].includes(i.onvistaArt)) je[i.ticker] ??= i;
+    for (const w of S.watchlist || []) if (w.ticker && istIsin(w.isin) && ["STOCK", "FUND"].includes(w.onvistaArt)) je[w.ticker] ??= w;
+    for (const w of m.values()) { const i = je[w.ticker]; if (i) { w.isin = i.isin; w.oart = i.onvistaArt; } } }
   // 0.85: Ad-hoc nur fuer abonnierte Werte
   const abo = adhocAbo();
   for (const w of m.values()) w.adhoc = abo.has(w.name);
   // 0.80: eigener Ton je Wert (Ticker) - Android spielt ihn ueber einen eigenen Benachrichtigungs-Kanal
   const toene = EIN().alarmToene || {};
-  for (const w of m.values()) w.ton = toene[w.ticker] >= 1 && toene[w.ticker] <= ALARM_TOENE.length ? +toene[w.ticker] : 0;
+  for (const w of m.values()) { const k = w.ticker || (w.isin ? "ISIN:" + w.isin : ""); w.ton = toene[k] >= 1 && toene[k] <= ALARM_TOENE.length ? +toene[k] : 0; }
   // Werte mit Alarmen zuerst, damit sie bei mehr als 60 Werten sicher geprueft werden
   return [...m.values()].sort((a, b) => (b.marken.length > 0 || b.adhoc) - (a.marken.length > 0 || a.adhoc)).slice(0, 60);
 }
@@ -2688,7 +2698,7 @@ function wachterAbgleich() {
   if (!APP || !APP.wachterSetzen) return;
   const h = hinweise();
   if (!h.an || sicherheitStatus().netzAus) { APP.wachterSetzen(""); return; }
-  const ok = APP.wachterSetzen(JSON.stringify({ stunden: h.stunden, schwelle: h.schwelle, schwelleLauf: h.schwelleLauf, kurse: h.kurse, earnings: h.earnings, ergebnisse: h.ergebnisse, news: h.news, newsMax: h.newsMax, adhoc: h.adhoc, marken: h.marken, sprache: sprache(),
+  const ok = APP.wachterSetzen(JSON.stringify({ boerse: kursBoerseCodes(), stunden: h.stunden, schwelle: h.schwelle, schwelleLauf: h.schwelleLauf, kurse: h.kurse, earnings: h.earnings, ergebnisse: h.ergebnisse, news: h.news, newsMax: h.newsMax, adhoc: h.adhoc, marken: h.marken, sprache: sprache(),
     texte: { kanal: tr("Depot-Kompass – Hinweise"), toene: ALARM_TOENE.map((t) => tr(t)), earningsHeute: tr("Earnings heute"), earningsMorgen: tr("Earnings morgen"), seitGestern: tr("seit dem letzten Schlusskurs"),
       eineSchlagzeile: tr("1 neue Schlagzeile"), schlagzeilen: tr("%d neue Schlagzeilen"), weitereNews: tr("Neue Schlagzeilen zu %d weiteren Werten – in der App unter News"), adhoc: tr("Ad-hoc-Meldung"), weitereAdhoc: tr("Ad-hoc-Meldungen zu %d weiteren Werten – in der App unter News"),
       kursJetzt: tr("Kurs jetzt"), entsperren: tr("Neuer Hinweis – zum Ansehen entsperren"),
@@ -3061,13 +3071,19 @@ function alarmWert(bezug) {
   const [typ, a, b] = String(bezug || "").split(":");
   if (typ === "w") {
     const w = (S.watchlist || []).find((x) => x.id === a);
-    return w ? { name: w.name, ticker: w.kursHand ? "" : (w.ticker || ""), kurs: w.kurs, herkunft: "Watchlist" } : null;
+    return w ? alarmKennung({ name: w.name, ticker: w.kursHand ? "" : (w.ticker || ""), kurs: w.kurs, herkunft: "Watchlist" }, w.kursHand ? null : w) : null;
   }
   if (typ === "p") {
     const d = S.depots?.[a], i = d?.instrumente?.[b];
-    return i ? { name: i.name || b, ticker: i.ticker || "", kurs: i.kurs, herkunft: d.name } : null;
+    return i ? alarmKennung({ name: i.name || b, ticker: i.ticker || "", kurs: i.kurs, herkunft: d.name }, i.kursHand ? null : i) : null;
   }
   return null;
+}
+/** 0.91: Kennung fuer Hintergrund-Alarm und Ton - Yahoo-Ticker oder (ohne Ticker) "ISIN:…" mit Kurs der Broker-Boerse (Onvista). */
+function alarmKennung(w, quelle) {
+  if (quelle && istIsin(quelle.isin) && ["STOCK", "FUND"].includes(quelle.onvistaArt)) { w.isin = quelle.isin; w.oart = quelle.onvistaArt; }
+  w.kennung = w.ticker || (w.isin ? "ISIN:" + w.isin : "");
+  return w;
 }
 
 /** Alle waehlbaren Werte: Watchlist und alle Depots (Werte mit Kurs oder Ticker). */
@@ -3122,7 +3138,7 @@ function alarmZeile(a) {
   return `
     <button class="zeile" data-alarm="${esc(a.id)}" style="grid-template-columns:minmax(0,1fr) auto">
       <span style="min-width:0"><span class="titel"><span data-kein-tr>${esc(a.name || "Alarm")}</span>${zustand}</span>
-        <span class="unter"><span data-kein-tr>${esc(w ? w.name : "Wert fehlt")}</span> · <span>${alarmBedingung(a)}</span>${w && !w.ticker ? ' · <span class="warn-t">ohne Ticker: nur in der App</span>' : ""}</span></span>
+        <span class="unter"><span data-kein-tr>${esc(w ? w.name : "Wert fehlt")}</span> · <span>${alarmBedingung(a)}</span>${w && !w.kennung ? ' · <span class="warn-t">ohne Ticker/ISIN: nur in der App</span>' : ""}</span></span>
       <span class="rechts"><b>${w && w.kurs != null ? kursE(w.kurs) : "kein Kurs"}</b>${abstand}</span>
     </button>`;
 }
@@ -3145,7 +3161,7 @@ function alarmSeite() {
     ${legende(["Geprüft wird bei jedem „Kurse & Daten aktualisieren“ (oben rechts 🔄) – erreichte Alarme stehen hier und in der Watchlist.",
       "Mit eingeschalteten Benachrichtigungen (⚙️ → Mehr → 🔔) meldet sich das Handy zusätzlich. Android prüft dafür nur alle paar Stunden – kein Sekunden-Alarm wie in einer Trading-App.",
       "Ein Alarm meldet sich einmal und ist wieder scharf, sobald der Kurs die Marke oder Zone verlassen hat.",
-      "Werte ohne Yahoo-Ticker (z. B. Zertifikate, Handkurs) prüft nur die App selbst, nicht der Hintergrund.",
+      "Der Hintergrund prüft Werte mit Yahoo-Ticker oder ISIN (Kurs der Broker-Börse). Werte mit Handkurs prüft nur die App selbst.",
       "Teilen und Einfügen geht als einfacher Text (unverschlüsselt) – so kannst du einzelne Alarme weitergeben oder dir selbst schicken. Er enthält nur Wert, Ticker, Name und Kurs-Marken."], "ℹ️ So funktionieren die Alarme")}
     <button class="fab" data-alarm="neu" aria-label="Alarm hinzufügen">+</button>`;
 }
@@ -3154,18 +3170,18 @@ function alarmSeite() {
 const ALARM_TOENE = ["Zweiklang hoch", "Zweiklang tief", "Dreifach-Piep", "Glocke", "Aufsteigend", "Absteigend", "Klopfen", "Sirene kurz"];
 function alarmToeneKarte(l) {
   const werte = new Map();
-  for (const a of l) { const w = alarmWert(a.bezug); if (w && w.ticker && !werte.has(w.ticker)) werte.set(w.ticker, w.name); }
+  for (const a of l) { const w = alarmWert(a.bezug); if (w && w.kennung && !werte.has(w.kennung)) werte.set(w.kennung, w.name); }
   if (!l.length) return "";
   const toene = EIN().alarmToene || {}, hoeren = !!(APP && APP.tonVorhoeren);
   const zeilen = [...werte].map(([ticker, name]) => {
     const t = +toene[ticker] || 0;
     return `<div class="zeile" style="grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center">
-      <span style="min-width:0"><span class="titel">${esc(name)}</span><span class="unter">${esc(ticker)}</span></span>
+      <span style="min-width:0"><span class="titel">${esc(name)}</span><span class="unter">${esc(ticker.replace(/^ISIN:/, "ISIN "))}</span></span>
       <select data-alarm-ton="${esc(ticker)}" aria-label="Ton wählen" style="max-width:min(9em,30vw)"><option value="0">Standard (Handy-Ton)</option>${ALARM_TOENE.map((n, i) => `<option value="${i + 1}" ${t === i + 1 ? "selected" : ""}>${n}</option>`).join("")}</select>
       ${hoeren ? `<button class="knopf klein" type="button" data-ton-hoeren="${esc(ticker)}" ${t ? "" : "disabled"}>▶ Anhören</button>` : ""}</div>`;
   }).join("");
-  return `<h2>🔊 Ton je Wert</h2><section class="karte liste">${zeilen || `<p class="klein" style="margin:8px">Töne gibt es für Werte mit Yahoo-Ticker (nur die prüft der Hintergrund).</p>`}
-    <p class="klein" style="margin:8px">Jeder Wert kann einen eigenen Ton bekommen – so hörst du am Klang, welcher Wert sich meldet. Melden sich mehrere gleichzeitig, kommen die Töne nacheinander (ca. 2 Sekunden Abstand). Lautstärke und Ton lassen sich zusätzlich in den Android-Einstellungen je Kanal ändern.</p>
+  return `<h2>🔊 Ton je Wert</h2><section class="karte liste">${zeilen || `<p class="klein" style="margin:8px">Töne gibt es für Werte mit Yahoo-Ticker oder ISIN (nur die prüft der Hintergrund).</p>`}
+    <p class="klein" style="margin:8px">Jeder Wert kann einen eigenen Ton bekommen – so hörst du am Klang, welcher Wert sich meldet. Im einzelnen Alarm lässt sich zusätzlich ein eigener Ton wählen (z. B. Stop anders als Ziel); der gilt dann vor dem Ton des Werts. Melden sich mehrere gleichzeitig, kommen die Töne nacheinander (ca. 2 Sekunden Abstand). Lautstärke und Ton lassen sich zusätzlich in den Android-Einstellungen je Kanal ändern.</p>
     ${hoeren ? "" : `<p class="klein" style="margin:8px">Anhören geht nur in der Android-App – der Desktop hat keine Benachrichtigungen.</p>`}</section>`;
 }
 document.addEventListener("change", (ev) => {
@@ -3183,6 +3199,12 @@ document.addEventListener("click", (ev) => {
   if (!b) return;
   const n = +((EIN().alarmToene || {})[b.dataset.tonHoeren] || 0);
   if (n && APP && APP.tonVorhoeren) APP.tonVorhoeren(n);
+});
+document.addEventListener("click", (ev) => {
+  if (!ev.target.closest?.("[data-alarm-ton-hoeren]")) return;
+  const f = document.getElementById("alarm-form"), n = f ? +new FormData(f).get("ton") || 0 : 0;
+  if (!n) return meldung("Erst einen Ton wählen – „wie beim Wert“ spielt den Ton des Werts.");
+  if (APP && APP.tonVorhoeren) APP.tonVorhoeren(n);
 });
 
 /** Kleine Liste der Alarme eines Werts (Watchlist-Eintrag oder Position) mit "+ Alarm". */
@@ -3206,7 +3228,7 @@ function alarmFormular() {
     <form class="karte formular" id="alarm-form">
       <label>Wert<select name="bezug" data-alarm-feld required><option value="">– Wert wählen –</option>${werte.map((x) =>
         `<option value="${esc(x.bezug)}" ${x.bezug === a.bezug ? "selected" : ""}>${esc(x.name)} · ${esc(x.herkunft)}</option>`).join("")}</select></label>
-      ${w ? `<p class="klein" style="margin:0">Kurs jetzt: <b>${w.kurs != null ? kursE(w.kurs) : "kein Kurs"}</b>${!w.ticker ? ' · <span class="warn-t">ohne Ticker – nur die App prüft, kein Hintergrund-Alarm</span>' : ""}</p>` : ""}
+      ${w ? `<p class="klein" style="margin:0">Kurs jetzt: <b>${w.kurs != null ? kursE(w.kurs) : "kein Kurs"}</b>${!w.kennung ? ' · <span class="warn-t">ohne Ticker/ISIN – nur die App prüft, kein Hintergrund-Alarm</span>' : !w.ticker ? ' · <span>Hintergrund prüft über die ISIN (Börsenkurs)</span>' : ""}</p>` : ""}
       <label>Name<input name="name" value="${esc(a.name || "")}" placeholder="z. B. Kaufzone, Stop, Ziel 1, Nachkauf 2" maxlength="40"></label>
       <label>Art<select name="art" data-alarm-feld>${Object.entries(ALARM_ARTEN).map(([k, t]) => `<option value="${k}" ${a.art === k ? "selected" : ""}>${t}</option>`).join("")}</select></label>
       ${feld("unter", `<label>Kurs € (melden bei Kurs ≤)<input name="wert" inputmode="decimal" value="${z(a.wert)}" required></label>`)}
@@ -3217,6 +3239,8 @@ function alarmFormular() {
       ${feld("prozent", `<label>Bewegung in % (z. B. −10 oder 15)<input name="prozent" inputmode="decimal" value="${z(a.prozent)}" required></label>
         ${a.basis || w?.kurs != null ? `<p class="klein" style="margin:0">Gerechnet ab dem Kurs beim Speichern: <b>${kursE(a.basis || w.kurs)}</b></p>` : ""}
         <p class="klein" style="margin:0">Minus = Rückgang, Plus = Anstieg.</p>`)}
+      <label>Ton für diesen Alarm<select name="ton"><option value="0">wie beim Wert</option>${ALARM_TOENE.map((n, i) => `<option value="${i + 1}" ${+a.ton === i + 1 ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+      ${APP && APP.tonVorhoeren ? `<button class="knopf klein" type="button" data-alarm-ton-hoeren>▶ Ton anhören</button>` : ""}
       <label class="zeile" style="grid-template-columns:minmax(0,1fr) auto;cursor:pointer;padding:0">
         <span>Alarm eingeschaltet</span><input type="checkbox" name="an" ${a.an !== false ? "checked" : ""} style="width:26px;height:26px"></label>
       <div class="knoepfe"><button class="knopf haupt" type="submit">Speichern</button>
@@ -3231,6 +3255,7 @@ function alarmEntwurfLesen() {
   if (!f || !ui.alarmEntwurf) return;
   const d = new FormData(f), a = ui.alarmEntwurf;
   a.bezug = String(d.get("bezug") || ""); a.name = String(d.get("name") || "").trim(); a.art = String(d.get("art") || "unter"); a.an = !!d.get("an");
+  const ton = +d.get("ton") || 0; a.ton = ton >= 1 && ton <= ALARM_TOENE.length ? ton : 0;
   for (const k of ["wert", "von", "bis", "prozent"]) if (d.has(k)) a[k] = zahl(d.get(k));
 }
 
@@ -3268,14 +3293,15 @@ document.addEventListener("submit", (e) => {
     }
   }
   const sauber = { name: a.name || { unter: "Unter-Marke", ueber: "Über-Marke", zone: "Zone", prozent: "Bewegung" }[a.art], bezug: a.bezug, art: a.art, an: a.an !== false };
+  if (a.ton >= 1 && a.ton <= ALARM_TOENE.length) sauber.ton = a.ton;
   if (a.art === "unter" || a.art === "ueber") sauber.wert = a.wert;
   if (a.art === "zone") { sauber.von = Math.min(a.von, a.bis); sauber.bis = Math.max(a.von, a.bis); }
   if (a.art === "prozent") { sauber.prozent = a.prozent; sauber.basis = a.basis; sauber.basisBezug = a.basisBezug; }
   const l = alarme();
   if (ui.alarm === "neu") l.push({ id: neueId("a"), erstellt: heute(), ...sauber });
-  else { const alt = l.find((x) => x.id === ui.alarm); if (alt) { for (const k of ["wert", "von", "bis", "prozent", "basis", "basisBezug"]) delete alt[k]; Object.assign(alt, sauber); } }
+  else { const alt = l.find((x) => x.id === ui.alarm); if (alt) { for (const k of ["wert", "von", "bis", "prozent", "basis", "basisBezug", "ton"]) delete alt[k]; Object.assign(alt, sauber); } }
   ui.alarm = null; ui.alarmEntwurf = null;
-  sichern(); meldung(w.ticker ? "Alarm gespeichert." : "Alarm gespeichert – ohne Ticker prüft ihn nur die App, kein Hintergrund-Alarm.");
+  sichern(); meldung(w.kennung ? "Alarm gespeichert." : "Alarm gespeichert – ohne Ticker/ISIN prüft ihn nur die App, kein Hintergrund-Alarm.");
   return zeichnen();
 });
 
@@ -3510,6 +3536,7 @@ const WAS_NEU = {
            "👁️ Beträge aus gilt jetzt auch im Chart (graue Punkte statt Euro) und für die Stückzahl. Unter dem Chart: Zeitachse und wann Hoch und Tief waren.",
            "🕯️ Chart mit Kerzen und Volumen, neue Wochenansicht 1W, 5J zeigt Jahre, 1J Monate. Preisskala links, Einstieg lässt sich wie SL und TP mit dem Finger ziehen.",
            "💱 Neu in den Einstellungen: „Währung der Rechner“ (EUR, USD, CAD, CHF, GBP, USDT) – damit starten alle Rechner. Bei „Beträge aus + Kurse“ verbirgt der Hebel-Chart auch die Kurse."],
+  "0.91": ["🛡️ Sicherheits-Update / Hotfix: Kurse kommen jetzt von der Börse deines Brokers – Standard LS Exchange (Trade Republic, Handel bis 23 Uhr), Geldkurs wie beim Broker. Bisher kamen sie über Yahoo von Xetra oder Frankfurt, dadurch lag „seit Kauf“ teils mehrere Prozentpunkte daneben (im Test bis 4,5). Andere Börse wählbar unter Import → Aus dem Internet laden (gettex, Tradegate, Xetra oder Yahoo wie bisher).", "🔔 Alarme im Hintergrund prüfen mit demselben Börsenkurs wie die App – Kurs-Marken, Zonen und %-Alarme lösen nicht mehr an einem anderen Kurs aus.", "🎯 Trade-Republic-Import: Turbos und Knock-outs (z. B. „Long 106,1296 $“) werden als Hebelprodukt erkannt und bekommen den Geldkurs des Emittenten – schon importierte werden beim nächsten Aktualisieren umgestellt.", "ℹ️ Im Detail einer Position steht jetzt, woher der Kurs kommt (Börse, Geld-/letzter Kurs, Uhrzeit).", "🔊 Alarme mit eigenem Ton: Neben dem Ton je Wert kann jetzt jeder einzelne Alarm einen eigenen Ton bekommen (z. B. Stop anders als Ziel). Werte ohne Yahoo-Ticker, aber mit ISIN (Kurs von der Börse) prüft jetzt auch der Hintergrund – mit Ton.", "🔌 Broker-Verbindungen (nur lesen) für Trading 212, Kraken, Binance, Bitpanda und Alpaca: Schlüssel einfügen – die App erkennt am Aufbau, von welchem Broker er ist, und zeigt, was er liefert. Auf Knopfdruck werden Stückzahlen und Guthaben beim Broker mit der App abgeglichen. Kein Handel, keine Auszahlung, es wird nichts gebucht."],
   "0.90": ["⚡ Ad-hoc auf Englisch: Steht die App auf Englisch, sucht sie Ad-hoc-Meldungen zusätzlich in englischen Quellen – dieselbe Meldung kommt trotzdem nur einmal.", "✂️ Aktiensplit als Buchungsart: Verhältnis eingeben (z. B. 4:1 oder 1:10) – die Stückzahl wird am Split-Tag umgerechnet, der Einstand bleibt gleich.", "🔁 Sparpläne: unter Mehr → Buchungen anlegen (Sparrate, Tag im Monat). Jede Ausführung kommt als Vorschlag, gebucht wird erst nach deiner Bestätigung mit dem Kurs. Der Broker-Export ersetzt sie später automatisch.", "🐞 Fehler-Hinweis: Gab es seit dem letzten Mal technische Fehler, zeigt die Übersicht einen Hinweis mit „Bericht ansehen“. Gesendet wird nie automatisch.", "📐 Chartmarken-Vorschlag: Im Detail einer Aktie oder eines ETFs rechnet die App aus dem Jahres-Chart Unterstützungen, Widerstände und gleitende Durchschnitte – nur Marken, keine Prognose.", "📱 Tablet, Faltgerät und Querformat: breitere Ansicht auf großen Bildschirmen, kompakte Leiste im Querformat, Fenstergröße frei veränderbar ohne Neustart der App.", "🖥️ Desktop: Aktualisieren mit einem Befehl (aktualisieren.sh bzw. aktualisieren.ps1 im Ordner desktop)."],
   "0.89": ["💱 Rechner in Franken, Pfund, Kanada-Dollar und USDT: rechnen jetzt mit eigenem Zeichen und eigenem Kurs zum Euro statt als Dollar.", "📥 Binance-Import: Käufe und Verkäufe gegen USDT/USDC lassen sich per Knopf in Euro umrechnen (Tageskurs vom Handelstag, nur auf Knopfdruck).", "⚡ Ad-hoc-Meldungen: höchstens 3 je Prüfung, der Rest kommt als eine Sammelmeldung. Dieselbe Meldung aus zwei Quellen kommt nur einmal.", "🔔 Ad-hoc-Abo: Werte ohne Ticker zeigen „erst Ticker suchen“ statt eines Hakens, der nie etwas meldet.", "🧮 Hebel-Rechner: Der Regler zeigt 1,01 statt 1 – so wie gerechnet wird."],
   "0.88": ["🌍 Englisch: Dividenden-Kalender zeigt den Monat in jedem Monat richtig übersetzt („Dividends December“ statt „Dividenden December“).", "📰 News und Ad-hoc-Abos nehmen jetzt Werte aus allen eigenen Depots, nicht nur aus dem gerade offenen. Beobachtete Depots bleiben außen vor (außer das offene)."],

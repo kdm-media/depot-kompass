@@ -354,14 +354,30 @@ public class Wachter extends JobService {
             // 2) Kursbewegung seit dem Vortag und (0.61) Kurs-Marken - ein Abruf je Ticker (oeffentlicher Kurs, nur der Ticker geht raus)
             JSONArray marken = markenAn ? w.optJSONArray("marken") : null;
             boolean mitMarken = marken != null && marken.length() > 0;
-            if ((kurse || mitMarken) && ticker.matches("[A-Za-z0-9.^=-]{1,20}")) {
+            // 0.91: Werte ohne Yahoo-Ticker, aber mit ISIN (Kurs nur von der Broker-Boerse) werden auch geprueft
+            boolean tickerOk = ticker.matches("[A-Za-z0-9.^=-]{1,20}");
+            String isin = w.optString("isin");
+            boolean isinOk = isin.matches("[A-Z]{2}[A-Z0-9]{9}[0-9]") && w.optString("oart").matches("STOCK|FUND");
+            String kennung = tickerOk ? ticker : "ISIN:" + isin;
+            if ((kurse || mitMarken) && (tickerOk || isinOk)) {
                 try {
-                    JSONObject meta = new JSONObject(holen("https://query1.finance.yahoo.com/v8/finance/chart/" + Uri.encode(ticker) + "?range=5d&interval=1d"))
-                            .getJSONObject("chart").getJSONArray("result").getJSONObject(0).getJSONObject("meta");
-                    double jetzt = meta.optDouble("regularMarketPrice", Double.NaN), vorher = meta.optDouble("chartPreviousClose", Double.NaN);
-                    if (meta.has("previousClose")) vorher = meta.optDouble("previousClose", vorher);
+                    // 0.91 (Hotfix): zuerst der Kurs der Broker-Boerse (Onvista, Geldkurs in Euro, z. B. LS Exchange bis 23:00) - wie in der App.
+                    // Yahoo (Xetra/Frankfurt/US) nur, wenn es dort keinen Euro-Kurs gibt.
+                    double jetzt = Double.NaN, vorher = Double.NaN;
+                    String waehrung = "EUR";
+                    double[] bk = boersenKurs(w.optString("isin"), w.optString("oart"), k.optJSONArray("boerse"));
+                    if (bk != null) { jetzt = bk[0]; vorher = bk[1]; }
+                    else if (!tickerOk) throw new Exception("kein Boersenkurs");
+                    else {
+                        JSONObject meta = new JSONObject(holen("https://query1.finance.yahoo.com/v8/finance/chart/" + Uri.encode(ticker) + "?range=5d&interval=1d"))
+                                .getJSONObject("chart").getJSONArray("result").getJSONObject(0).getJSONObject("meta");
+                        jetzt = meta.optDouble("regularMarketPrice", Double.NaN); vorher = meta.optDouble("chartPreviousClose", Double.NaN);
+                        if (meta.has("previousClose")) vorher = meta.optDouble("previousClose", vorher);
+                        waehrung = meta.optString("currency", "EUR");
+                    }
                     double pct = (jetzt / vorher - 1) * 100;
-                    String schl = "k:" + ticker + ":" + heute;
+                    String pSchl = "p:" + kennung + (bk != null ? ":eur" : "");   // 0.91: Boersen-Euro und Yahoo-Waehrung nie mischen
+                    String schl = "k:" + kennung + ":" + heute;
                     if (kurse && !Double.isNaN(pct) && !Double.isInfinite(pct) && Math.abs(pct) >= schwelle && !gemeldet.getBoolean(schl, false)) {
                         String zahl = String.format(ort, "%+.1f %%", pct);
                         melden("kurs", kanal, (pct > 0 ? "📈 " : "📉 ") + name, zahl + " " + t.optString("seitGestern", "seit dem letzten Schlusskurs"), nr++);
@@ -369,16 +385,16 @@ public class Wachter extends JobService {
                     }
                     // 0.64: Bewegung seit der letzten Pruefung (Kurs je Ticker gemerkt, nur Marktkurs - keine Bestaende)
                     if (schwelleLauf > 0 && !Double.isNaN(jetzt) && jetzt > 0) {
-                        float alt = gemeldet.getFloat("p:" + ticker, -1f);
+                        float alt = gemeldet.getFloat(pSchl, -1f);
                         if (alt > 0) {
                             double seit = (jetzt / alt - 1) * 100;
                             if (Math.abs(seit) >= schwelleLauf)
                                 melden("kurs", kanal, (seit > 0 ? "⏫ " : "⏬ ") + name, String.format(ort, "%+.1f %%", seit) + " " + t.optString("seitPruefung", "seit der letzten Prüfung"), nr++);
                         }
-                        gemeldet.edit().putFloat("p:" + ticker, (float) jetzt).apply();
+                        gemeldet.edit().putFloat(pSchl, (float) jetzt).apply();
                     }
                     if (mitMarken) {
-                        double eur = inEuro(jetzt, meta.optString("currency", "EUR"), fx);
+                        double eur = inEuro(jetzt, waehrung, fx);
                         if (!Double.isNaN(eur) && eur > 0) {
                             // 0.62: benannte Alarme - Marke unter/ueber, Zone von-bis, Bewegung in % seit dem Setzen
                             for (int j = 0; j < marken.length(); j++) {
@@ -400,7 +416,8 @@ public class Wachter extends JobService {
                                 if (erreicht && !gemeldet.getBoolean(mschl, false)) {
                                     String alarmName = mk.optString("name", "");
                                     melden("alarm", kanal, "🔔 " + name + (alarmName.isEmpty() ? "" : " – " + alarmName),
-                                            mk.optString("text", art) + " · " + t.optString("kursJetzt", "Kurs jetzt") + " " + kursText(ort, eur), nr++, ton, tonName);
+                                            mk.optString("text", art) + " · " + t.optString("kursJetzt", "Kurs jetzt") + " " + kursText(ort, eur), nr++,
+                                            mkTon(mk, ton), mkTonName(mk, ton, tonName, tonNamen));
                                     gemeldet.edit().putBoolean(mschl, true).apply();
                                 } else if (!erreicht && gemeldet.getBoolean(mschl, false)) {
                                     gemeldet.edit().remove(mschl).apply();   // wieder scharf, sobald der Kurs Marke/Zone verlassen hat
@@ -519,6 +536,38 @@ public class Wachter extends JobService {
         JSONObject soll = best.optJSONObject("epsEstimate");
         if (soll != null && soll.has("raw")) r.put("soll", soll.getDouble("raw"));
         return r;
+    }
+
+    /** 0.91: eigener Ton je Alarm (1..TOENE) vor dem Ton des Werts. */
+    static int mkTon(JSONObject mk, int ton) { int x = mk.optInt("ton", 0); return x >= 1 && x <= TOENE ? x : ton; }
+    static String mkTonName(JSONObject mk, int ton, String tonName, JSONArray namen) {
+        int x = mkTon(mk, ton);
+        if (x == ton) return tonName;
+        return namen != null && x <= namen.length() ? namen.optString(x - 1) : "";
+    }
+
+    /** 0.91: Kurs an der Broker-Boerse wie in der App (app.js boersenQuote): Onvista-Snapshot, erste Boerse aus codes mit Euro-Kurs,
+     *  Geldkurs (sonst letzter). Ergebnis {kurs, vortag (NaN wenn unbekannt)} oder null. Nur ISIN + feste Art gehen raus. */
+    private static double[] boersenKurs(String isin, String art, JSONArray codes) {
+        if (codes == null || codes.length() == 0 || isin == null || !isin.matches("[A-Z]{2}[A-Z0-9]{9}[0-9]") || art == null || !art.matches("STOCK|FUND")) return null;
+        try {
+            JSONArray l = new JSONObject(holen("https://api.onvista.de/api/v1/instruments/" + art + "/ISIN:" + isin + "/snapshot"))
+                    .getJSONObject("quoteList").getJSONArray("list");
+            for (int c = 0; c < codes.length(); c++) {
+                String code = codes.optString(c);
+                for (int j = 0; j < l.length(); j++) {
+                    JSONObject q = l.optJSONObject(j);
+                    if (q == null || !"EUR".equals(q.optString("isoCurrency")) || q.optJSONObject("market") == null
+                            || !code.equals(q.optJSONObject("market").optString("codeMarket"))) continue;
+                    double geld = q.optDouble("bid", Double.NaN), letzt = q.optDouble("last", Double.NaN);
+                    double kurs = geld > 0 ? geld : letzt;
+                    if (!(kurs > 0)) continue;
+                    double vortag = q.optDouble("previousLast", Double.NaN);
+                    return new double[] { kurs, vortag > 0 ? vortag : Double.NaN };
+                }
+            }
+        } catch (Exception ignored) { }
+        return null;
     }
 
     /** 0.61: Kurs in Euro wie in der App (Pence/Cent teilen, Wechselkurs EUR<W>=X von Yahoo). NaN, wenn nicht umrechenbar. */

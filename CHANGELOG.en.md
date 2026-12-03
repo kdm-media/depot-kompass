@@ -2,6 +2,14 @@
 
 All versions are **alpha** (test phase). Newest first.
 
+## 0.91 – 3 Dec 2026 – Security update / hotfix: prices as at your broker
+- 🛡️ Security update / hotfix: prices now come from your broker's exchange – default LS Exchange (Trade Republic, trading until 11 pm), bid price as at the broker. Until now they came via Yahoo from Xetra or Frankfurt, so “since purchase” was sometimes several percentage points off (up to 4.5 in testing). Choose another exchange under Import → Load from the internet (gettex, Tradegate, Xetra or Yahoo as before).
+- 🔔 Background alerts check with the same exchange price as the app – price levels, zones and % alerts no longer trigger on a different price.
+- 🎯 Trade Republic import: turbos and knock-outs (e.g. “Long 106,1296 $”) are recognised as leveraged products and get the issuer's bid – already imported ones are switched on the next update.
+- ℹ️ The position detail now shows where the price comes from (exchange, bid/last price, time).
+- 🔊 Alerts with their own sound: besides the sound per asset, each single alert can now get its own sound (e.g. stop different from target). Assets without a Yahoo ticker but with an ISIN (price from the exchange) are now also checked in the background – with sound.
+- 🔌 Broker connections (read only) for Trading 212, Kraken, Binance, Bitpanda and Alpaca: paste a key – the app recognises from its format which broker it belongs to and shows what it provides. At the push of a button, units and cash at the broker are compared with the app. No trading, no withdrawals, nothing is booked.
+
 ## 0.90 – 1 Dec 2026 – Savings plans, stock split, chart levels, tablet
 - 🎯 Bought leveraged products (knock-out, turbo, mini future): the price is now the issuer's bid (Onvista), plus leverage, knock-out with distance, underlying, ratio and calculated value. Break-even including fees as a price of the underlying and the move needed in %. Pre-market and after hours: calculated certificate value, P/L and whether break-even is already reached. All details can be corrected by hand.
 - ⚡ Ad hoc in English: with the app in English, ad hoc announcements are also searched in English sources – the same announcement still arrives only once.
