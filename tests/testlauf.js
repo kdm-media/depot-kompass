@@ -1594,6 +1594,155 @@ async function kalenderTest() {
  *  (ausser eigenen Namen: Depots, Wertpapiere, Notizen, Sachwerte, Importtexte). */
 const SPRACHE_ORIGINAL = window.sprache;
 /** 0.90: Aktiensplit, Sparplan, Chartmarken, Fehler-Hinweis beim Start, Ad-hoc DE+EN (F6). */
+// 0.92: TR-Zeichnung (IPO) ohne doppelten Abzug, Reparatur alter Staende, Kalender ganzer Verlauf + Tagesdetail.
+// ERFUNDENE Zahlen, Sollwerte mit Python (Decimal) gerechnet: Konto 958, IPO-Einstand 150,97, 20.11. +13,03, 24.11. -4,
+// Reparatur alter Stand: Konto 849.
+// 0.93: Positions-Chart „Mein Trade“ - erfundene Daten, Sollwerte mit Python: Ø 45,1 · Einstand 676,5 · BE 45,5556 · bei 60: G/V 214,5 (31,707 %) · CRV 1,5
+//        Hebel: r = 0,1/1,1 · bei 160: G/V 139 · KO bei 95 · Alarm Stop 120 USD = 109,0909 €
+async function neu093Test() {
+  const f = [], nah = (a, b, e = 0.006) => a != null && Math.abs(a - b) <= e;
+  localStorage.clear(); S = leererGesamtstand(); S.einstellungen.einfuehrung = 99; S.einstellungen.nachkaufGebuehr = "1"; oeffnen("d1"); ui.einfuehrung = null;
+  D.instrumente = { A: { name: "Test Solar AG", art: "Aktie", ticker: "TSOL", kurs: 48, waehrung: "EUR" },
+    K: { name: "Long 100 $", art: "Knock-out", kurs: 4.55, derivat: { richtung: "long", basispreis: 100, ko: 100, basisKurs: 150, fx: 1.1, bv: 0.1, geld: 4.55, basisTicker: "TUND", basisName: "Test Under", basisWaehrung: "USD" } } };
+  D.buchungen = [{ nr: 1, typ: "kauf", datum: "2026-11-02", instrument: "A", konto: "K", stueck: 10, kurs: 50, gebuehr: 1 },
+    { nr: 2, typ: "kauf", datum: "2026-11-16", instrument: "A", konto: "K", stueck: 10, kurs: 40, gebuehr: 1 },
+    { nr: 3, typ: "verkauf", datum: "2026-11-20", instrument: "A", konto: "K", stueck: 5, kurs: 45, gebuehr: 1 },
+    { nr: 4, typ: "kauf", datum: "2026-11-10", instrument: "K", konto: "K", stueck: 100, kurs: 4, gebuehr: 1 }];
+  ui.tradeZ = { A: "3m", K: "3m" };
+  ui.tradeVerlauf = { "TSOL|3m": [["2026-10-30", 52], ["2026-11-02", 50], ["2026-11-10", 44], ["2026-11-16", 40], ["2026-11-20", 45], ["2026-12-01", 47], ["2026-12-03", 48]],
+                      "TUND|3m": [["2026-11-03", 140], ["2026-11-10", 144], ["2026-11-20", 148], ["2026-12-03", 150]] };
+  const p = positionen().liste.find((x) => x.id === "A");
+  if (!p || !nah(p.einstand, 676.5) || p.stueck !== 15) f.push(`Position A: ${p?.stueck} Stk, Einstand ${p?.einstand} statt 15 / 676,5`);
+  ui.detail = "A"; zeichnen();
+  const svg = document.querySelector('#inhalt [data-trade-svg="A"]');
+  if (!svg) f.push("Mein-Trade-Chart fehlt (Aktie)");
+  else {
+    const txt = svg.textContent;
+    if (!/Ø Einstand 45,1\b/.test(txt)) f.push("Ø-Einstand-Linie: " + txt);
+    if (!/Break-even 45,56/.test(txt)) f.push("Break-even-Linie: " + txt);
+    const plus = svg.querySelectorAll('path[fill="var(--plus)"]').length, minus = svg.querySelectorAll('path[fill="var(--minus)"]').length;
+    if (plus !== 2 || minus !== 1) f.push(`Marken Kauf/Verkauf ${plus}/${minus} statt 2/1`);
+    const r = svg.getBoundingClientRect();
+    svg.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: r.left + r.width * 0.3, clientY: r.top + r.height / 2 }));
+    if (!(ui.tradeTipp?.id === "A" && ui.tradeTipp.kurs > 0)) f.push("Antippen im Chart setzt keine Linie");
+  }
+  const g = tradeBeiKurs(p, D.instrumente.A, 60);
+  if (!g || !nah(g.gv, 214.5) || !nah(g.gvPct, 31.7073, 0.001)) f.push(`G/V bei 60: ${g?.gv} / ${g?.gvPct}`);
+  const setze = (art, kurs) => { ui.tradeTipp = { id: "A", kurs }; zeichnen(); const e = document.querySelector('#inhalt [data-trade-kurs="A"]'); if (e) e.value = String(kurs).replace(".", ",");
+    const k = document.querySelector(`#inhalt [data-trade-setzen="${art}"][data-trade-id="A"]`); if (!k) f.push("Knopf " + art + " fehlt"); else k.click(); };
+  setze("ziel", 60); setze("stop", 40);
+  const pl = D.instrumente.A.ausstieg || [];
+  if (pl.length !== 2 || pl[0].kurs !== 60 || pl[1].kurs !== 40) f.push("Ausstiegslinien: " + JSON.stringify(pl));
+  if (!/1,50? : 1/.test(document.querySelector("#trade-karte")?.textContent || "")) f.push("Chance : Risiko 1,5 : 1 fehlt");
+  document.querySelector('#inhalt [data-trade-alle="A"]')?.click();
+  const al = alarme().filter((a) => a.bezug === `p:${S.aktiv}:A`);
+  if (al.length !== 2 || !al.some((a) => a.art === "ueber" && a.wert === 60) || !al.some((a) => a.art === "unter" && a.wert === 40)) f.push("Alarme Aktie: " + JSON.stringify(al));
+  if (!(wachterWerte().find((w) => w.ticker === "TSOL")?.marken.length === 2)) f.push("Hintergrund bekommt die 2 Alarme nicht");
+  const stopId = pl.find((a) => a.art === "stop")?.id;
+  document.querySelector(`#inhalt [data-trade-weg="${stopId}"]`)?.click();
+  if ((D.instrumente.A.ausstieg || []).length !== 1 || alarme().filter((a) => a.bezug === `p:${S.aktiv}:A`).length !== 1) f.push("Linie löschen nimmt Alarm nicht mit");
+  // Hebelprodukt: Basiswert-Chart mit Knock-out, Kauf auf Basiswert-Kurs des Tages
+  const pk = positionen().liste.find((x) => x.id === "K");
+  ui.detail = "K"; zeichnen();
+  const sk = document.querySelector('#inhalt [data-trade-svg="K"]');
+  if (!sk) f.push("Mein-Trade-Chart fehlt (Hebelprodukt)");
+  else if (!/Knock-out 100\b/.test(sk.textContent)) f.push("Knock-out-Linie fehlt: " + sk.textContent);
+  const dK = tradeDaten(pk, D.instrumente.K, "K");
+  if (dK.marken.length !== 1 || dK.marken[0].v !== 144) f.push("Kauf-Marke Basiswert: " + JSON.stringify(dK.marken.map((m) => m.v)));
+  const g2 = tradeBeiKurs(pk, D.instrumente.K, 160), g3 = tradeBeiKurs(pk, D.instrumente.K, 95);
+  if (!g2 || !nah(g2.gv, 139, 0.01)) f.push(`Hebel G/V bei 160: ${g2?.gv}`);
+  if (!g3?.ko || !nah(g3.gv, -401)) f.push("Knock-out bei 95 nicht erkannt");
+  D.instrumente.K.ausstieg = [{ id: "tk1", art: "stop", kurs: 120 }]; zeichnen();
+  document.querySelector('#inhalt [data-trade-alarm="tk1"]')?.click();
+  const ak = alarme().find((a) => a.bezug === `b:${S.aktiv}:K`);
+  if (!ak || ak.art !== "unter" || !nah(ak.wert, 109.090909, 0.0001)) f.push("Alarm Basiswert: " + JSON.stringify(ak));
+  const wk = alarmWert(`b:${S.aktiv}:K`);
+  if (!wk || wk.kennung !== "TUND" || !nah(wk.kurs, 136.3636, 0.001)) f.push("alarmWert Basiswert: " + JSON.stringify(wk));
+  if (!/Mein Trade/.test(tradeText("K")) && !/Ausstiegsplan/.test(tradeText("K"))) f.push("Plan-Text leer");
+  // Beträge aus (alles): keine Kurse in den Linien
+  ui.verdeckt = true; S.einstellungen.verstecken = "alles"; zeichnen();
+  const sv = document.querySelector('#inhalt [data-trade-svg="K"]');
+  if (sv && /\d/.test([...sv.querySelectorAll("text")].map((t) => t.textContent).join(" ").replace(/Break-even|Knock-out/g, ""))) f.push("Beträge aus: Zahlen im Chart sichtbar");
+  ui.verdeckt = false; S.einstellungen.verstecken = undefined; ui.detail = null; ui.tradeTipp = null;
+  // Trade Republic (Test-Datei 6, Daytrading): nur der AKTUELLE Trade, nicht alle alten Runden.
+  // Sollwerte aus der CSV in Python: Palantir 157 Buchungen, zuletzt 0 am 28.10., dann 1 Kauf 119 @ 83,50 (+1 €);
+  // Tesla 229 Buchungen, zuletzt 0 am 29.10., dann 1 Kauf 26 @ 376,07 (+1 €). Ø 83,5084 / 376,1085.
+  localStorage.clear(); S = leererGesamtstand(); S.einstellungen.einfuehrung = 99; oeffnen("d1"); ui.einfuehrung = null; ui.tradeZ = {}; ui.tradeVerlauf = {};
+  await importiere(await datei("6_traderepublic_daytrading.csv", "grosstest/"), "Transaktionsexport.csv");
+  for (const [isin, st, ein, tag, kurs, oe] of [["US69608A1088", 119, 9937.5, "2026-11-01", 83.5, "83,51"], ["US88160R1014", 26, 9778.82, "2026-10-30", 376.07, "376,1"]]) {
+    const pt = positionen().liste.find((x) => x.id === isin);
+    if (!pt || pt.stueck !== st || !nah(pt.einstand, ein)) { f.push(`TR ${isin}: ${pt?.stueck} / ${pt?.einstand} statt ${st} / ${ein}`); continue; }
+    const tb = tradeBuchungen(isin);
+    if (tb.length !== 1 || tb[0].datum !== tag || +tb[0].kurs !== kurs) f.push(`TR ${isin}: aktueller Trade ${tb.length} Buchungen (${tb.map((b) => b.datum).slice(0, 3)}) statt 1 Kauf am ${tag}`);
+    ui.detail = isin; zeichnen();
+    const sv = document.querySelector(`#inhalt [data-trade-svg="${isin}"]`);
+    if (!sv) { f.push(`TR ${isin}: Mein-Trade-Chart fehlt`); continue; }
+    const mk = sv.querySelectorAll('path[fill="var(--plus)"]').length + sv.querySelectorAll('path[fill="var(--minus)"]').length;
+    if (mk !== 1) f.push(`TR ${isin}: ${mk} Marken statt 1`);
+    if (!sv.textContent.includes("Ø Einstand " + oe)) f.push(`TR ${isin}: Ø-Linie ${sv.textContent}`);
+  }
+  ui.detail = null;
+  return f;
+}
+
+async function neu092Test() {
+  const f = [], nah = (a, b, e = 0.006) => Math.abs(a - b) <= e;
+  localStorage.clear(); S = leererGesamtstand(); S.einstellungen.einfuehrung = 99; oeffnen("d1"); ui.einfuehrung = null;
+  const kopf = '"datetime","date","account_type","category","type","asset_class","name","symbol","shares","price","amount","fee","tax","currency","original_amount","original_currency","fx_rate","description","transaction_id","counterparty_name","counterparty_iban","payment_reference","mcc_code"';
+  const z = (n, d, kat, typ, art, name, isin, st, kurs, betrag, geb = "") =>
+    [d + "T10:00:00.000Z", d, "DEFAULT", kat, typ, art, name, isin, st, kurs, betrag, geb, "", "EUR", "", "", "", "", "t92-" + n, "", "", "", ""].map((x) => `"${x}"`).join(",");
+  const csv = [kopf,
+    z(1, "2026-11-02", "CASH", "TRANSFER_INBOUND", "", "", "", "", "", "1000.00"),
+    z(2, "2026-11-18", "CASH", "IPO_SUBSCRIPTION", "STOCK", "Test IPO AG", "US000TEST921", "", "", "-400.00", "-1.00"),
+    z(3, "2026-11-19", "TRADING", "BUY", "STOCK", "Test IPO AG", "US000TEST921", "3", "49.99", ""),
+    z(4, "2026-11-19", "CASH", "IPO_SUBSCRIPTION", "STOCK", "Test IPO AG", "US000TEST921", "", "", "250.00"),
+    z(5, "2026-11-20", "TRADING", "SELL", "STOCK", "Test IPO AG", "US000TEST921", "-3", "55.00", "165.00", "-1.00"),
+    z(6, "2026-11-23", "TRADING", "BUY", "STOCK", "Test Chip AG", "US000TEST922", "2", "100.00", "-200.00", "-1.00"),
+    z(7, "2026-11-24", "TRADING", "SELL", "STOCK", "Test Chip AG", "US000TEST922", "-2", "99.00", "198.00", "-1.00"),
+    z(8, "2026-11-24", "TRADING", "BUY", "DERIVATIVE", "Long 50 $", "DE000TEST923", "10", "5.00", "-50.00", "-1.00")].join("\n");
+  await importiere(csv, "Transaktionsexport.csv");
+  oeffnen("d1");
+  const k = kontoStand();
+  if (!k || !nah(k.stand, 958)) f.push(`IPO: Konto ${k?.stand} statt 958`);
+  if (k && (!nah(k.aus, 0) || !nah(k.ein, 1000))) f.push(`IPO: Vorauszahlung als Aus-/Einzahlung gezählt (aus ${k.aus}, ein ${k.ein})`);
+  const ipoKauf = D.buchungen.find((b) => b.typ === "kauf" && b.kasse === -150);
+  if (!ipoKauf || !nah(+ipoKauf.gebuehr, 1)) f.push("IPO-Kauf falsch: " + JSON.stringify(ipoKauf));
+  const ev = einsatzVerlauf(["d1"]);
+  if (!ev || !nah(ev.einsatz.at(-1), 1000)) f.push(`IPO: eingesetzt ${ev?.einsatz.at(-1)} statt 1000`);
+  // Kalender: nur Verkaeufe; offener Turbo zaehlt nicht
+  const t = gvJeTag(["d1"]);
+  if (Object.keys(t).sort().join() !== "2026-11-20,2026-11-24") f.push("Kalender-Tage: " + Object.keys(t).join());
+  if (!nah(t["2026-11-20"]?.gv, 13.03) || !nah(t["2026-11-24"]?.gv, -4)) f.push(`Kalender: 20.11. ${t["2026-11-20"]?.gv} / 24.11. ${t["2026-11-24"]?.gv}`);
+  if (t["2026-11-24"]?.liste?.length !== 1 || t["2026-11-24"].liste[0].name !== "Test Chip AG") f.push("Tagesdetail 24.11.: " + JSON.stringify(t["2026-11-24"]?.liste));
+  ui.kalArt = "gv"; ui.gvMonat = "2026-10"; zeige("kalender");
+  if (!document.querySelector("#inhalt .gvraster")) f.push("Gewinn-Kalender nicht angezeigt");
+  if (document.querySelector("#inhalt .gvraster") && !/Trefferquote ges\.\s*50,00\s*%/.test(document.querySelector("#inhalt").textContent.replace(/ /g, " ")))
+    f.push("Trefferquote gesamt fehlt oder falsch (Monat ohne Verkäufe)");
+  ui.gvMonat = "2026-11"; ui.gvTag = null; zeichnen();
+  const tagKnopf = document.querySelector('#inhalt [data-gvtag="2026-11-24"]');
+  if (document.querySelector("#inhalt .gvraster")) {
+    if (!tagKnopf) f.push("24.11. nicht antippbar");
+    else { tagKnopf.click(); await new Promise((r) => setTimeout(r, 30));
+      const det = document.querySelector("#inhalt .gvdetail");
+      if (!det || !/Test Chip AG/.test(det.textContent) || /Long 50/.test(det.textContent)) f.push("Tagesdetail zeigt falsche Verkäufe: " + (det?.textContent || "keins")); }
+    if (document.querySelector('#inhalt [data-gvtag="2026-11-23"]')) f.push("23.11. (nur Kauf) als Handelstag");
+  }
+  // Reparatur: Stand von 0.91 (Vorauszahlung als Auszahlung, Zuteilung ohne Geld)
+  const alt = { version: 2, aktiv: "d1", depots: { d1: Object.assign(neuesDepot("Alt", "eigen"), { instrumente: { I: { name: "Test IPO AG", art: "Aktie" } }, buchungen: [
+    { nr: 1, typ: "einzahlung", kontobewegung: true, datum: "2026-11-02", betrag: 1000, gebuehr: 0, steuer: 0, notiz: "", konto: "Trade Republic", ref: "tr:a1" },
+    { nr: 2, typ: "auszahlung", kontobewegung: true, datum: "2026-11-18", betrag: -400, gebuehr: 1, steuer: 0, notiz: "", konto: "Trade Republic", ref: "tr:a2" },
+    { nr: 3, typ: "kauf", datum: "2026-11-19", instrument: "I", konto: "Trade Republic", stueck: 3, kurs: 49.99, gebuehr: 0, steuer: 0, kasse: null, ref: "tr:a3" },
+    { nr: 4, typ: "einzahlung", kontobewegung: true, datum: "2026-11-19", betrag: 250, gebuehr: 0, steuer: 0, notiz: "", konto: "Trade Republic", ref: "tr:a4" }] }) } };
+  S = alsGesamtstand(JSON.parse(JSON.stringify(alt))); oeffnen("d1");
+  const k2 = kontoStand();
+  if (!k2 || !nah(k2.stand, 849) || D.buchungen.length !== 2) f.push(`Reparatur alter Stand: Konto ${k2?.stand} statt 849, ${D.buchungen.length} Buchungen statt 2`);
+  // nicht eindeutig -> nichts anfassen
+  const alt2 = JSON.parse(JSON.stringify(alt)); alt2.depots.d1.buchungen[3].betrag = 260;
+  S = alsGesamtstand(alt2); oeffnen("d1");
+  if (D.buchungen.length !== 4 || D.buchungen.find((b) => b.typ === "kauf").kasse != null) f.push("Reparatur greift ohne passenden Betrag");
+  return f;
+}
+
 async function neu090Test() {
   const f = [], nah = (a, b, e = 1e-6) => Math.abs(a - b) <= e;
   localStorage.clear(); S = leererGesamtstand(); S.einstellungen.einfuehrung = 99; oeffnen("d1"); ui.einfuehrung = null;
@@ -2372,6 +2521,12 @@ async function seitePruefen(q) {
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "screenshot") {
       const f = await screenshotTest();
+      text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
+    } else if (q.get("modus") === "neu093") {
+      const f = await neu093Test();
+      text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
+    } else if (q.get("modus") === "neu092") {
+      const f = await neu092Test();
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "neu090") {
       const f = await neu090Test();

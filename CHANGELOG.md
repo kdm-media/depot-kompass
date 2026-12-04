@@ -2,6 +2,16 @@
 
 Alle Versionen sind **Alpha** (Testphase). Neueste oben.
 
+## 0.93 – 04.12.2026 – Positions-Chart „Mein Trade“: Einstieg, Knock-out, eigene Ausstiegspunkte
+- 📍 Positions-Chart „Mein Trade“ in jeder Position: Kurse ab dem Einstieg des aktuellen Trades (Daytrading: alte, geschlossene Runden zählen nicht), ▲ Kauf und ▼ Verkauf genau am Tag, Ø-Einstand und Break-even als Linie, Hoch/Tief im Zeitraum.
+- 🎯 Hebelprodukte (z. B. Turbo auf NVIDIA): Chart des Basiswerts mit Knock-out-Schwelle und Break-even.
+- 👆 In den Chart tippen setzt eigene Ausstiegspunkte (Ziel, Teilverkauf, Stop) – mit Gewinn/Verlust bei diesem Kurs und Chance : Risiko. Speichern als Alarm (auch im Hintergrund, beim Zertifikat auf den Basiswert) und teilen als Bild oder Text.
+
+## 0.92 – 04.12.2026 – Fehlerbehebung: Guthaben nach IPO-Zeichnung, Kalender gesamt
+- 💶 Trade-Republic-Import: Aktien aus einer Zeichnung (IPO) werden jetzt richtig gebucht – die Vorauszahlung und die Rückerstattung sind keine Aus- und Einzahlung mehr, sondern der Kauf selbst. Dadurch stimmt das Guthaben (vorher doppelt abgezogen). Schon importierte Zeichnungen werden beim Öffnen automatisch repariert.
+- 🎯 Gewinn-Kalender: Trefferquote, Gewinn- und Verlusttage auch über den ganzen Verlauf („ges.“), nicht nur im Monat.
+- 👆 Gewinn-Kalender: Tag antippen zeigt, welcher Verkauf ihn ausmacht (Stück, Kurs, Einstand, Kosten). Offene Käufe – z. B. ein laufendes Zertifikat – zählen erst, wenn sie verkauft sind.
+
 ## 0.91 – 03.12.2026 – Sicherheits-Update / Hotfix: Kurse wie beim Broker
 - 🛡️ Sicherheits-Update / Hotfix: Kurse kommen jetzt von der Börse deines Brokers – Standard LS Exchange (Trade Republic, Handel bis 23 Uhr), Geldkurs wie beim Broker. Bisher kamen sie über Yahoo von Xetra oder Frankfurt, dadurch lag „seit Kauf“ teils mehrere Prozentpunkte daneben (im Test bis 4,5). Andere Börse wählbar unter Import → Aus dem Internet laden (gettex, Tradegate, Xetra oder Yahoo wie bisher).
 - 🔔 Alarme im Hintergrund prüfen mit demselben Börsenkurs wie die App – Kurs-Marken, Zonen und %-Alarme lösen nicht mehr an einem anderen Kurs aus.

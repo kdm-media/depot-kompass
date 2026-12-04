@@ -2,6 +2,16 @@
 
 All versions are **alpha** (test phase). Newest first.
 
+## 0.93 – 4 Dec 2026 – Position chart “My trade”: entry, knock-out, your own exit points
+- 📍 Position chart “My trade” in every position: prices from the entry of the current trade (day trading: old, closed rounds don't count), ▲ buy and ▼ sell on the exact day, average cost and break-even as lines, high/low in the period.
+- 🎯 Leveraged products (e.g. a turbo on NVIDIA): chart of the underlying with knock-out barrier and break-even.
+- 👆 Tapping the chart sets your own exit points (target, partial sale, stop) – with profit/loss at that price and reward : risk. Save as alerts (also in the background, for certificates on the underlying) and share as image or text.
+
+## 0.92 – 4 Dec 2026 – Bug fix: cash after IPO subscription, calendar total
+- 💶 Trade Republic import: shares from a subscription (IPO) are now booked correctly – the prepayment and the refund are no longer a withdrawal and a deposit but the purchase itself. The cash balance is now right (it was deducted twice before). Subscriptions already imported are repaired automatically when opening.
+- 🎯 Profit calendar: hit rate, profit and loss days also over the whole history (“total”), not only for the month.
+- 👆 Profit calendar: tap a day to see which sale makes it up (units, price, cost basis, costs). Open purchases – e.g. a running certificate – only count once they are sold.
+
 ## 0.91 – 3 Dec 2026 – Security update / hotfix: prices as at your broker
 - 🛡️ Security update / hotfix: prices now come from your broker's exchange – default LS Exchange (Trade Republic, trading until 11 pm), bid price as at the broker. Until now they came via Yahoo from Xetra or Frankfurt, so “since purchase” was sometimes several percentage points off (up to 4.5 in testing). Choose another exchange under Import → Load from the internet (gettex, Tradegate, Xetra or Yahoo as before).
 - 🔔 Background alerts check with the same exchange price as the app – price levels, zones and % alerts no longer trigger on a different price.

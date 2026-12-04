@@ -41,10 +41,36 @@ function leererGesamtstand() {
 }
 /** Sicherungen der ersten Fassung (ein Depot) werden zum Depot "Mein Depot". */
 function alsGesamtstand(x) {
-  if (x && x.depots) return Object.assign({ watchlist: [], notizen: [], einstellungen: {}, eigeneTermine: [], sachwerte: [] }, x);
-  const s = leererGesamtstand();
-  Object.assign(s.depots.d1, { instrumente: x.instrumente || {}, buchungen: x.buchungen || [], geaendert: x.geaendert || null });
+  let s;
+  if (x && x.depots) s = Object.assign({ watchlist: [], notizen: [], einstellungen: {}, eigeneTermine: [], sachwerte: [] }, x);
+  else {
+    s = leererGesamtstand();
+    Object.assign(s.depots.d1, { instrumente: x.instrumente || {}, buchungen: x.buchungen || [], geaendert: x.geaendert || null });
+  }
+  ipoReparieren(s);
   return s;
+}
+/** 0.92: Trade-Republic-Zeichnung (IPO), vor 0.92 importiert: Zuteilung ohne Betrag zog Stueck x Kurs ein zweites Mal
+ *  vom Cash ab, Vorauszahlung/Erstattung standen als Aus-/Einzahlung. Nur bei eindeutigem Treffer: Auszahlung bis
+ *  10 Tage vorher + Einzahlung am Zuteilungstag, Differenz = Stueck x Kurs (±5 Cent) -> wird zum Geld des Kaufs. */
+function ipoReparieren(s) {
+  for (const d of Object.values(s.depots || {})) {
+    for (const k of (d.buchungen || []).filter((b) => b.typ === "kauf" && b.kasse == null && /^tr:/.test(b.ref || "") && b.datum)) {
+      const bu = d.buchungen, soll = (+k.stueck || 0) * (+k.kurs || 0), tag0 = Date.parse(k.datum + "T12:00Z");
+      const tr = (b) => /^tr:/.test(b.ref || "") && (b.konto || "") === (k.konto || "") && !b.notiz;
+      const ein = bu.filter((b) => b.typ === "einzahlung" && tr(b) && b.datum === k.datum && +b.betrag > 0);
+      const aus = bu.filter((b) => b.typ === "auszahlung" && tr(b) && b.datum && b.datum <= k.datum
+                                && tag0 - Date.parse(b.datum + "T12:00Z") <= 10 * 864e5 && +b.betrag < 0);
+      const paare = [];
+      for (const a of aus) for (const e of ein) if (Math.abs(-a.betrag - e.betrag - soll) <= 0.05) paare.push([a, e]);
+      if (paare.length !== 1) continue;
+      const [a, e] = paare[0];
+      k.kasse = Math.round((+a.betrag + +e.betrag) * 100) / 100;
+      k.gebuehr = Math.round(((+k.gebuehr || 0) + (+a.gebuehr || 0)) * 100) / 100;
+      k.notiz = (k.notiz ? k.notiz + " · " : "") + "Zuteilung aus Zeichnung (IPO) – bezahlt über die Vorauszahlung";
+      d.buchungen = bu.filter((b) => b !== a && b !== e);
+    }
+  }
 }
 function oeffnen(id) {
   if (!S.depots[id]) id = Object.keys(S.depots)[0];
@@ -569,8 +595,12 @@ function gvJeTag(depotIds) {
           const menge = Math.min(st, Math.max(0, p.stueck));
           const anteil = p.stueck > 0 ? menge / p.stueck : 0, abgang = p.einstand * anteil;
           if (b.typ === "verkauf" && b.datum) {
-            const t = tage[b.datum] ??= { gv: 0, trades: 0 };
-            t.gv += menge * (+b.kurs || 0) - geb - steu - abgang; t.trades++;
+            const t = tage[b.datum] ??= { gv: 0, trades: 0, liste: [] };
+            const gv = menge * (+b.kurs || 0) - geb - steu - abgang;
+            t.gv += gv; t.trades++;
+            // 0.92: welcher Verkauf den Tag ausmacht (Tag antippen) - offene Kaeufe zaehlen nie
+            t.liste.push({ name: (D.instrumente[b.instrument] || {}).name || b.name || b.instrument, stueck: menge, kurs: +b.kurs || 0,
+                           einstand: abgang, kosten: geb + steu, gv, depot: D.name });
           }
           p.einstand -= abgang; p.stueck -= menge;
           if (Math.abs(p.stueck) < 1e-9) { p.stueck = 0; p.einstand = 0; }
@@ -595,13 +625,17 @@ function gvKalender() {
   const bester = imMonat.reduce((a, b) => (!a || b[1].gv > a[1].gv ? b : a), null);
   const schlechtester = imMonat.reduce((a, b) => (!a || b[1].gv < a[1].gv ? b : a), null);
   const kurz = (x) => ui.verdeckt ? "•••" : (x > 0 ? "+" : "") + (Math.abs(x) >= 1000 ? fZahl.format(Math.round(x)) : fPct.format(x));
+  // 0.92: Trefferquote ueber den ganzen Verlauf, nicht nur den Monat
+  const alleTage = Object.values(tage), gPlus = alleTage.filter((x) => x.gv > 0).length, gMinus = alleTage.filter((x) => x.gv < 0).length;
+  const gSumme = alleTage.reduce((s, x) => s + x.gv, 0), gTrades = alleTage.reduce((s, x) => s + x.trades, 0);
+  const gewaehlt = ui.gvTag && ui.gvTag.startsWith(m) && tage[ui.gvTag] ? ui.gvTag : null;
   const zellen = [];
   for (let k = 0; k < versatz; k++) zellen.push(`<div class="gvtag leer"></div>`);
   for (let d = 1; d <= anzahl; d++) {
     const iso = `${m}-${String(d).padStart(2, "0")}`, x = tage[iso];
-    zellen.push(`<div class="gvtag ${x ? (x.gv >= 0 ? "plus" : "minus") : ""} ${iso === heute() ? "heute" : ""}"
+    zellen.push(`<${x ? `button type="button" data-gvtag="${iso}"` : "div"} class="gvtag ${x ? "kaltag " + (x.gv >= 0 ? "plus" : "minus") : ""} ${iso === heute() ? "heute" : ""} ${iso === gewaehlt ? "gewaehlt" : ""}"
       style="${x ? `background:${heatmapFarbe(x.gv >= 0 ? Math.min(30, 3 + Math.abs(x.gv) / 10) : -Math.min(30, 3 + Math.abs(x.gv) / 10))}` : ""}">
-      <small>${d}</small>${x ? `<b>${kurz(x.gv)}</b><span>${x.trades} T.</span>` : ""}</div>`);
+      <small>${d}</small>${x ? `<b>${kurz(x.gv)}</b><span>${x.trades} T.</span>` : ""}</${x ? "button" : "div"}>`);
   }
   const mon = new Date(Date.UTC(j, mo - 1, 15)).toLocaleDateString(LOC_DATUM(), { month: "long", year: "numeric" });
   const nachbar = (d) => { const x = new Date(Date.UTC(j, mo - 1 + d, 1)); return x.toISOString().slice(0, 7); };
@@ -619,7 +653,17 @@ function gvKalender() {
         <div><small>Schlechtester</small><b class="minus-t">${schlechtester && schlechtester[1].gv < 0 ? kurzDatum(schlechtester[0]) + " " + eurVz(schlechtester[1].gv) : "–"}</b></div>
         <div><small>Trefferquote</small><b>${imMonat.length ? ant(plus.length / imMonat.length * 100) : "–"}</b></div>
       </div>
-      <p class="klein">Gewinn/Verlust aus Verkäufen, nach Gebühren und Steuern. „T.“ = Verkäufe.</p>
+      ${gewaehlt ? `<div class="gvdetail"><b>${datum(gewaehlt)}</b> – Verkäufe an diesem Tag:
+        <table class="tabelle">${tage[gewaehlt].liste.map((v) => `<tr><td>${esc(v.name)}${alle ? ` <small>${esc(v.depot || "")}</small>` : ""}<br><small>${ui.verdeckt ? "•••" : `${fZahl.format(v.stueck)} Stk. × ${fZahl.format(v.kurs)} € · Einstand ${eur(v.einstand)} · Kosten ${eur(v.kosten)}`}</small></td>
+          <td class="${vz(v.gv)}-t">${eurVz(v.gv)}</td></tr>`).join("")}</table></div>` : ""}
+      <div class="kennzahlen">
+        <div><small>Gesamt</small><b class="${vz(gSumme)}-t">${eurVz(gSumme)}</b></div>
+        <div><small>Gewinntage ges.</small><b class="plus-t">${gPlus}</b></div>
+        <div><small>Verlusttage ges.</small><b class="minus-t">${gMinus}</b></div>
+        <div><small>Verkäufe ges.</small><b>${gTrades}</b></div>
+        <div><small>Trefferquote ges.</small><b>${alleTage.length ? ant(gPlus / alleTage.length * 100) : "–"}</b></div>
+      </div>
+      <p class="klein">Gewinn/Verlust aus Verkäufen, nach Gebühren und Steuern. „T.“ = Verkäufe. Offene Käufe (z. B. ein laufendes Zertifikat) zählen erst, wenn sie verkauft sind. Tag antippen zeigt, welcher Verkauf ihn ausmacht. „ges.“ = ganzer Verlauf.</p>
     </section>`;
 }
 
@@ -1686,6 +1730,7 @@ function detailSeite(id) {
       </div>${haltefristListe(id)}${breakEvenKarte(p, i)}` : `<p class="klein">Aktuell nicht im Bestand.</p>`}
       <div style="margin-top:14px">${minichart(i, 300, 90, true)}</div>
     </section>
+    ${p && typeof tradeChartKarte === "function" ? tradeChartKarte(p, i, id) : ""}
     ${p && typeof derivatKarte === "function" ? derivatKarte(p, i) : ""}
     ${quartalsTabelle(i)}
     ${analystenKarte(i)}
@@ -2159,9 +2204,26 @@ function erkennen(text, dateiname) {
     // eigentliche Kauf steht als eigene BUY-Zeile) sind Kontobewegungen.
     format = "Trade Republic – Transaktionsexport"; konto = "Trade Republic";
     const p = zahlPunkt;
+    // 0.92: Zeichnung (IPO). Vorauszahlung + Teil-Erstattung stehen als CASH/IPO_SUBSCRIPTION, die Zuteilung
+    // als BUY OHNE Betrag. Bisher: BUY zog Stueck x Kurs noch einmal ab (Cash 151 EUR zu niedrig) und die
+    // Vorauszahlung zaehlte als Auszahlung. Jetzt: Netto-Vorauszahlung ist das Geld des Kaufs, Gebuehr dazu.
+    const ipo = {};
+    for (const z of daten) if (z.type === "IPO_SUBSCRIPTION" && z.symbol) {
+      const x = ipo[z.symbol] ??= { geld: 0, geb: 0 };
+      x.geld += p(z.amount) || 0; x.geb += Math.abs(p(z.fee) || 0);
+    }
+    const ipoZugeteilt = new Set(daten.filter((z) => z.category === "TRADING" && z.type === "BUY" && ipo[z.symbol] && (z.amount || "") === "").map((z) => z.symbol));
     for (const z of daten) {
       const typ = z.category === "TRADING" ? { BUY: "kauf", SAVINGS_PLAN: "kauf", SELL: "verkauf" }[z.type]
                 : z.type === "DIVIDEND" ? "dividende" : null;
+      if (z.type === "IPO_SUBSCRIPTION" && ipoZugeteilt.has(z.symbol)) continue;   // steckt im Kauf (Zuteilung)
+      if (typ === "kauf" && (z.amount || "") === "" && ipo[z.symbol] && ipoZugeteilt.has(z.symbol)) {
+        const x = ipo[z.symbol]; delete ipo[z.symbol];        // eine Zuteilung je Zeichnung
+        B.push({ typ, datum: z.date, name: z.name, isin: z.symbol, stueck: Math.abs(p(z.shares) || 0), kurs: p(z.price),
+                 gebuehr: rund(x.geb, 2), steuer: 0, art: { STOCK: "Aktie", FUND: "ETF", CRYPTO: "Krypto", BOND: "Anleihe" }[z.asset_class] || "Aktie",
+                 kasse: rund(x.geld, 2), notiz: "Zuteilung aus Zeichnung (IPO) – bezahlt über die Vorauszahlung", ref: "tr:" + z.transaction_id });
+        continue;
+      }
       if (!typ && z.category === "CASH") {
         // Kontobewegung. Gegenkonto (Name/IBAN) wird bewusst NICHT gespeichert,
         // bei Kartenzahlungen nur der Haendler.
@@ -3958,7 +4020,8 @@ document.addEventListener("click", async (e) => {
     S.eigeneTermine = S.eigeneTermine.filter((y) => y.id !== x.dataset.terminLoeschen); ui.termin = null; sichern(); return zeichnen();
   }
   if ((x = t("[data-kalart]"))) { ui.kalArt = x.dataset.kalart; return zeichnen(); }
-  if ((x = t("[data-gvmonat]"))) { ui.gvMonat = x.dataset.gvmonat; return zeichnen(); }
+  if ((x = t("[data-gvmonat]"))) { ui.gvMonat = x.dataset.gvmonat; ui.gvTag = null; return zeichnen(); }
+  if ((x = t("[data-gvtag]"))) { ui.gvTag = ui.gvTag === x.dataset.gvtag ? null : x.dataset.gvtag; return zeichnen(); }
   if ((x = t("[data-kalmonat]"))) { ui.kalMonat = x.dataset.kalmonat; ui.kalTag = null; return zeichnen(); }
   if ((x = t("[data-kaltag]"))) { ui.kalTag = ui.kalTag === x.dataset.kaltag ? null : x.dataset.kaltag; return zeichnen(); }
   if ((x = t("[data-kal]"))) { ui.kalenderAlle = x.dataset.kal === "alle"; return zeichnen(); }
