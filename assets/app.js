@@ -1135,7 +1135,7 @@ function heatmap(liste, summe) {
   const c = cash(), gesamt = summe + (c && c.betrag > 0 ? c.betrag : 0);
   const kacheln = [...liste].sort((a, b) => b.wert - a.wert).map((p) => `
     <button class="kachel" data-position="${esc(p.id)}" style="background:${heatmapFarbe(p.ohneKurs ? null : p.gvPct)}">
-      <b>${esc(p.name)}</b><span class="gross">${p.ohneKurs ? "kein Kurs" : pct(p.gvPct)}</span>
+      <b>${esc(p.name)}${p.inst?.derivat?.kaufHebel > 0 || p.inst?.derivat?.hebel > 0 ? `<span> · Hebel ${fPct.format(rund(p.inst.derivat.kaufHebel || p.inst.derivat.hebel, 2))}×</span>` : ""}</b><span class="gross">${p.ohneKurs ? "kein Kurs" : pct(p.gvPct)}</span>
       <span>${ant(p.wert / gesamt * 100)}</span></button>`);
   if (c && c.betrag > 0) kacheln.push(`
     <div class="kachel kachel-cash"><b>Cash</b><span class="gross">${ant(c.betrag / gesamt * 100)}</span><span>${eur(c.betrag, true)}</span></div>`);
@@ -1229,7 +1229,7 @@ function positionen() {
     const i = D.instrumente[z.id] || {};
     const lk = i.kurs == null ? letzter[z.id] : null;
     const wert = i.kurs != null ? z.stueck * i.kurs : lk ? z.stueck * lk[1] : z.einstand;
-    return { ...z, inst: i, name: i.name || z.id, wert, ohneKurs: i.kurs == null && !lk, kursAusBuchung: lk ? lk[0] : null,
+    return { ...z, inst: i, name: posName(i, z.id), wert, ohneKurs: i.kurs == null && !lk, kursAusBuchung: lk ? lk[0] : null,
              gv: wert - z.einstand, gvPct: z.einstand ? (wert / z.einstand - 1) * 100 : null };
   });
   const summe = liste.reduce((s, p) => s + p.wert, 0);
@@ -1658,7 +1658,7 @@ function zeile(p) {
       <span class="mono">${esc(kuerzel(p.name))}</span>
       <span style="min-width:0">
         <span class="titel">${esc(p.name)}${st && st !== "ok" ? `<span class="marke-status st-${st}">${STATUS[st]}</span>` : ""}</span>
-        <span class="unter">${esc(p.inst.branche || p.inst.art || "")} · ${ant(p.gewicht)}${abw}${seitAkt(p.inst)}${p.inst.derivat?.hebel > 0 ? `<span> · Hebel ${fPct.format(rund(p.inst.derivat.hebel, 2))}×</span>` : ""}</span>
+        <span class="unter">${esc(p.inst.branche || p.inst.art || "")} · ${ant(p.gewicht)}${abw}${seitAkt(p.inst)}${p.inst.derivat?.kaufHebel > 0 ? `<span> · Hebel beim Kauf ${fPct.format(rund(p.inst.derivat.kaufHebel, 2))}×</span>` : ""}${p.inst.derivat?.hebel > 0 ? `<span> · Hebel heute ${fPct.format(rund(p.inst.derivat.hebel, 2))}×</span>` : ""}</span>
         <span class="balken"><i style="width:${Math.min(100, p.gewicht * 4)}%"></i>${zielStrich}</span>
       </span>
       <span class="rechts">${minichart(p.inst)}<b>${eur(p.wert)}</b>${p.ohneKurs
@@ -1713,7 +1713,7 @@ function detailSeite(id) {
     <h2><button class="knopf klein" data-los="zurueck">‹ Zurück</button></h2>
     <section class="karte gesamt">
       <div class="label">${esc(i.isin || i.ticker || "")}</div>
-      <div style="font-size:22px;font-weight:700">${esc(i.name || id)}</div>
+      <div style="font-size:22px;font-weight:700">${esc(posName(i, id))}</div>
       ${p ? `<div class="kennzahlen">
         <div><small>Stück</small><b>${i.ohneStueck ? "unbekannt" : stk(p.stueck)}</b></div>
         <div><small>Wert</small><b>${eur(p.wert)}</b></div>
@@ -2245,6 +2245,8 @@ function erkennen(text, dateiname) {
                // 0.91: DERIVATIVE (Turbo/Knock-out) war "Aktie" -> Kurs kam von Yahoo statt Geldkurs des Emittenten
                art: { STOCK: "Aktie", FUND: "ETF", CRYPTO: "Krypto", BOND: "Anleihe" }[z.asset_class]
                     || (z.asset_class === "DERIVATIVE" ? (/turbo|knock|ko\b|mini/i.test(z.description || "") ? "Knock-out" : "Zertifikat") : "Aktie"),
+               // 0.94 (Bugliste 05.12.): Basiswert aus der TR-Beschreibung ("… Open End Turbo auf NVIDIA") - Name allein ist nur "Long 106,1296 $"
+               ...(z.asset_class === "DERIVATIVE" && /\bauf\s+(\S.{0,40}?)\s*$/i.test(z.description || "") ? { basisName: /\bauf\s+(\S.{0,40}?)\s*$/i.exec(z.description)[1] } : {}),
                kasse: typ === "dividende" ? null : p(z.amount),      // wie gebucht, nicht Stueck x Kurs
                ref: "tr:" + z.transaction_id });
     }
@@ -3476,6 +3478,12 @@ function artRaten(name) {
 }
 
 /** Wertpapiere werden ueber die ISIN zusammengefuehrt, sonst ueber den Namen. */
+/** 0.94 (Bugliste 05.12.): TR nennt Hebelprodukte nur "Long 106,1296 $" - Anzeige mit Basiswert davor ("NVIDIA Long 106,1296 $"). */
+function posName(i, id) {
+  const n = String(i?.name || id || "").trim(), b = String(i?.derivat?.basisName || i?.basisName || "").trim();
+  if (!b || !/^(long|short)\s+[\d.,]+/i.test(n) || n.toLowerCase().includes(b.toLowerCase())) return n;
+  return b + " " + n;
+}
 function instrumentId(isin, name, anlegen = true, extra = {}) {
   const id = isin || "N:" + String(name).trim().toLowerCase();
   if (anlegen && !D.instrumente[id]) D.instrumente[id] = { name: String(name).trim(), isin: isin || "", ...extra };
@@ -3540,6 +3548,7 @@ function vorschauUebernehmen() {
     const id = instrumentId(b.isin, b.name, true, { art: b.art || "Aktie", ticker: b.ticker || "", ...(b.richtung ? { richtung: b.richtung } : {}) });
     const inst = D.instrumente[id];
     if (b.ticker && !inst.ticker) inst.ticker = b.ticker;
+    if (b.basisName && !inst.basisName) inst.basisName = b.basisName;      // 0.94: Basiswert des Hebelprodukts (TR)
     if (b.ohneStueck) inst.ohneStueck = true;
     // Ungerundet: Stueck x Kurs muss den Wert aus der Datei exakt treffen.
     if (b.kursAusDatei && b.kurs != null) { inst.kurs = b.kurs; inst.kursDatum = b.datum; }
@@ -3805,6 +3814,7 @@ async function kurseAktualisieren() {
     const bk = await boersenKurseAktualisieren();   // 0.91: Kurs der Broker-Boerse (auch ohne Yahoo-Ticker)
     if (zertOk || bk.ok) (S.einstellungen ??= {}).letzterAbruf = new Date().toISOString();
     if (typeof hebelBestandAktualisieren === "function") await hebelBestandAktualisieren();   // 0.90: Geldkurs, Hebel, Break-even
+  if (typeof notizKurseAktualisieren === "function") await notizKurseAktualisieren();   // 0.94: gespeicherte Rechner-Charts (Notizen) auf heute
     sichernAlle(); zeichnen();
     return meldung(zertOk ? `${zertOk} Zertifikat-Kurse aktualisiert${zertFehl.length ? ", ohne Kurs: " + zertFehl.slice(0, 3).join(", ") : ""}.` : "Kein Wertpapier hat einen Ticker oder eine ISIN/WKN.");
   }
@@ -3844,6 +3854,7 @@ async function kurseAktualisieren() {
   const bk = await boersenKurseAktualisieren();   // 0.91: Kurs der Broker-Boerse statt Xetra/Frankfurt von Yahoo
   if (ok || bk.ok) (S.einstellungen ??= {}).letzterAbruf = new Date().toISOString();
   if (typeof hebelBestandAktualisieren === "function") await hebelBestandAktualisieren();   // 0.90: Geldkurs, Hebel, Break-even
+  if (typeof notizKurseAktualisieren === "function") await notizKurseAktualisieren();   // 0.94: gespeicherte Rechner-Charts (Notizen) auf heute
   sichernAlle();
   zeichnen();
   fehl.push(...zertFehl);

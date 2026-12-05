@@ -1599,6 +1599,70 @@ const SPRACHE_ORIGINAL = window.sprache;
 // Reparatur alter Stand: Konto 849.
 // 0.93: Positions-Chart „Mein Trade“ - erfundene Daten, Sollwerte mit Python: Ø 45,1 · Einstand 676,5 · BE 45,5556 · bei 60: G/V 214,5 (31,707 %) · CRV 1,5
 //        Hebel: r = 0,1/1,1 · bei 160: G/V 139 · KO bei 95 · Alarm Stop 120 USD = 109,0909 €
+/** 0.94 (Fehlerliste 05.12.): (1) Fehlerprotokoll – „Bild gespeichert“ ist kein DK-99 (Original-Zeilen aus dem Bericht);
+ *  (2) TR-Hebelprodukt „Long 106,1296 $“ zeigt den Basiswert aus der TR-Beschreibung + Hebel; (3) Notiz-Chart zieht beim Aktualisieren nach.
+ *  Kurse BTC/USD: echte Kraken-Tagesschlüsse (28.11. 59.323,2 · 04.12. 45.432,7 · 05.12. 44.793,6), Plan wie im Screenshot (Einstieg 42.000, 21.11. 58.753). */
+async function neu094Test() {
+  const f = [];
+  // (1) Fehlerprotokoll
+  const prot = protokollAuswerten("2026-12-04 13:51:22 | Bild | gespeichert in Bilder/Depot-Kompass\n2026-11-19 17:27:14 | Wächter | setzen=true · Länge 1513 · vom Handy erlaubt=false · geplant=true · Grund= · Android 17 (API 37)");
+  if (prot.length !== 1 || prot[0].code !== "DK-02") f.push("Protokoll: " + JSON.stringify(prot.map((e) => e.code)));
+  if (protokollAuswerten("2026-12-05 01:00:00 | Wächter | setzen=true · Länge 900 · vom Handy erlaubt=true · geplant=true · Grund= · Android 17 (API 37)").length) f.push("Wächter-Erfolg zählt als Fehler");
+  // (2) TR-Import Hebelprodukt (Zeilenaufbau wie TR-Transaktionsexport)
+  localStorage.clear(); S = leererGesamtstand(); S.einstellungen.einfuehrung = 99; oeffnen("d1"); ui.einfuehrung = null;
+  const TURBO = "DE000TURB0A7";
+  const tr = '"datetime","date","account_type","category","type","asset_class","name","symbol","shares","price","amount","fee","tax","currency","original_amount","original_currency","fx_rate","description","transaction_id","counterparty_name","counterparty_iban","payment_reference","mcc_code"\n'
+    + `"2026-11-24T10:00:00Z","2026-11-24","DEFAULT","TRADING","BUY","DERIVATIVE","Long 106,1296 $","${TURBO}","25.0000000000","4.8700000000","-121.75","-1.00","","EUR","","","","Buy trade ${TURBO} Open End Turbo auf NVIDIA","t2","","","",""\n`;
+  ui.seite = "daten"; ui.vorschau = erkennen(tr, "Transaktionsexport.csv"); zeichnen();
+  document.querySelector('[data-umfang="alles"]')?.click(); vorschauUebernehmen(); oeffnen(Object.keys(S.depots)[0]);
+  const t = D.instrumente[TURBO];
+  if (t?.basisName !== "NVIDIA") f.push("TR-Basiswert aus Beschreibung: " + t?.basisName);
+  const pn = positionen().liste.find((x) => x.id === TURBO)?.name;
+  if (pn !== "NVIDIA Long 106,1296 $") f.push("Positionsname: " + pn);
+  if (derivatAusName("Long 106,1296 $").basispreis !== 106.1296) f.push("Basispreis aus TR-Name: " + derivatAusName("Long 106,1296 $").basispreis);
+  // Onvista (Attrappe, Aufbau wie api.onvista.de): BV 0,1, Basispreis 106,1296 USD; EUR/USD am Kauftag 24.11. = 1,09582 (Kraken-Tagesschluss)
+  window.__derivat = { [TURBO]: { bid: { last: 2.9, datetimeLast: "2026-12-04T21:55:00.000+00:00" }, ask: { last: 2.91 }, derivativesDetails: { nameExerciseRight: "CALL", quanto: false },
+    derivativesIssuer: { name: "Testbank" }, derivativesUnderlyingList: { list: [{ coverRatio: 0.1, isoCurrency: "USD", instrument: { isin: "US67066G1040", name: "NVIDIA" },
+      derivativesBarrierList: { list: [{ typeBarrier: "KNOCK_OUT", barrier: 106.1296 }, { typeBarrier: "STRIKE", barrier: 106.1296 }] } }] } } };
+  window.__tageskurse = { "EURUSD=X": { chart: { result: [{ timestamp: [1795392000, 1795478400], indicators: { quote: [{ close: [1.09035, 1.09582] }] } }] } } };
+  await derivatAktualisieren(t);
+  if (t.derivat?.basisName !== "NVIDIA") f.push("Derivat-Basiswert: " + JSON.stringify(t.derivat));
+  // Sollwert Python: 106,1296 × 0,1 / (1,09582 × 4,87) + 1 = 2,98869574084714
+  if (!(Math.abs((t.derivat?.kaufHebel ?? 0) - 2.98869574084714) < 1e-9)) f.push("Hebel beim Kauf: " + t.derivat?.kaufHebel + " " + JSON.stringify(t.derivat?.kaufHebelInfo));
+  const zl = zeile(positionen().liste.find((x) => x.id === TURBO));
+  if (!/Hebel beim Kauf 2,99×/.test(zl)) f.push("Positionszeile ohne Kaufhebel");
+  ui.seite = "positionen"; ui.ansicht = "heatmap"; zeichnen();
+  const html = (typeof heatmap === "function" ? heatmap(positionen().liste, positionen().summe || 1) : "");
+  if (!/NVIDIA Long 106,1296 \$<span> · Hebel 2,99×<\/span>/.test(html)) f.push("Heatmap-Kachel ohne Basiswert/Hebel: " + (html.match(/<b>[^]*?<\/b>/) || [""])[0].slice(0, 160));
+  // (3) Notiz mit Rechner-Plan: Kurs vom 21.11. -> nach Aktualisieren heute
+  S.notizen = [{ id: "n1", titel: "Bitcoin USD", text: "", rechner: { richtung: "long", broker: "zertifikat", titel: "Bitcoin USD", einstieg: "42.000", basis: "frei",
+    basisFrei: { name: "Bitcoin USD", symbol: "BTC-USD", waehrung: "USD", punkte: [["2026-11-14", 60000], ["2026-11-21", 58753]] }, kursJetzt: 58753, kursAktuell: "58.753 USD", kursDatum: "2026-11-21" } },
+    { id: "n2", titel: "Turbo", text: "", rechner: { richtung: "long", titel: "Turbo", einstieg: "4,87", basis: "d:" + S.aktiv + ":" + TURBO, kursJetzt: 4.87 } }];
+  t.kurs = 4.55; t.kursDatum = "2026-12-04";
+  window.__verlauf = { "BTC-USD": { chart: { result: [{ meta: { regularMarketPrice: 44793.6, currency: "USD" }, timestamp: [1795824000, 1796342400], indicators: { quote: [{ close: [59323.2, 45432.7] }] } }] } } };
+  // Tageskerzen Kraken XBTUSD (abgerufen 05.12.): 03.12. O 58865,9 H 59557,2 T 50731,9 S 52760,7 · 04.12. O 52760,7 H 53518,3 T 42500 S 45432,7
+  ui.hebelVerlauf = { "BTC-USD|6m": [["2026-11-21", 58753, null, null, null, null]] };   // alter Stand im Speicher
+  window.__zeitraum = { "BTC-USD|6m": { chart: { result: [{ meta: { regularMarketPrice: 44793.6, currency: "USD" }, timestamp: [1796256000, 1796342400],
+    indicators: { quote: [{ open: [58865.9, null], high: [59557.2, null], low: [50731.9, null], close: [52760.7, null], volume: [21714.7, null] }] } }] } },
+    // Yahoo-Fall 04.12.: Tageskerze leer -> aus Stundenkerzen bauen (hier Kraken 4-Std.-Kerzen 04.12., zusammen = Kraken-Tageskerze oben)
+    "BTC-USD|1w": { chart: { result: [{ timestamp: [1796342400, 1796356800, 1796371200, 1796385600, 1796400000, 1796414400], indicators: { quote: [{
+      open: [52760.7, 51943.1, 50542.9, 51031.2, 51087.9, 48700.3], high: [53518.3, 52570, 51830.8, 52618.4, 51391.2, 48954.9],
+      low: [51659.1, 50101, 50019.2, 50672, 48555.6, 42500], close: [51943, 50559.3, 51035.5, 51088.2, 48704.4, 45432.7], volume: [1507.7, 2037, 2024.6, 2112.4, 4220.3, 9335.3] }] } }] } } };
+  const n = await notizKurseAktualisieren(), r = S.notizen[0].rechner;
+  const zk = hebelKurse(r, hebelBasis(r));
+  const t4 = zk.punkte.at(-1) || [];
+  if (zk.art !== "Tageskurse" || zk.punkte.length !== 2 || t4[0] !== "2026-12-04" || t4[1] !== 45432.7 || t4[2] !== 52760.7 || t4[3] !== 53518.3 || t4[4] !== 42500)
+    f.push("Notiz-Chart (leere Tageskerze aus Stunden) falsch: " + JSON.stringify(zk.punkte));
+  if (!/Tief .* am 04\.12\.26/.test(zeitraumText(hebelBasis(r), zk))) f.push("Notiz-Chart Tief fehlt: " + zeitraumText(hebelBasis(r), zk));
+  if (n !== 2) f.push("Notizen aktualisiert: " + n);
+  if (r.kursJetzt !== 44793.6 || hebelJetzt(r) !== 44793.6) f.push("Notiz Jetzt-Kurs: " + r.kursJetzt);
+  if (r.basisFrei.punkte.at(-1)[0] !== "2026-12-04" || r.basisFrei.punkte.at(-1)[1] !== 45432.7) f.push("Notiz-Linie: " + JSON.stringify(r.basisFrei.punkte.at(-1)));
+  if (r.kursDatum !== heute() || r.einstieg !== "42.000") f.push("Notiz Datum/Plan: " + r.kursDatum + " " + r.einstieg);
+  if (S.notizen[1].rechner.kursJetzt !== 4.55) f.push("Notiz mit Depot-Basis: " + S.notizen[1].rechner.kursJetzt);
+  if (!String(kurseAktualisieren).includes("notizKurseAktualisieren")) f.push("Aktualisieren ruft Notiz-Charts nicht auf");
+  window.__verlauf = null; window.__derivat = null; window.__tageskurse = null; window.__zeitraum = null; ui.hebelVerlauf = {};
+  return f;
+}
 async function neu093Test() {
   const f = [], nah = (a, b, e = 0.006) => a != null && Math.abs(a - b) <= e;
   localStorage.clear(); S = leererGesamtstand(); S.einstellungen.einfuehrung = 99; S.einstellungen.nachkaufGebuehr = "1"; oeffnen("d1"); ui.einfuehrung = null;
@@ -2206,7 +2270,7 @@ async function zertifikatTest() {
     pruefe(x2 && x2.bv === 0.1 && !x2.bvErmittelt && nah(x2.hebel, 5.0866, 1e-3) && nah(x2.uBE, 148.5789, 1e-6) && nah(x2.koAbst, 19.2769, 1e-3) && x2.aus?.erreicht === true,
       `0.90 Onvista-Rechnung: ${JSON.stringify(x2 && { bv: x2.bv, hebel: x2.hebel, uBE: x2.uBE, koAbst: x2.koAbst, aus: x2.aus })}`);
     ui.seite = "positionen"; ui.detail = null; zeichnen();
-    pruefe(/Hebel 5,09×/.test(document.getElementById("inhalt").textContent), "0.90 Hebel in der Positionszeile fehlt");
+    pruefe(/Hebel heute 5,09×/.test(document.getElementById("inhalt").textContent), "0.90 Hebel in der Positionszeile fehlt");
     delete D.instrumente[iid]; D.buchungen = D.buchungen.filter((b) => b.nr !== 98);
   }
   // Earnings (0.43): vergangener Termin mit Auswertung, kommender Termin, Aktualisieren ueber die Attrappe
@@ -2521,6 +2585,9 @@ async function seitePruefen(q) {
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "screenshot") {
       const f = await screenshotTest();
+      text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
+    } else if (q.get("modus") === "neu094") {
+      const f = await neu094Test();
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "neu093") {
       const f = await neu093Test();

@@ -1845,7 +1845,7 @@ function zeitraumHolen(ticker, z) {
     setTimeout(() => window.kursAntwort(id, ""), 20000);
   });
 }
-async function hebelZeitraumLaden(r) {
+async function hebelZeitraumLaden(r, still = false) {
   const basis = hebelBasis(r), tk = basis?.ticker || basis?.symbol || "", z = hebelZeitraum(r);
   ui.hebelVerlauf ||= {};
   if (!tk || ui.hebelVerlauf[tk + "|" + z]) return;
@@ -1854,9 +1854,26 @@ async function hebelZeitraumLaden(r) {
   const q0 = v?.indicators?.quote?.[0] || {}, ts = v?.timestamp || [], c = q0.close || [];
   // 0.77: [Datum, Schluss, Eroeffnung, Hoch, Tief, Volumen] - fuer Kerzen und Volumen (1W mit Uhrzeit)
   const p = ts.map((x, n) => [new Date(x * 1000).toISOString().slice(0, z === "1w" ? 16 : 10), c[n], q0.open?.[n] ?? null, q0.high?.[n] ?? null, q0.low?.[n] ?? null, q0.volume?.[n] ?? null]).filter((q) => q[1] != null);
+  // 0.94: Yahoo liefert manchmal leere Tageskerzen (BTC 04.12.26: Tag leer, Tief 41.800 nur in den Stundenkerzen) - fehlende
+  // der letzten Tage aus den Stundenkerzen zusammensetzen: Eroeffnung der ersten, Schluss der letzten Stunde, Hoch/Tief/Volumen ueber alle.
+  if (z !== "1w" && z !== "5j" && c.slice(-5).some((x) => x == null)) {
+    const h = (await zeitraumHolen(tk, "1w"))?.chart?.result?.[0], hq = h?.indicators?.quote?.[0] || {}, tage = {};
+    (h?.timestamp || []).forEach((x, n) => {
+      if (hq.close?.[n] == null) return;
+      const t = new Date(x * 1000).toISOString().slice(0, 10), k = tage[t], hi = hq.high?.[n] ?? null, lo = hq.low?.[n] ?? null;
+      if (!k) { tage[t] = [t, hq.close[n], hq.open?.[n] ?? null, hi, lo, hq.volume?.[n] ?? null]; return; }
+      k[1] = hq.close[n];
+      if (hi != null && (k[3] == null || hi > k[3])) k[3] = hi;
+      if (lo != null && (k[4] == null || lo < k[4])) k[4] = lo;
+      if (hq.volume?.[n] != null) k[5] = (k[5] || 0) + hq.volume[n];
+    });
+    const da = new Set(p.map((q) => q[0]));
+    for (const k of Object.values(tage)) if (!da.has(k[0])) p.push(k);
+    p.sort((x, y) => x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0);
+  }
   if (p.length > 1) ui.hebelVerlauf[tk + "|" + z] = p;
   else meldung("Keine Kurse für diesen Zeitraum – es bleiben die gespeicherten Wochenkurse.");
-  zeichnen();
+  if (!still) zeichnen();
 }
 function hebelZeitraumKnoepfe(r, ziel = "rechner") {
   if (!hebelBasis(r)) return "";
@@ -2985,11 +3002,14 @@ const PROTOKOLL_URSACHEN = [
   [/OutOfMemory/i, "Zu wenig Arbeitsspeicher – sehr große Daten oder viele Screenshots."],
   [/SecurityException|permission\./i, "Der App fehlt eine Android-Berechtigung – das ist ein Fehler der App (z. B. ACCESS_NETWORK_STATE, behoben in 0.60). Bitte Fehlercode an uns schicken."],
 ];
+// 0.94 (Bugliste 05.12.): reine Erfolgsmeldungen (z. B. „Bild gespeichert in Bilder/Depot-Kompass“) sind keine Fehler
+const PROTOKOLL_INFO = /^Bild gespeichert in |setzen=true .*erlaubt=true .*geplant=true/;
 /** Gruppiert gleiche Fehler (Zeit und Zahlen raus), zaehlt sie und nennt bekannte Ursachen. */
 function protokollAuswerten(text) {
   const g = new Map();
   for (const z of String(text || "").split("\n").filter((x) => x.includes(" | "))) {
     const [zeit, bereich, ...rest] = z.split(" | "), msg = rest.join(" | ");
+    if (PROTOKOLL_INFO.test(bereich + " " + msg)) continue;      // 0.94: Erfolgsmeldung, kein Fehler (war DK-99)
     const k = bereich + " | " + msg.replace(/\d[\d.,:]*/g, "#").slice(0, 160);
     const e = g.get(k) || { bereich, msg, anzahl: 0, erst: zeit, zuletzt: zeit };
     e.anzahl++; e.zuletzt = zeit; g.set(k, e);
@@ -3544,6 +3564,9 @@ const WAS_NEU = {
            "👁️ Beträge aus gilt jetzt auch im Chart (graue Punkte statt Euro) und für die Stückzahl. Unter dem Chart: Zeitachse und wann Hoch und Tief waren.",
            "🕯️ Chart mit Kerzen und Volumen, neue Wochenansicht 1W, 5J zeigt Jahre, 1J Monate. Preisskala links, Einstieg lässt sich wie SL und TP mit dem Finger ziehen.",
            "💱 Neu in den Einstellungen: „Währung der Rechner“ (EUR, USD, CAD, CHF, GBP, USDT) – damit starten alle Rechner. Bei „Beträge aus + Kurse“ verbirgt der Hebel-Chart auch die Kurse."],
+  "0.94": ["🎯 Hebelprodukte von Trade Republic zeigen jetzt den Basiswert im Namen (z. B. „NVIDIA Long 106,1296 $“) und den Hebel beim Kauf – genau berechnet aus Knock-out, Bezugsverhältnis (Onvista), deinem Einstand und dem Devisenkurs am Kauftag. Daneben steht der Hebel heute.",
+           "🔄 Notizen: „Kurse aktualisieren“ zieht gespeicherte Rechnungen und Notiz-Charts mit – aktueller Kurs und die Kerzen des gewählten Zeitraums mit Hoch und Tief. Fehlt bei der Kursquelle ein Tag, wird er aus den Stundenkursen ergänzt (z. B. der Bitcoin-Rutsch am 04.12.).",
+           "🐞 Fehlerprotokoll: „Bild gespeichert“ ist keine Fehlermeldung mehr (wurde als DK-99 gezählt)."],
   "0.93": ["📍 Positions-Chart „Mein Trade“ in jeder Position: Kurse ab dem Einstieg des aktuellen Trades (Daytrading: alte, geschlossene Runden zählen nicht), ▲ Kauf und ▼ Verkauf genau am Tag, Ø-Einstand und Break-even als Linie, Hoch/Tief im Zeitraum.", "🎯 Hebelprodukte (z. B. Turbo auf NVIDIA): Chart des Basiswerts mit Knock-out-Schwelle und Break-even.", "👆 In den Chart tippen setzt eigene Ausstiegspunkte (Ziel, Teilverkauf, Stop) – mit Gewinn/Verlust bei diesem Kurs und Chance : Risiko. Speichern als Alarm (auch im Hintergrund, beim Zertifikat auf den Basiswert) und teilen als Bild oder Text."],
   "0.92": ["💶 Trade-Republic-Import: Aktien aus einer Zeichnung (IPO) werden jetzt richtig gebucht – die Vorauszahlung und die Rückerstattung sind keine Aus- und Einzahlung mehr, sondern der Kauf selbst. Dadurch stimmt das Guthaben (vorher doppelt abgezogen). Schon importierte Zeichnungen werden beim Öffnen automatisch repariert.", "🎯 Gewinn-Kalender: Trefferquote, Gewinn- und Verlusttage auch über den ganzen Verlauf („ges.“), nicht nur im Monat.", "👆 Gewinn-Kalender: Tag antippen zeigt, welcher Verkauf ihn ausmacht (Stück, Kurs, Einstand, Kosten). Offene Käufe – z. B. ein laufendes Zertifikat – zählen erst, wenn sie verkauft sind."],
   "0.91": ["🛡️ Sicherheits-Update / Hotfix: Kurse kommen jetzt von der Börse deines Brokers – Standard LS Exchange (Trade Republic, Handel bis 23 Uhr), Geldkurs wie beim Broker. Bisher kamen sie über Yahoo von Xetra oder Frankfurt, dadurch lag „seit Kauf“ teils mehrere Prozentpunkte daneben (im Test bis 4,5). Andere Börse wählbar unter Import → Aus dem Internet laden (gettex, Tradegate, Xetra oder Yahoo wie bisher).", "🔔 Alarme im Hintergrund prüfen mit demselben Börsenkurs wie die App – Kurs-Marken, Zonen und %-Alarme lösen nicht mehr an einem anderen Kurs aus.", "🎯 Trade-Republic-Import: Turbos und Knock-outs (z. B. „Long 106,1296 $“) werden als Hebelprodukt erkannt und bekommen den Geldkurs des Emittenten – schon importierte werden beim nächsten Aktualisieren umgestellt.", "ℹ️ Im Detail einer Position steht jetzt, woher der Kurs kommt (Börse, Geld-/letzter Kurs, Uhrzeit).", "🔊 Alarme mit eigenem Ton: Neben dem Ton je Wert kann jetzt jeder einzelne Alarm einen eigenen Ton bekommen (z. B. Stop anders als Ziel). Werte ohne Yahoo-Ticker, aber mit ISIN (Kurs von der Börse) prüft jetzt auch der Hintergrund – mit Ton.", "🔌 Broker-Verbindungen (nur lesen) für Trading 212, Kraken, Binance, Bitpanda und Alpaca: Schlüssel einfügen – die App erkennt am Aufbau, von welchem Broker er ist, und zeigt, was er liefert. Auf Knopfdruck werden Stückzahlen und Guthaben beim Broker mit der App abgeglichen. Kein Handel, keine Auszahlung, es wird nichts gebucht."],
@@ -4083,7 +4106,7 @@ function derivatZahl(s) {
 }
 /** Aus dem Produktnamen: „VONTOBEL … TURBOP O.END NVIDIA 224,76“ -> short, Basispreis 224,76, Basiswert „NVIDIA“. */
 function derivatAusName(name) {
-  const n = String(name || "").replace(/\s+/g, " ").trim();
+  const n = String(name || "").replace(/\s+/g, " ").trim().replace(/\s*(\$|€|USD|EUR)$/i, "");     // 0.94: TR „Long 106,1296 $“
   const m = n.match(/\s(\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?)$/);
   const vor = (m ? n.slice(0, m.index) : n).split(" "), basis = [];
   for (let k = vor.length - 1; k >= 0 && basis.length < 4; k--) { if (DERIVAT_WORT.test(vor[k])) break; basis.unshift(vor[k]); }
@@ -4125,7 +4148,7 @@ async function derivatAktualisieren(i) {
       const bar = (t) => (u.derivativesBarrierList?.list || []).find((b) => b.typeBarrier === t)?.barrier ?? null, det = j.derivativesDetails || {};
       Object.assign(d, { quelle: "onvista", geld: j.bid?.last ?? j.quote?.bid ?? null, brief: j.ask?.last ?? j.quote?.ask ?? null,
         ko: bar("KNOCK_OUT"), basispreis: bar("STRIKE") ?? bar("KNOCK_OUT"), bv: +u.coverRatio || null,
-        basisName: u.instrument?.name || u.shortName || d.basisName || "", basisIsin: u.instrument?.isin || "", waehrung: u.isoCurrency || "",
+        basisName: u.instrument?.name || u.shortName || d.basisName || i.basisName || "", basisIsin: u.instrument?.isin || "", waehrung: u.isoCurrency || "",
         richtung: det.nameExerciseRight === "PUT" ? "short" : det.nameExerciseRight === "CALL" ? "long" : d.richtung,
         emittent: j.derivativesIssuer?.name || "", quanto: !!det.quanto, zeit: j.bid?.datetimeLast || j.quote?.datetimeBid || "" });
       if (d.geld > 0) { i.kurs = d.geld; i.kursDatum = String(d.zeit || "").slice(0, 10) || heute(); i.kursQuelle = "Onvista · Geldkurs " + (d.emittent || "Emittent"); }
@@ -4135,7 +4158,7 @@ async function derivatAktualisieren(i) {
     const n = derivatAusName(i.onvistaName || i.name);
     // kein Hebelprodukt erkennbar (z. B. Index-Zertifikat ohne Long/Short) und nichts von Hand: nichts anlegen
     if (!n.richtung && !i.richtung && !d.richtung && !d.basispreisHand) { delete i.derivat; return null; }
-    d.quelle = "name"; d.richtung ||= n.richtung; d.basispreis ??= n.basispreis; d.basisName ||= n.basisName;
+    d.quelle = "name"; d.richtung ||= n.richtung; d.basispreis ??= n.basispreis; d.basisName ||= n.basisName || i.basisName || "";
   }
   d.richtung ||= i.richtung || richtungAusName(i.name) || "long";
   if (!d.basisTicker && (d.basisIsin || d.basisName)) d.basisTicker = await basisTickerSuchen(d);
@@ -4150,7 +4173,31 @@ async function derivatAktualisieren(i) {
   d.fx = derivatFx(d.basisWaehrung || d.waehrung);
   const x = derivatRechnung(i, null);
   d.hebel = x?.hebel ?? null; d.stand = new Date().toISOString();
+  try { await derivatKaufHebel(i, d); } catch (e) { /* Kaufhebel ist Zusatz */ }
   return d;
+}
+/** 0.94 (Bugliste 05.12.): Hebel BEIM KAUF – steht fest und ändert sich nicht mit dem Kurs (der „heute“-Hebel schon).
+ *  Preis C = Ø-Kaufkurs des aktuellen Trades, Basispreis K beim Kauf (TR-Name „Long 106,1296 $“, sonst Onvista),
+ *  Bezugsverhältnis BV (Onvista/Hand), Devisenkurs am ersten Kauftag (Yahoo-Tagesschluss EURxxx=X).
+ *  Turbo: Basiswert beim Kauf U = K ± C·Devisen/BV, Hebel = U·BV/(Devisen·C) = K·BV/(Devisen·C) ± 1. Ohne Devisenkurs: kein Wert (nicht raten). */
+async function derivatKaufHebel(i, d) {
+  let liste = null, id = null;
+  for (const dp of Object.values(S.depots)) { const k = Object.keys(dp.instrumente).find((x) => dp.instrumente[x] === i); if (k) { id = k; liste = dp.buchungen; break; } }
+  const kaeufe = id ? tradeBuchungen(id, liste).filter((b) => b.typ === "kauf" && +b.stueck > 0 && +b.kurs > 0) : [];
+  const st = kaeufe.reduce((s, b) => s + +b.stueck, 0);
+  if (!st) { d.kaufHebel = null; return null; }
+  const C = kaeufe.reduce((s, b) => s + +b.stueck * +b.kurs, 0) / st, tag = kaeufe[0].datum;
+  const K = derivatAusName(i.name).basispreis || zahl(d.basispreisHand) || d.basispreis, bv = zahl(d.bvHand) || d.bv, w = String(d.waehrung || d.basisWaehrung || "").toUpperCase();
+  if (!(K > 0) || !(bv > 0) || !w) { d.kaufHebel = null; return null; }
+  const schl = [tag, rund(C, 6), K, bv, w].join("|");
+  if (d.kaufHebelSchl === schl && d.kaufHebel > 0) return d.kaufHebel;
+  let fx = w === "EUR" ? 1 : null, fxTag = tag;
+  if (!fx && /^[A-Z]{3}$/.test(w)) [fx, fxTag] = kursAmTag(tagesSchluss(await kursHolen("EUR" + w + "=X", "tageskurse", tag)), tag);
+  if (!(fx > 0)) { d.kaufHebel = null; return null; }
+  const q = K * bv / (fx * C);
+  const h = d.richtung === "short" ? q - 1 : q + 1;
+  Object.assign(d, { kaufHebel: h > 0 ? h : null, kaufHebelSchl: schl, kaufHebelInfo: { preis: C, basispreis: K, bv, fx, fxTag, tag, basisKauf: d.richtung === "short" ? K - C * fx / bv : K + C * fx / bv } });
+  return d.kaufHebel;
 }
 /** Rechnung: Hebel, Abstand Knock-out, Break-even im Basiswert (mit Gebühren), vor-/nachbörsliche Lage. Reine Funktion. */
 function derivatRechnung(i, p) {
@@ -4237,6 +4284,48 @@ document.addEventListener("change", (ev) => {
   else d[f] = v;
   sichern(); zeichnen();
 });
+// 0.94 (Bugliste 05.12.): Rechner-Plan in einer Notiz blieb auf dem Kurs vom Speichertag stehen. Nach „Kurse aktualisieren“
+// holt die App für jede Notiz mit Rechner (und den offenen Rechner) Verlauf + aktuellen Kurs des Basiswerts nach.
+// Der Plan selbst (Einstieg, SL, TP, Hebel) bleibt unverändert – nur „Jetzt“ und die Linie ziehen nach.
+async function notizKurseAktualisieren() {
+  if (!APP || ui.gesperrt || sicherheitStatus().netzAus) return 0;
+  const plaene = (S.notizen || []).map((n) => n.rechner).filter(Boolean);
+  if (ui.rechner) plaene.push(ui.rechner);
+  const jeSym = {};
+  let n = 0;
+  for (const r of plaene) {
+    if (r.basis === "frei" && r.basisFrei?.symbol) {
+      const sym = r.basisFrei.symbol;
+      if (!(sym in jeSym)) {
+        meldung(`Notiz-Charts ${Object.keys(jeSym).length + 1} …`);
+        const v = (await kursHolen(sym, "verlauf"))?.chart?.result?.[0];
+        const ts = v?.timestamp || [], c = v?.indicators?.quote?.[0]?.close || [];
+        const punkte = ts.map((x, k) => [new Date(x * 1000).toISOString().slice(0, 10), c[k]]).filter((p) => p[1] != null);
+        let kurs = v?.meta?.regularMarketPrice ?? punkte.at(-1)?.[1];
+        if (!(kurs > 0)) kurs = (await kursHolen(sym))?.chart?.result?.[0]?.meta?.regularMarketPrice;
+        jeSym[sym] = { punkte, kurs, waehrung: v?.meta?.currency || "" };
+      }
+      const x = jeSym[sym];
+      if (x.punkte.length > 1) r.basisFrei.punkte = x.punkte;
+      if (x.kurs > 0) { r.kursJetzt = x.kurs; r.kursAktuell = hebelFeldText(x.kurs) + (x.waehrung || r.basisFrei.waehrung ? " " + (x.waehrung || r.basisFrei.waehrung) : ""); r.kursDatum = heute(); r.kursStand = new Date().toISOString(); n++; }
+    } else if (/^[dw]:/.test(r.basis || "")) {
+      // Verlauf kommt aus dem Depot/der Watchlist (gerade aktualisiert) - nur „Jetzt“ nachziehen
+      const t = String(r.basis).split(":"), a = t[1], b = t.slice(2).join(":");      // Instrument-ID kann selbst „N:…“ sein
+      const q = r.basis.startsWith("w:") ? (S.watchlist || []).find((w) => "w:" + w.id === r.basis) : S.depots[a]?.instrumente?.[b];
+      if (q?.kurs > 0) { r.kursJetzt = q.kurs; r.kursDatum = q.kursDatum || heute(); r.kursStand = new Date().toISOString(); n++; }
+    }
+  }
+  // 0.94: Kerzen des gewaehlten Zeitraums (Tageskurse mit Hoch/Tief) neu laden. Vorher blieb der alte Zeitraum
+  // bis zum App-Neustart im Speicher bzw. fiel auf Wochen-Schlusskurse zurueck - der Rutsch unter 42.000 war dann nicht zu sehen.
+  const neu = new Set();
+  for (const r of plaene) {
+    const b = hebelBasis(r), tk = b?.ticker || b?.symbol || "";
+    if (!tk) continue;
+    if (!neu.has(tk)) { neu.add(tk); for (const k of Object.keys(ui.hebelVerlauf || {})) if (k.startsWith(tk + "|")) delete ui.hebelVerlauf[k]; }
+    try { await hebelZeitraumLaden(r, true); } catch (e) { /* ein Chart darf die anderen nicht aufhalten */ }
+  }
+  return n;
+}
 // Nach „Kurse aktualisieren“ (Aufruf in app.js, beide Erfolgswege): gekaufte Hebelprodukte (alle Depots) mit Geldkurs,
 // Hebel und Basiswert ergaenzen. Kein Umhuellen von kurseAktualisieren: extras.js laedt VOR app.js.
 async function hebelBestandAktualisieren() {
@@ -4262,8 +4351,8 @@ function tradeQuelle(i) {
 }
 /** Käufe/Verkäufe des AKTUELLEN Trades: erst ab dem letzten Mal, an dem der Bestand auf 0 stand
  *  (Daytrading/TR: sonst Hunderte alte Runden im Chart). Reihenfolge wie bestand(). Geschlossen: letzte Runde. */
-function tradeBuchungen(id) {
-  const alle = D.buchungen.filter((b) => b.instrument === id && b.datum).sort((a, b) => a.datum.localeCompare(b.datum) || a.nr - b.nr);
+function tradeBuchungen(id, liste = D.buchungen) {
+  const alle = liste.filter((b) => b.instrument === id && b.datum).sort((a, b) => a.datum.localeCompare(b.datum) || a.nr - b.nr);
   let st = 0, runde = [], letzte = [];
   for (const b of alle) {
     const n = +b.stueck || 0;

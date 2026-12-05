@@ -2,6 +2,11 @@
 
 All versions are **alpha** (test phase). Newest first.
 
+## 0.94 – 5 Dec 2026 – Bug fix: leveraged products with underlying and purchase leverage, note charts up to date
+- 🎯 Trade Republic leveraged products now show the underlying in the name (e.g. “NVIDIA Long 106.1296 $”) and the leverage at purchase – calculated exactly from knock-out, ratio (Onvista), your cost basis and the exchange rate on the purchase day. Next to it: today's leverage.
+- 🔄 Notes: “Update prices” now also refreshes saved calculations and note charts – current price and the candles of the chosen period with high and low. If the price source misses a day, it is filled from hourly prices (e.g. the Bitcoin drop on 4 Dec).
+- 🐞 Error log: “Image saved” is no longer reported as an error (was counted as DK-99).
+
 ## 0.93 – 4 Dec 2026 – Position chart “My trade”: entry, knock-out, your own exit points
 - 📍 Position chart “My trade” in every position: prices from the entry of the current trade (day trading: old, closed rounds don't count), ▲ buy and ▼ sell on the exact day, average cost and break-even as lines, high/low in the period.
 - 🎯 Leveraged products (e.g. a turbo on NVIDIA): chart of the underlying with knock-out barrier and break-even.

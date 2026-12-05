@@ -551,7 +551,7 @@ public class MainActivity extends Activity {
          *  Nur Krypto-/Waehrungs-Ticker gegen Euro (z. B. USDT-EUR), Datum JJJJ-MM-TT, 3 Tage Vorlauf. */
         @JavascriptInterface
         public void tageskurse(final String ticker, final String von, final String id) {
-            if (ticker == null || !ticker.matches("[A-Z0-9]{2,10}-EUR") || von == null || !von.matches("\\d{4}-\\d{2}-\\d{2}")) { antworten(id, ""); return; }
+            if (ticker == null || !ticker.matches("[A-Z0-9]{2,10}-EUR|EUR[A-Z]{3}=X") || von == null || !von.matches("\\d{4}-\\d{2}-\\d{2}")) { antworten(id, ""); return; }
             long p1;
             try {
                 java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT);
@@ -593,7 +593,7 @@ public class MainActivity extends Activity {
                 cv.clear();
                 cv.put(android.provider.MediaStore.Images.Media.IS_PENDING, 0);
                 cr.update(u, cv, null, null);
-                Protokoll.schreiben(MainActivity.this, "Bild", "gespeichert in Bilder/Depot-Kompass");
+                // 0.94: Erfolg gehoert nicht ins Fehlerprotokoll (zaehlte als DK-99)
                 return true;
             } catch (Exception e) {
                 Protokoll.schreiben(MainActivity.this, "Bild", "Speichern ging nicht");
