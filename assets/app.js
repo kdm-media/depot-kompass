@@ -1724,6 +1724,8 @@ function detailSeite(id) {
         ${(() => { const be = breakEven(p); return be ? `<div><small>${be.noetig > 0.005 ? "Bis Break-even" : "Puffer bis Break-even"}</small><b class="${be.noetig > 0.005 ? "minus" : "plus"}-t">${be.noetig > 0.005 ? pct(be.noetig) : pct(-be.puffer)}</b><small>nach Gebühren</small></div>` : ""; })()}
         <div><small>Ø Kaufkurs</small><b>${i.ohneStueck || !p.stueck ? "–" : kursE(p.einstand / p.stueck)}</b></div>
         <div><small>Kurs jetzt</small><b>${i.kurs != null ? kursE(i.kurs) : "–"}</b>${i.kursQuelle ? `<small style="display:block"><span>${esc(i.kursQuelle)}</span>${i.kursZeit ? " · " + esc(new Date(i.kursZeit).toLocaleString(LOC_DATUM(), { dateStyle: "short", timeStyle: "short" })) : ""}</small>` : ""}</div>
+        ${i.derivat?.kaufHebel > 0 ? `<div><small>Hebel beim Kauf</small><b>${fPct.format(rund(i.derivat.kaufHebel, 2))}×</b>${i.derivat.kaufHebelInfo?.tag ? `<small style="display:block">am ${esc(datum(i.derivat.kaufHebelInfo.tag))}</small>` : ""}</div>` : ""}
+        ${i.derivat?.hebel > 0 ? `<div><small>Hebel heute</small><b>${fPct.format(rund(i.derivat.hebel, 2))}×</b></div>` : ""}
         <div><small>Seit Aktualisierung</small><b class="${vz(i.kursVorher ? i.kurs / i.kursVorher - 1 : null)}-t">${i.kursVorher ? pct((i.kurs / i.kursVorher - 1) * 100) : "–"}</b></div>
         ${i.termine?.kgv ? `<div><small>KGV</small><b>${fPct.format(i.termine.kgv)}</b></div>
         <div><small>KGV erwartet</small><b>${i.termine.kgvErwartet ? fPct.format(i.termine.kgvErwartet) : "–"}</b></div>` : ""}
@@ -2246,7 +2248,8 @@ function erkennen(text, dateiname) {
                art: { STOCK: "Aktie", FUND: "ETF", CRYPTO: "Krypto", BOND: "Anleihe" }[z.asset_class]
                     || (z.asset_class === "DERIVATIVE" ? (/turbo|knock|ko\b|mini/i.test(z.description || "") ? "Knock-out" : "Zertifikat") : "Aktie"),
                // 0.94 (Bugliste 05.12.): Basiswert aus der TR-Beschreibung ("… Open End Turbo auf NVIDIA") - Name allein ist nur "Long 106,1296 $"
-               ...(z.asset_class === "DERIVATIVE" && /\bauf\s+(\S.{0,40}?)\s*$/i.test(z.description || "") ? { basisName: /\bauf\s+(\S.{0,40}?)\s*$/i.exec(z.description)[1] } : {}),
+               // 0.95: allgemeiner (basisAusText) - auch "… auf Apple Inc." mitten im Text, Onvista-Schreibweise usw.
+               ...(z.asset_class === "DERIVATIVE" && basisAusText(z.description) ? { basisName: basisAusText(z.description) } : {}),
                kasse: typ === "dividende" ? null : p(z.amount),      // wie gebucht, nicht Stueck x Kurs
                ref: "tr:" + z.transaction_id });
     }
@@ -3480,9 +3483,20 @@ function artRaten(name) {
 /** Wertpapiere werden ueber die ISIN zusammengefuehrt, sonst ueber den Namen. */
 /** 0.94 (Bugliste 05.12.): TR nennt Hebelprodukte nur "Long 106,1296 $" - Anzeige mit Basiswert davor ("NVIDIA Long 106,1296 $"). */
 function posName(i, id) {
-  const n = String(i?.name || id || "").trim(), b = String(i?.derivat?.basisName || i?.basisName || "").trim();
+  const n = String(i?.name || id || "").trim(), b = String(i?.derivat?.basisNameHand || i?.derivat?.basisName || i?.basisName || "").trim();
   if (!b || !/^(long|short)\s+[\d.,]+/i.test(n) || n.toLowerCase().includes(b.toLowerCase())) return n;
   return b + " " + n;
+}
+/** 0.95 (Fehlerliste 05.12.: SpaceX-Turbo zeigte nur „Long 48,85 $“): Basiswert aus einem Produkttext – alles hinter dem letzten „auf“/„on“.
+ *  TR: „… Open End Turbo auf NVIDIA“, Onvista: „OPEN END TURBO CALL-OPTIONSSCHEIN MIT SL AUF SPACE EXPLORATION TECHNOLOGIES A“.
+ *  Weg: Basispreis/Währung am Ende, einzelne Aktienklasse („A“, „CL A“). schoen = reine GROSSSCHRIFT lesbar machen (Onvista). */
+function basisAusText(s, schoen = false) {
+  const m = /^.*\b(?:auf|on)\s+(\S.*)$/i.exec(String(s || "").replace(/\s+/g, " ").trim());
+  if (!m) return "";
+  let b = m[1].replace(/\s*(\$|€|USD|EUR)$/i, "").replace(/\s+\d[\d.,]*$/, "").replace(/\s+(?:CL\.?\s+)?[A-C]$/i, "").replace(/[\s.,;:-]+$/, "").trim();
+  if (b.length < 2 || b.length > 50 || !/[A-Za-zÄÖÜäöü]{2}/.test(b)) return "";
+  if (schoen && b === b.toUpperCase()) b = b.split(" ").map((w) => /^[A-ZÄÖÜ]{4,}$/.test(w) ? w[0] + w.slice(1).toLowerCase() : w).join(" ");
+  return b;
 }
 function instrumentId(isin, name, anlegen = true, extra = {}) {
   const id = isin || "N:" + String(name).trim().toLowerCase();
@@ -3984,7 +3998,7 @@ function zeichnen() {
     : { uebersicht, positionen: positionenSeite, buchungen: buchungenSeite, daten: datenSeite, depots: depotsSeite,
         kalender: kalenderSeite, watchlist: watchlistSeite, mehr: mehrSeite, notizen: notizenSeite, ki: kiSeite,
         schluessel: schluesselSeite, datenschutz: datenschutzSeite, news: newsSeite, sicherheit: sicherheitSeite,
-        sachwerte: sachwerteSeite, einstellungen: einstellungenSeite, steuer: steuerSeite, feedback: feedbackSeite, hinweise: hinweiseSeite, unterstuetzen: unterstuetzenSeite, fehlerprotokoll: fehlerprotokollSeite, broker: brokerSeite }[ui.seite]());
+        sachwerte: sachwerteSeite, einstellungen: einstellungenSeite, steuer: steuerSeite, feedback: feedbackSeite, hinweise: hinweiseSeite, unterstuetzen: unterstuetzenSeite, webseiten: webseitenSeite, fehlerprotokoll: fehlerprotokollSeite, broker: brokerSeite }[ui.seite]());
   if (!ui.formular && !ui.detail && !ui.notiz && !ui.watch && !ui.alarm && !ui.termin && !ui.vorschau && ui.seite === "uebersicht")
     inhalt.insertAdjacentHTML("beforeend", `<button class="fab" data-plus="auf" aria-label="Hinzufügen: Datei, Depot, Buchung, Sachwert">+</button>`);
   else if (!ui.formular && !ui.detail && !ui.notiz && !ui.watch && !ui.alarm && !ui.termin && !ui.vorschau && ["positionen", "buchungen"].includes(ui.seite) && D.buchungen.length)

@@ -335,7 +335,7 @@ async function rechnen() {
     const pruef = (wo) => { const el = document.querySelector('[id^="xss"]'); if (el) treffer.push(`${wo}: <${el.tagName.toLowerCase()} id=${el.id}>`);
       const js = [...document.querySelectorAll("a[href]")].find((a) => /^javascript:/i.test(a.getAttribute("href"))); if (js) treffer.push(wo + ": javascript-Link"); };
     const seiten = ["uebersicht", "positionen", "watchlist", "kalender", "news", "notizen", "mehr", "daten", "depots", "buchungen", "sicherheit",
-                    "datenschutz", "einstellungen", "schluessel", "ki", "hinweise", "unterstuetzen", "sachwerte", "steuer", "feedback", "fehlerprotokoll"];
+                    "datenschutz", "einstellungen", "schluessel", "ki", "hinweise", "unterstuetzen", "webseiten", "sachwerte", "steuer", "feedback", "fehlerprotokoll"];
     for (const sx of seiten) { try { zeige(sx); pruef(sx); } catch (e) { treffer.push(sx + ": Absturz " + e.message); } }
     const extra = [["Detail", () => { ui.detail = iid; }], ["Watch-Formular", () => { ui.watch = "wx"; }], ["Alarme", () => { ui.seite = "watchlist"; ui.watchReiter = "alarme"; }],
                    ["Alarm-Formular", () => { ui.alarm = "ax"; ui.alarmEntwurf = null; }], ["Notiz", () => { ui.notiz = { id: "nx" }; }], ["KI-Chat", () => { ui.seite = "ki"; ui.kiChatId = "kx"; ui.kiReiter = "chat"; }]];
@@ -878,7 +878,7 @@ async function rechnen() {
 
   // --- Jede Seite zeichnet; Betraege aus = kein Euro im DOM
   ui.verdeckt = true;
-  for (const s of ["uebersicht", "positionen", "watchlist", "kalender", "mehr", "buchungen", "notizen", "ki", "hinweise", "unterstuetzen", "schluessel",
+  for (const s of ["uebersicht", "positionen", "watchlist", "kalender", "mehr", "buchungen", "notizen", "ki", "hinweise", "unterstuetzen", "webseiten", "schluessel",
                    "datenschutz", "depots", "daten", "news", "sicherheit", "sachwerte", "kalender", "einstellungen"]) {
     try { zeige(s); } catch (e) { f.push(`Seite ${s}: ${e.message}`); continue; }
     if (["uebersicht", "positionen", "buchungen", "depots", "sachwerte", "kalender"].includes(s) && /\d[\d.]*,\d\d\s?€/.test(document.getElementById("inhalt").innerHTML))
@@ -1487,7 +1487,7 @@ async function klickTest(gross = false) {
   const fang = (e) => fehler.push(`${wo}: ${e.message || e.reason || e}`);
   window.addEventListener("error", fang); window.addEventListener("unhandledrejection", fang);
   const seiten = ["uebersicht", "positionen", "watchlist", "kalender", "news", "notizen", "mehr", "daten", "depots", "buchungen", "sicherheit",
-                  "datenschutz", "einstellungen", "schluessel", "ki", "hinweise", "unterstuetzen", "sachwerte", "steuer", "feedback"];
+                  "datenschutz", "einstellungen", "schluessel", "ki", "hinweise", "unterstuetzen", "webseiten", "sachwerte", "steuer", "feedback"];
   const SEL = "[data-ziel],[data-los],[data-ansicht],[data-person],[data-plus],[data-depot-edit],[data-kaltag],[data-kalmonat],[data-wertzeitraum]," +
               "[data-chartart],[data-aufteilung],[data-posansicht],[data-position],[data-notiz],[data-notiz-neu],[data-watch],[data-termin],[data-sachwert]," +
               "[data-einst],[data-steuerjahr],[data-rechner-auf],[data-kal],[data-kalart],[data-gvmonat],[data-newsfilter],[data-neu],[data-bearbeiten]," +
@@ -1660,6 +1660,45 @@ async function neu094Test() {
   if (r.kursDatum !== heute() || r.einstieg !== "42.000") f.push("Notiz Datum/Plan: " + r.kursDatum + " " + r.einstieg);
   if (S.notizen[1].rechner.kursJetzt !== 4.55) f.push("Notiz mit Depot-Basis: " + S.notizen[1].rechner.kursJetzt);
   if (!String(kurseAktualisieren).includes("notizKurseAktualisieren")) f.push("Aktualisieren ruft Notiz-Charts nicht auf");
+  // (4) 0.95 (Fehlerliste 05.12., Screenshot): Turbo DE000FG9Z9D7 hieß nur „Long 48,85 $“, Art „Zertifikat“, kein Hebel.
+  //     Echte Daten 05.12.: Onvista-Suche (Name, KNOCKOUT_CERTIFICATE), Onvista-Derivatdaten LEER; Yahoo SPCX Schluss 04.12. 132,01 USD,
+  //     EUR/USD 04.12. 1,0813149213790894 (Yahoo); Geldkurs Onvista Stuttgart 04.12. 8,01 €; Kauf 12 × 8,42 € (Screenshot), Kauftag hier 04.12. (Testannahme).
+  //     Sollwerte Python (Decimal): BV roh 0,10415 -> 0,1 · Kaufhebel 48,85×0,1/(1,0813149213790894×8,42)+1 = 1,53653774613959 · heute 132,01×0,1/1,0813149213790894/8,01 = 1,52413037706862
+  const SX = "DE000FG9Z9D7", OVN = "OPEN END TURBO CALL-OPTIONSSCHEIN MIT SL AUF SPACE EXPLORATION TECHNOLOGIES A";
+  if (basisAusText(OVN, true) !== "Space Exploration Technologies") f.push("basisAusText Onvista: " + basisAusText(OVN, true));
+  if (basisAusText("Buy trade DE000TURB0A7 Open End Turbo auf NVIDIA") !== "NVIDIA") f.push("basisAusText TR: " + basisAusText("Buy trade DE000TURB0A7 Open End Turbo auf NVIDIA"));
+  if (basisAusText("Mini Future Long auf Apple Inc. 150,5 USD") !== "Apple Inc") f.push("basisAusText mit Basispreis: " + basisAusText("Mini Future Long auf Apple Inc. 150,5 USD"));
+  if (basisAusText("Buy trade DE000FG9Z9D7 Long 48,85 $") !== "") f.push("basisAusText ohne „auf“: " + basisAusText("Buy trade DE000FG9Z9D7 Long 48,85 $"));
+  const tr2 = tr.split("\n")[0] + "\n" + `"2026-12-04T15:00:00Z","2026-12-04","DEFAULT","TRADING","BUY","DERIVATIVE","Long 48,85 $","${SX}","12.0000000000","8.4200000000","-101.04","","","EUR","","","","Buy trade ${SX} Long 48,85 $","t95","","","",""\n`;
+  ui.seite = "daten"; ui.vorschau = erkennen(tr2, "Transaktionsexport.csv"); zeichnen();
+  document.querySelector('[data-umfang="alles"]')?.click(); vorschauUebernehmen(); oeffnen(Object.keys(S.depots)[0]);
+  const sx = D.instrumente[SX];
+  if (!sx || sx.art !== "Zertifikat" || sx.basisName) f.push("SpaceX-Import (wie am Handy): " + JSON.stringify(sx));
+  window.__suche = { kurse: {}, yahoo: { "Space Exploration Technologies": [{ symbol: "SPCX" }, { symbol: "SPCX.TO" }, { symbol: "SPX.DE" }] },
+    onvista: { [SX]: [{ entityType: "DERIVATIVE", entitySubType: "KNOCKOUT_CERTIFICATE", isin: SX, name: OVN }] } };
+  window.__derivat = { [SX]: null };
+  window.__zeitraum = { "SPCX|1t": { chart: { result: [{ meta: { regularMarketPrice: 132.01, currency: "USD", regularMarketTime: 1796418000 }, timestamp: [1796418000], indicators: { quote: [{ close: [132.01] }] } }] } } };
+  window.__tageskurse = { "EURUSD=X": { chart: { result: [{ timestamp: [1796256000, 1796342400], indicators: { quote: [{ close: [1.0844104290008545, 1.0813149213790894] }] } }] } } };
+  S.einstellungen.eurUsd = { kurs: 1.0813149213790894, datum: "2026-12-04" };
+  sx.kurs = 8.01; sx.kursDatum = "2026-12-04";
+  await derivatAktualisieren(sx);
+  if (sx.art !== "Knock-out") f.push("Art nach Onvista: " + sx.art);
+  if (sx.derivat?.basisName !== "Space Exploration Technologies" || sx.derivat?.basisTicker !== "SPCX") f.push("SpaceX-Basiswert: " + JSON.stringify(sx.derivat));
+  const pnx = positionen().liste.find((x) => x.id === SX)?.name;
+  if (pnx !== "Space Exploration Technologies Long 48,85 $") f.push("SpaceX-Positionsname: " + pnx);
+  if (!(Math.abs((sx.derivat?.kaufHebel ?? 0) - 1.53653774613959) < 1e-9) || !sx.derivat?.kaufHebelInfo?.bvErmittelt) f.push("SpaceX Hebel beim Kauf: " + sx.derivat?.kaufHebel + " " + JSON.stringify(sx.derivat?.kaufHebelInfo));
+  if (!(Math.abs((sx.derivat?.hebel ?? 0) - 1.52413037706862) < 1e-9)) f.push("SpaceX Hebel heute: " + sx.derivat?.hebel);
+  const hx = heatmap(positionen().liste, positionen().summe || 1);
+  if (!/Space Exploration Technologies Long 48,85 \$<span> · Hebel 1,54×<\/span>/.test(hx)) f.push("SpaceX-Heatmap: " + (hx.match(/Space[^<]*<span>[^<]*/) || ["fehlt"])[0]);
+  ui.seite = "positionen"; ui.detail = SX; zeichnen();
+  const det = document.querySelector("#inhalt")?.textContent || "";
+  if (!/Hebel beim Kauf\s*1,54×/.test(det)) f.push("Detailseite ohne Hebel beim Kauf");
+  if (!/Hebel heute\s*1,52×/.test(det)) f.push("Detailseite ohne Hebel heute");
+  if (!document.querySelector('#inhalt [data-derivat-feld="basisNameHand"]')) f.push("Feld Basiswert (Name) fehlt");
+  // Name von Hand geht vor
+  sx.derivat.basisNameHand = "SpaceX";
+  if (posName(sx, SX) !== "SpaceX Long 48,85 $") f.push("Name von Hand: " + posName(sx, SX));
+  ui.detail = null; window.__suche = null;
   window.__verlauf = null; window.__derivat = null; window.__tageskurse = null; window.__zeitraum = null; ui.hebelVerlauf = {};
   return f;
 }
@@ -1898,7 +1937,7 @@ async function englischTest() {
   window.sprache = () => "en";
   window.__fehlend = new Set();
   const seiten = ["uebersicht", "positionen", "watchlist", "kalender", "news", "notizen", "mehr", "daten", "depots", "buchungen", "sicherheit",
-                  "datenschutz", "einstellungen", "schluessel", "ki", "hinweise", "unterstuetzen", "sachwerte", "steuer", "feedback"];
+                  "datenschutz", "einstellungen", "schluessel", "ki", "hinweise", "unterstuetzen", "webseiten", "sachwerte", "steuer", "feedback"];
   const namen = new Set(["Google News", "Yahoo Finance", "Depot-Kompass", "https://…/rss", "Finnhub", "Twelve Data", "Financial Modeling Prep", "Alpha Vantage", ".dksafe"]);
   const namenMerken = () => {
     for (const d of Object.values(S.depots)) { namen.add(d.name); for (const i of Object.values(d.instrumente)) namen.add(i.name);
@@ -2250,13 +2289,13 @@ async function zertifikatTest() {
     pruefe(nah(d.hebel, x?.hebel || 0, 1e-9), `0.90 Hebel gemerkt: ${d.hebel}`);
     ui.detail = Object.keys(D.instrumente).find((k) => D.instrumente[k] === i); ui.seite = "positionen"; zeichnen();
     const k = document.getElementById("derivat-karte"), t = k?.textContent || "";
-    pruefe(k && /Hebel ca\./.test(t) && /2,56×/.test(t) && /Break-even mit Gebühren/.test(t) && /175,22/.test(t) && /Nachbörslich/.test(t) && /Break-even erreicht/.test(t),
+    pruefe(k && /Hebel heute ca\./.test(t) && /2,56×/.test(t) && /Break-even mit Gebühren/.test(t) && /175,22/.test(t) && /Nachbörslich/.test(t) && /Break-even erreicht/.test(t),
       "0.90 Hebel-Karte: " + t.replace(/\s+/g, " ").slice(0, 400));
     // Englisch: die ganze Detailseite mit Hebel-Karte ohne deutschen Rest
     S.einstellungen.sprache = "en"; window.__fehlend = new Set(); zeichnen();
     const namen2 = [i.name, i.isin, i.onvistaName, "NVIDIA"];   // wie englischTest: nur Woerter, keine Namen/Zahlen
     const rest = [...window.__fehlend].filter((z) => /[a-zäöüß]{3}/.test(z) && !namen2.some((n) => n && (z.includes(n) || n.includes(z)))), ten = document.getElementById("derivat-karte")?.textContent || "";
-    pruefe(!rest.length && /Leverage approx\./.test(ten) && /Break-even reached/.test(ten), "0.90 Hebel-Karte englisch: " + rest.slice(0, 8).map((z) => "„" + z + "“").join(", "));
+    pruefe(!rest.length && /Leverage today approx\./.test(ten) && /Break-even reached/.test(ten), "0.90 Hebel-Karte englisch: " + rest.slice(0, 8).map((z) => "„" + z + "“").join(", "));
     window.__fehlend = null; S.einstellungen.sprache = "de"; zeichnen();
     ui.detail = null;
     // Zweites Produkt mit vollen Onvista-Derivatedaten: Geldkurs des Emittenten wird der Kurs, Long, BV 0,1 von Onvista
@@ -2462,7 +2501,7 @@ async function texteSammeln() {
   S.sachwerte = [{ id: "s1", name: "Laptop", art: "Technik", kaufdatum: "2025-01-01", kaufpreis: 1200, verlust: 25, wert: null }];
   const aus = [];
   const seiten = ["uebersicht", "positionen", "watchlist", "kalender", "news", "notizen", "mehr", "daten", "depots", "buchungen", "sicherheit",
-                  "datenschutz", "einstellungen", "schluessel", "ki", "hinweise", "unterstuetzen", "sachwerte", "steuer", "feedback"];
+                  "datenschutz", "einstellungen", "schluessel", "ki", "hinweise", "unterstuetzen", "webseiten", "sachwerte", "steuer", "feedback"];
   for (const sn of seiten) { ui.alle = undefined; zeige(sn); aus.push("=== " + sn + "\n" + document.getElementById("inhalt").innerText); }
   ui.einfuehrung = 1; zeichnen(); aus.push("=== einfuehrung 1\n" + document.getElementById("inhalt").innerText);
   ui.einfuehrung = 2; zeichnen(); aus.push("=== einfuehrung 2\n" + document.getElementById("inhalt").innerText);

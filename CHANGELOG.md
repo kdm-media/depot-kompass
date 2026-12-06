@@ -2,6 +2,18 @@
 
 Alle Versionen sind **Alpha** (Testphase). Neueste oben.
 
+## 0.97 – 06.12.2026 – Kleine Aufräumarbeit im Code
+- 🧹 Kleine Aufräumarbeit im Code, sonst wie 0.96.
+
+## 0.96 – 06.12.2026 – Nützliche Webseiten für die Recherche
+- 🔎 Neu: „Nützliche Webseiten“ für die eigene Recherche – Heatmaps, Fear & Greed, Kurse, Termine, Kennzahlen, ETFs und Pflichtmeldungen. Zu finden unter Mehr, in den Einstellungen und bei den Credits.
+- ⭐ Shoutout an stocknest.app: Aktien vergleichen, DCF-Bewertung und Screener – kostenlos, ohne Anmeldung.
+
+## 0.95 – 05.12.2026 – Fehlerbehebung: Basiswert und Hebel bei allen Hebelprodukten
+- 🎯 Hebelprodukte zeigen den Basiswert jetzt auch, wenn Trade Republic ihn nicht mitliefert – dann aus dem Onvista-Namen (z. B. „Space Exploration Technologies Long 48,85 $“), in Liste, Heatmap und Detailseite. Turbos, die als „Zertifikat“ ankamen, heißen jetzt richtig „Knock-out“.
+- 📐 Detailseite eines Hebelprodukts: „Hebel beim Kauf“ (mit Kauftag) und „Hebel heute“ stehen oben bei den Kennzahlen. Kennt Onvista das Bezugsverhältnis nicht, wird es aus Preis und Abstand ermittelt (mit * markiert).
+- ✎ Unter „Angaben zum Produkt“ lässt sich der Name des Basiswerts von Hand eintragen (z. B. „SpaceX“) – er geht dann allem anderen vor.
+
 ## 0.94 – 05.12.2026 – Fehlerbehebung: Hebelprodukte mit Basiswert und Kaufhebel, Notiz-Charts aktuell
 - 🎯 Hebelprodukte von Trade Republic zeigen jetzt den Basiswert im Namen (z. B. „NVIDIA Long 106,1296 $“) und den Hebel beim Kauf – genau berechnet aus Knock-out, Bezugsverhältnis (Onvista), deinem Einstand und dem Devisenkurs am Kauftag. Daneben steht der Hebel heute.
 - 🔄 Notizen: „Kurse aktualisieren“ zieht gespeicherte Rechnungen und Notiz-Charts mit – aktueller Kurs und die Kerzen des gewählten Zeitraums mit Hoch und Tief. Fehlt bei der Kursquelle ein Tag, wird er aus den Stundenkursen ergänzt (z. B. der Bitcoin-Rutsch am 04.12.).

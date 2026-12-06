@@ -2,6 +2,18 @@
 
 All versions are **alpha** (test phase). Newest first.
 
+## 0.97 – 6 Dec 2026 – Small code clean-up
+- 🧹 Small code clean-up, otherwise like 0.96.
+
+## 0.96 – 6 Dec 2026 – Useful websites for research
+- 🔎 New: “Useful websites” for your own research – heatmaps, Fear & Greed, prices, dates, key figures, ETFs and regulatory filings. Found under More, in Settings and in the credits.
+- ⭐ Shoutout to stocknest.app: compare stocks, DCF valuation and screener – free, no login.
+
+## 0.95 – 5 Dec 2026 – Bug fix: underlying and leverage for all leveraged products
+- 🎯 Leveraged products now show the underlying even when Trade Republic doesn't provide it – taken from the Onvista name (e.g. “Space Exploration Technologies Long 48.85 $”), in the list, heatmap and detail page. Turbos that arrived as “certificate” are now correctly called “knock-out”.
+- 📐 Detail page of a leveraged product: “Leverage at purchase” (with purchase date) and “Leverage today” are shown at the top. If Onvista doesn't know the ratio, it is derived from price and distance (marked with *).
+- ✎ Under “Product details” you can enter the underlying's name by hand (e.g. “SpaceX”) – it then takes priority over everything else.
+
 ## 0.94 – 5 Dec 2026 – Bug fix: leveraged products with underlying and purchase leverage, note charts up to date
 - 🎯 Trade Republic leveraged products now show the underlying in the name (e.g. “NVIDIA Long 106.1296 $”) and the leverage at purchase – calculated exactly from knock-out, ratio (Onvista), your cost basis and the exchange rate on the purchase day. Next to it: today's leverage.
 - 🔄 Notes: “Update prices” now also refreshes saved calculations and note charts – current price and the candles of the chosen period with high and low. If the price source misses a day, it is filled from hourly prices (e.g. the Bitcoin drop on 4 Dec).

@@ -1155,6 +1155,7 @@ function mehrSeite() {
         <span style="min-width:0"><span class="titel">Hinweis &amp; Anleitung</span><span class="unter">keine Anlageberatung · so funktioniert die App</span></span><span class="rechts">›</span></button>
       ${k("depots", "🗂️", "Depots verwalten", "alle Depots als Liste, Cash je Depot, anlegen")}
       ${k("feedback", "🐞", "Fehler melden (Alpha)", "Discord-Ticket – was du schicken sollst und was nicht")}
+      ${k("webseiten", "🔎", "Nützliche Webseiten", "Heatmaps, Marktstimmung, Kurse, Termine, ETFs – Links für die Recherche")}
       ${k("unterstuetzen", "💜", "Credits & Unterstützen", "Wer und was dahintersteckt – und wie du das Projekt unterstützen kannst")}
     </section>
     <h2>Über die App</h2>
@@ -1581,7 +1582,10 @@ function einstellungenSeite() {
       <p class="klein">Welche Seite beim Öffnen kommt.</p></section>
     ${sperre != null ? `<h2>App-Sperre</h2>
     <section class="karte">${wahl("sperreNach", String(sperre), { 0: "sofort", 60: "nach 1 Min.", 300: "nach 5 Min.", 900: "nach 15 Min." })}
-      <p class="klein">Wann nach dem Verlassen wieder die PIN kommt.</p></section>` : ""}`;
+      <p class="klein">Wann nach dem Verlassen wieder die PIN kommt.</p></section>` : ""}
+    <h2>🔎 Recherche</h2>
+    <section class="karte"><button class="knopf" data-ziel="webseiten" style="width:100%">🔎 Nützliche Webseiten</button>
+      <p class="klein">Heatmaps, Marktstimmung, Kurse, Termine, ETFs – mit Shoutout an stocknest.app.</p></section>`;
 }
 
 document.addEventListener("click", (ev) => {
@@ -2968,12 +2972,62 @@ function unterstuetzenSeite() {
       <p class="klein" style="margin-top:0"><b>r/mauerstrassenwetten</b> (Reddit) – danke für Ideen, Diskussionen und die Erinnerung, dass zu jedem Depot auch Verluste und Risiko gehören.</p>
       <p class="klein"><b>Claude (Anthropic)</b> – Inspirationsquelle und Coding-Helfer bei der Entwicklung.</p>
     </section>
+    <h2>🔎 Nützliche Webseiten</h2>
+    ${webseitenShoutout()}
+    <button class="knopf" data-ziel="webseiten" style="width:100%">🔎 Alle Webseiten für die Recherche</button>
     <h2>Unterstützen</h2>
     <section class="karte">
       <p class="klein" style="margin-top:0">Depot-Kompass ist kostenlos und bleibt ohne Werbung. Wer das Projekt unterstützen möchte, kann anonym spenden – danke!</p>
       <p class="klein">Bitte nur im jeweils genannten Netz senden – sonst geht die Spende verloren.</p>
       ${spendenZeilen()}
     </section>`;
+}
+
+// ------------------------------------------------------------ Nützliche Webseiten (0.96, Wunsch Team 05.12.: Liste für Recherche in Einstellungen + Credits, Shoutout stocknest.app)
+// Nur Links, nichts wird abgerufen – öffnen im Browser. Geprüft erreichbar am 06.12.2026.
+const WEBSEITEN = [
+  ["🗺️ Heatmaps &amp; Charts", [
+    ["Finviz", "https://finviz.com/map.ashx", "Heatmap des US-Aktienmarkts (S&amp;P 500) nach Branchen"],
+    ["TradingView", "https://www.tradingview.com", "Charts mit Indikatoren für Aktien, ETFs, Krypto"],
+    ["CoinGlass", "https://www.coinglass.com/pro/futures/LiquidationHeatMap", "Liquidations-Heatmap und Futures-Daten für Krypto"]]],
+  ["😨 Marktstimmung", [
+    ["CoinMarketCap Fear &amp; Greed", "https://coinmarketcap.com/charts/fear-and-greed-index/", "Angst-und-Gier-Index für Krypto"],
+    ["alternative.me", "https://alternative.me/crypto/fear-and-greed-index/", "zweiter Krypto-Index – eigene Berechnung, Werte weichen ab"],
+    ["CNN Fear &amp; Greed", "https://edition.cnn.com/markets/fear-and-greed", "Angst-und-Gier-Index für US-Aktien"]]],
+  ["📈 Kurse &amp; Börsen", [
+    ["Onvista", "https://www.onvista.de", "Kurse, Zertifikate, Optionsscheine, Anleihen per ISIN/WKN"],
+    ["Lang &amp; Schwarz", "https://www.ls-tc.de", "Kurse der LS Exchange (Handelsplatz von Trade Republic)"],
+    ["Börse Frankfurt", "https://www.boerse-frankfurt.de", "Kurse von Xetra und Frankfurt"],
+    ["Yahoo Finance", "https://finance.yahoo.com", "Kurse, Kursverlauf, Nachrichten weltweit"]]],
+  ["📅 Termine", [
+    ["Nasdaq Earnings", "https://www.nasdaq.com/market-activity/earnings", "Kalender der Quartalszahlen (US)"],
+    ["Investing.com", "https://www.investing.com/economic-calendar/", "Wirtschaftskalender: Zinsentscheide, Inflation, Arbeitsmarkt"]]],
+  ["🔬 Kennzahlen &amp; Bilanzen", [
+    ["StockAnalysis", "https://stockanalysis.com", "Bilanzen, Kennzahlen, Börsengänge"],
+    ["Macrotrends", "https://www.macrotrends.net", "lange Zeitreihen zu Umsatz, Gewinn, Bewertung"]]],
+  ["🧺 ETFs", [
+    ["justETF", "https://www.justetf.com", "ETF-Suche, Vergleich, Kosten"],
+    ["extraETF", "https://extraetf.com", "ETF-Suche und Vergleich"]]],
+  ["🏛️ Pflichtmeldungen &amp; Aufsicht", [
+    ["SEC EDGAR", "https://www.sec.gov/edgar/search/", "Pflichtmeldungen von US-Firmen (z. B. 10-K, 8-K)"],
+    ["Bundesanzeiger", "https://www.bundesanzeiger.de", "Jahresabschlüsse und Bekanntmachungen deutscher Firmen"],
+    ["BaFin", "https://www.bafin.de", "Finanzaufsicht: Warnungen vor unerlaubten Anbietern"]]],
+];
+function webseitenShoutout() {
+  return `<section class="karte" style="border-color:var(--akzent, #7c5cff)">
+      <p style="margin-top:0"><b>⭐ Shoutout: <a href="https://stocknest.app" target="_blank" rel="noopener noreferrer">stocknest.app</a></b></p>
+      <p class="klein">Aktien vergleichen (bis zu 5 Werte, 77 Kennzahlen), DCF-Bewertung aus echten Vergangenheitsdaten, Screener mit über 20 Filtern – kostenlos, ohne Anmeldung. Danke für das tolle Werkzeug!</p>
+    </section>`;
+}
+function webseitenSeite() {
+  return `
+    <h2><button class="knopf klein" data-ziel="mehr">‹ Mehr</button><span>🔎 Nützliche Webseiten</span></h2>
+    <p class="klein">Für eigene Recherche. Links öffnen im Browser – die App ruft hier nichts ab. Keine Anlageberatung.</p>
+    ${webseitenShoutout()}
+    ${WEBSEITEN.map(([titel, liste]) => `<h2>${titel}</h2>
+    <section class="karte liste">${liste.map(([name, url, text]) => `<a class="zeile" href="${url}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;color:inherit">
+        <span class="mono">↗</span><span style="min-width:0"><span class="titel">${name}</span><span class="unter">${text}</span></span><span class="rechts">›</span></a>`).join("")}
+    </section>`).join("")}`;
 }
 
 // ------------------------------------------------------------ Fehlerprotokoll (ab 0.59, Vorgabe 17.11.: Log-Sammler mit genauer Auswertung)
@@ -3564,6 +3618,9 @@ const WAS_NEU = {
            "👁️ Beträge aus gilt jetzt auch im Chart (graue Punkte statt Euro) und für die Stückzahl. Unter dem Chart: Zeitachse und wann Hoch und Tief waren.",
            "🕯️ Chart mit Kerzen und Volumen, neue Wochenansicht 1W, 5J zeigt Jahre, 1J Monate. Preisskala links, Einstieg lässt sich wie SL und TP mit dem Finger ziehen.",
            "💱 Neu in den Einstellungen: „Währung der Rechner“ (EUR, USD, CAD, CHF, GBP, USDT) – damit starten alle Rechner. Bei „Beträge aus + Kurse“ verbirgt der Hebel-Chart auch die Kurse."],
+  "0.97": ["🧹 Kleine Aufräumarbeit im Code, sonst wie 0.96."],
+  "0.96": ["🔎 Neu: „Nützliche Webseiten“ für die eigene Recherche – Heatmaps, Fear & Greed, Kurse, Termine, Kennzahlen, ETFs und Pflichtmeldungen. Zu finden unter Mehr, in den Einstellungen und bei den Credits.", "⭐ Shoutout an stocknest.app: Aktien vergleichen, DCF-Bewertung und Screener – kostenlos, ohne Anmeldung."],
+  "0.95": ["🎯 Hebelprodukte zeigen den Basiswert jetzt auch, wenn Trade Republic ihn nicht mitliefert – dann aus dem Onvista-Namen (z. B. „Space Exploration Technologies Long 48,85 $“), in Liste, Heatmap und Detailseite. Turbos, die als „Zertifikat“ ankamen, heißen jetzt richtig „Knock-out“.", "📐 Detailseite eines Hebelprodukts: „Hebel beim Kauf“ (mit Kauftag) und „Hebel heute“ stehen oben bei den Kennzahlen. Kennt Onvista das Bezugsverhältnis nicht, wird es aus Preis und Abstand ermittelt (mit * markiert).", "✎ Unter „Angaben zum Produkt“ lässt sich der Name des Basiswerts von Hand eintragen (z. B. „SpaceX“) – er geht dann allem anderen vor."],
   "0.94": ["🎯 Hebelprodukte von Trade Republic zeigen jetzt den Basiswert im Namen (z. B. „NVIDIA Long 106,1296 $“) und den Hebel beim Kauf – genau berechnet aus Knock-out, Bezugsverhältnis (Onvista), deinem Einstand und dem Devisenkurs am Kauftag. Daneben steht der Hebel heute.",
            "🔄 Notizen: „Kurse aktualisieren“ zieht gespeicherte Rechnungen und Notiz-Charts mit – aktueller Kurs und die Kerzen des gewählten Zeitraums mit Hoch und Tief. Fehlt bei der Kursquelle ein Tag, wird er aus den Stundenkursen ergänzt (z. B. der Bitcoin-Rutsch am 04.12.).",
            "🐞 Fehlerprotokoll: „Bild gespeichert“ ist keine Fehlermeldung mehr (wurde als DK-99 gezählt)."],
@@ -4122,7 +4179,7 @@ function derivatFx(w) {
 async function basisTickerSuchen(d) {
   const such = async (q) => ((await kursHolen(q, "suche"))?.quotes || []).filter((x) => x.symbol && !/\.TWO$/.test(x.symbol));
   let s = d.basisIsin ? await such(d.basisIsin) : [];
-  if (!s.length && d.basisName) s = await such(d.basisName);
+  if (!s.length && (d.basisNameHand || d.basisName)) s = await such(d.basisNameHand || d.basisName);
   const w = d.waehrung || "";
   const heim = w === "EUR" ? s.find((x) => /\.(DE|F)$/.test(x.symbol)) : s.find((x) => !x.symbol.includes(".") || x.symbol.startsWith("^"));
   return (heim || s[0])?.symbol || "";
@@ -4138,10 +4195,13 @@ function basisHeute(ticker) {
 async function derivatAktualisieren(i) {
   if (!APP || !i) return null;
   const d = (i.derivat ||= {});
-  if (!i.onvistaName && istIsin(i.isin) && APP.onvistaSuche) {
+  if ((!i.onvistaName || !i.onvistaTyp) && istIsin(i.isin) && APP.onvistaSuche) {
     const x = ((await kursHolen(i.isin, "onvistaSuche"))?.list || []).find((y) => y.isin === i.isin);
     if (x?.name) i.onvistaName = x.name;
+    if (x) i.onvistaTyp = x.entitySubType || "-";
   }
+  // 0.95: TR liefert manche Turbos ohne „Turbo“ in der Beschreibung -> „Zertifikat“. Onvista weiß, dass es ein Knock-out ist.
+  if (i.art === "Zertifikat" && i.onvistaTyp === "KNOCKOUT_CERTIFICATE") i.art = "Knock-out";
   if (APP.onvistaDerivat && istIsin(i.isin)) {
     const j = await kursHolen(i.isin, "onvistaDerivat"), u = j?.derivativesUnderlyingList?.list?.[0];
     if (u) {
@@ -4158,10 +4218,12 @@ async function derivatAktualisieren(i) {
     const n = derivatAusName(i.onvistaName || i.name);
     // kein Hebelprodukt erkennbar (z. B. Index-Zertifikat ohne Long/Short) und nichts von Hand: nichts anlegen
     if (!n.richtung && !i.richtung && !d.richtung && !d.basispreisHand) { delete i.derivat; return null; }
-    d.quelle = "name"; d.richtung ||= n.richtung; d.basispreis ??= n.basispreis; d.basisName ||= n.basisName || i.basisName || "";
+    d.quelle = "name"; d.richtung ||= n.richtung; d.basispreis ??= n.basispreis ?? derivatAusName(i.name).basispreis;   // 0.95: Onvista-Name ohne Basispreis -> TR-Name
+    // 0.95: Onvista kennt manche Turbos nur mit Namen („… AUF SPACE EXPLORATION TECHNOLOGIES A“, ohne Basispreis am Ende)
+    d.basisName ||= i.basisName || n.basisName || basisAusText(i.onvistaName, true) || "";
   }
   d.richtung ||= i.richtung || richtungAusName(i.name) || "long";
-  if (!d.basisTicker && (d.basisIsin || d.basisName)) d.basisTicker = await basisTickerSuchen(d);
+  if (!d.basisTicker && (d.basisIsin || d.basisNameHand || d.basisName)) d.basisTicker = await basisTickerSuchen(d);
   const j = await basisHeute(d.basisTicker), r = j?.chart?.result?.[0], m = r?.meta;
   if (m?.regularMarketPrice > 0) {
     const zu = r.indicators?.quote?.[0]?.close || [], z = (r.timestamp || []).map((t, k) => [t, zu[k]]).filter((x) => x[1] > 0), letzt = z.at(-1), tp = m.currentTradingPeriod;
@@ -4173,21 +4235,22 @@ async function derivatAktualisieren(i) {
   d.fx = derivatFx(d.basisWaehrung || d.waehrung);
   const x = derivatRechnung(i, null);
   d.hebel = x?.hebel ?? null; d.stand = new Date().toISOString();
-  try { await derivatKaufHebel(i, d); } catch (e) { /* Kaufhebel ist Zusatz */ }
+  try { await derivatKaufHebel(i, d, x?.bv); } catch (e) { /* Kaufhebel ist Zusatz */ }
   return d;
 }
 /** 0.94 (Bugliste 05.12.): Hebel BEIM KAUF – steht fest und ändert sich nicht mit dem Kurs (der „heute“-Hebel schon).
  *  Preis C = Ø-Kaufkurs des aktuellen Trades, Basispreis K beim Kauf (TR-Name „Long 106,1296 $“, sonst Onvista),
  *  Bezugsverhältnis BV (Onvista/Hand), Devisenkurs am ersten Kauftag (Yahoo-Tagesschluss EURxxx=X).
  *  Turbo: Basiswert beim Kauf U = K ± C·Devisen/BV, Hebel = U·BV/(Devisen·C) = K·BV/(Devisen·C) ± 1. Ohne Devisenkurs: kein Wert (nicht raten). */
-async function derivatKaufHebel(i, d) {
+async function derivatKaufHebel(i, d, bvErmittelt = null) {
   let liste = null, id = null;
   for (const dp of Object.values(S.depots)) { const k = Object.keys(dp.instrumente).find((x) => dp.instrumente[x] === i); if (k) { id = k; liste = dp.buchungen; break; } }
   const kaeufe = id ? tradeBuchungen(id, liste).filter((b) => b.typ === "kauf" && +b.stueck > 0 && +b.kurs > 0) : [];
   const st = kaeufe.reduce((s, b) => s + +b.stueck, 0);
   if (!st) { d.kaufHebel = null; return null; }
   const C = kaeufe.reduce((s, b) => s + +b.stueck * +b.kurs, 0) / st, tag = kaeufe[0].datum;
-  const K = derivatAusName(i.name).basispreis || zahl(d.basispreisHand) || d.basispreis, bv = zahl(d.bvHand) || d.bv, w = String(d.waehrung || d.basisWaehrung || "").toUpperCase();
+  // 0.95: Onvista ohne Produktdaten (SpaceX-Turbo) -> Bezugsverhältnis aus Preis und Abstand von heute (auf übliche Werte gerundet, ändert sich nicht)
+  const K = derivatAusName(i.name).basispreis || zahl(d.basispreisHand) || d.basispreis, bvFest = zahl(d.bvHand) || d.bv, bv = bvFest || bvErmittelt, w = String(d.waehrung || d.basisWaehrung || "").toUpperCase();
   if (!(K > 0) || !(bv > 0) || !w) { d.kaufHebel = null; return null; }
   const schl = [tag, rund(C, 6), K, bv, w].join("|");
   if (d.kaufHebelSchl === schl && d.kaufHebel > 0) return d.kaufHebel;
@@ -4196,7 +4259,7 @@ async function derivatKaufHebel(i, d) {
   if (!(fx > 0)) { d.kaufHebel = null; return null; }
   const q = K * bv / (fx * C);
   const h = d.richtung === "short" ? q - 1 : q + 1;
-  Object.assign(d, { kaufHebel: h > 0 ? h : null, kaufHebelSchl: schl, kaufHebelInfo: { preis: C, basispreis: K, bv, fx, fxTag, tag, basisKauf: d.richtung === "short" ? K - C * fx / bv : K + C * fx / bv } });
+  Object.assign(d, { kaufHebel: h > 0 ? h : null, kaufHebelSchl: schl, kaufHebelInfo: { preis: C, basispreis: K, bv, bvErmittelt: !bvFest, fx, fxTag, tag, basisKauf: d.richtung === "short" ? K - C * fx / bv : K + C * fx / bv } });
   return d.kaufHebel;
 }
 /** Rechnung: Hebel, Abstand Knock-out, Break-even im Basiswert (mit Gebühren), vor-/nachbörsliche Lage. Reine Funktion. */
@@ -4228,7 +4291,7 @@ function derivatKarte(p, i) {
   const d = i.derivat || {}, x = derivatRechnung(i, p), w = d.basisWaehrung || d.waehrung || "", id = esc(i.isin || i.name || "");
   const bk = (v) => v == null || !(v > 0) ? "–" : verstecktAuch("kurse") ? ZU : fZahl.format(rund(v, v >= 100 ? 2 : 4)) + (w ? " " + w : "");
   const zelle = (t, v, cls = "") => `<div><small>${t}</small><b class="${cls}">${v}</b></div>`;
-  const name = `<b data-kein-tr>${esc(d.basisName || "–")}</b>`;
+  const name = `<b data-kein-tr>${esc(d.basisNameHand || d.basisName || "–")}</b>`;
   const feld = (k, t, ph) => `<label>${t}<input data-derivat-feld="${k}" data-derivat-id="${id}" value="${esc(d[k] || "")}" placeholder="${ph}"></label>`;
   let haupt = "";
   if (!x || x.unvollstaendig) {
@@ -4239,7 +4302,8 @@ function derivatKarte(p, i) {
     const beText = x.long ? (steigen ? "Basiswert muss steigen auf" : "Basiswert darf fallen bis") : (steigen ? "Basiswert muss fallen auf" : "Basiswert darf steigen bis");
     const a = x.aus;
     haupt = `<div class="kennzahlen">
-        ${zelle("Hebel ca.", x.hebel ? fPct.format(rund(x.hebel, 2)) + "×" : "–")}
+        ${d.kaufHebel > 0 ? zelle("Hebel beim Kauf", fPct.format(rund(d.kaufHebel, 2)) + "×" + (d.kaufHebelInfo?.bvErmittelt ? " *" : "")) : ""}
+        ${zelle("Hebel heute ca.", x.hebel ? fPct.format(rund(x.hebel, 2)) + "×" : "–")}
         ${zelle("Knock-out", bk(x.KO))}
         ${zelle("Abstand zum Knock-out", x.koAbst != null ? pct(x.koAbst).replace("+", "") : "–", x.koAbst != null && x.koAbst < 5 ? "minus-t" : "")}
         ${zelle("Basiswert (Schluss)", bk(x.U))}
@@ -4258,8 +4322,9 @@ function derivatKarte(p, i) {
   return `<section class="karte" id="derivat-karte">
     <p style="margin:0"><b>🎯 Hebelprodukt</b> <span class="klein">${x?.long === false || d.richtung === "short" ? "Short auf" : "Long auf"}</span> ${name}</p>
     ${haupt}
-    <p class="klein" style="margin:8px 0 0"><span>Rechnerisch aus dem Basiswert, ohne Aufgeld und Finanzierungskosten – der Kurs beim Emittenten kann etwas abweichen.</span>${x?.bvErmittelt ? ` <span>* Bezugsverhältnis aus Preis und Abstand ermittelt.</span>` : ""} <span>Kurse: Onvista, Yahoo. Keine Anlageberatung.</span></p>
+    <p class="klein" style="margin:8px 0 0"><span>Rechnerisch aus dem Basiswert, ohne Aufgeld und Finanzierungskosten – der Kurs beim Emittenten kann etwas abweichen.</span>${x?.bvErmittelt || d.kaufHebelInfo?.bvErmittelt ? ` <span>* Bezugsverhältnis aus Preis und Abstand ermittelt.</span>` : ""} <span>Kurse: Onvista, Yahoo. Keine Anlageberatung.</span></p>
     <details class="legende" style="margin-top:6px"><summary>✎ Angaben zum Produkt</summary>
+      <label>Basiswert (Name)<input data-derivat-feld="basisNameHand" data-derivat-id="${id}" value="${esc(d.basisNameHand || "")}" placeholder="${esc(d.basisName || "z. B. NVIDIA")}"></label>
       <div class="zwei">${feld("basisTicker", "Basiswert (Yahoo-Ticker)", "z. B. NVDA")}${feld("basispreisHand", "Basispreis", d.basispreis ? fZahl.format(d.basispreis) : "z. B. 224,76")}</div>
       <div class="zwei">${feld("koHand", "Knock-out", d.ko ? fZahl.format(d.ko) : "leer = Basispreis")}${feld("bvHand", "Bezugsverhältnis", d.bv ? fZahl.format(d.bv) : "z. B. 0,1")}</div>
       <label>Richtung<select data-derivat-feld="richtung" data-derivat-id="${id}"><option value="long" ${d.richtung !== "short" ? "selected" : ""}>Long</option><option value="short" ${d.richtung === "short" ? "selected" : ""}>Short</option></select></label>
