@@ -1599,6 +1599,72 @@ const SPRACHE_ORIGINAL = window.sprache;
 // Reparatur alter Stand: Konto 849.
 // 0.93: Positions-Chart „Mein Trade“ - erfundene Daten, Sollwerte mit Python: Ø 45,1 · Einstand 676,5 · BE 45,5556 · bei 60: G/V 214,5 (31,707 %) · CRV 1,5
 //        Hebel: r = 0,1/1,1 · bei 160: G/V 139 · KO bei 95 · Alarm Stop 120 USD = 109,0909 €
+/** 0.98: abgeschlossener Trade im Gewinn-Kalender als Chart (TR-Uhrzeit, 5-Min.-Kerzen, Zeitfenster, ohne Uhrzeit als Linie),
+ *  Uhrzeit beim erneuten Import nachtragen, Credits neu geordnet, Steuer „ohne Gewähr“. Kerzen: erfundene Attrappe (nur Form, keine Werte geprüft). */
+async function neu098Test() {
+  const f = [], warte = (ms) => new Promise((r) => setTimeout(r, ms));
+  localStorage.clear(); S = leererGesamtstand(); S.einstellungen.einfuehrung = 99; oeffnen("d1"); ui.einfuehrung = null;
+  const d0 = new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10);
+  const kopf = '"datetime","date","account_type","category","type","asset_class","name","symbol","shares","price","amount","fee","tax","currency","original_amount","original_currency","fx_rate","description","transaction_id","counterparty_name","counterparty_iban","payment_reference","mcc_code"';
+  const z = (n, dt, typ, name, isin, st, kurs, betrag) => [dt, dt.slice(0, 10), "DEFAULT", "TRADING", typ, "STOCK", name, isin, st, kurs, betrag, "-1.00", "", "EUR", "", "", "", "", "t98-" + n, "", "", "", ""].map((x) => `"${x}"`).join(",");
+  const csv = [kopf, z(1, d0 + "T13:35:00.000Z", "BUY", "Test Kerze AG", "US000TEST981", "10", "100.00", "-1000.00"),
+    z(2, d0 + "T15:05:00.000Z", "SELL", "Test Kerze AG", "US000TEST981", "-10", "104.00", "1040.00"),
+    z(3, "2025-09-01T09:00:00.000Z", "BUY", "Test Alt AG", "US000TEST982", "5", "50.00", "-250.00"),
+    z(4, "2025-09-10T09:00:00.000Z", "SELL", "Test Alt AG", "US000TEST982", "-5", "55.00", "275.00")].join("\n");
+  await importiere(csv, "Transaktionsexport.csv"); oeffnen("d1");
+  const kauf = D.buchungen.find((b) => b.typ === "kauf" && b.instrument === "US000TEST981");
+  if (kauf?.zeit !== d0 + "T13:35:00.000Z") f.push("TR-Uhrzeit nicht übernommen: " + kauf?.zeit);
+  D.instrumente.US000TEST981.ticker = "TKA"; D.instrumente.US000TEST982.ticker = "TAL";
+  // Uhrzeit bei der alten Runde entfernen -> danach erneuter Import traegt sie nach
+  for (const b of D.buchungen) if (b.instrument === "US000TEST982") delete b.zeit;
+  const aufrufe = [];
+  window.__zeitraumFn = (t, zz) => { const m = /^p(\d+)-(\d+)-(5m|15m|60m|1d)$/.exec(zz); if (!m) return undefined; aufrufe.push(t + "|" + zz);
+    const sch = { "5m": 300, "15m": 900, "60m": 3600, "1d": 86400 }[m[3]], ts = [], o = [], h = [], l = [], c = [], v = [];
+    for (let x = +m[1], k = 0; x <= +m[2] && k < 400; x += sch, k++) { const b = 100 + 3 * Math.sin(k / 5); ts.push(x); o.push(b); h.push(b + 1); l.push(b - 1); c.push(b + 0.5); v.push(1000 + k); }
+    return { chart: { result: [{ timestamp: ts, indicators: { quote: [{ open: o, high: h, low: l, close: c, volume: v }] } }] } }; };
+  ui.kalArt = "gv"; ui.gvMonat = d0.slice(0, 7); ui.gvTag = null; ui.gvChart = null; zeige("kalender");
+  document.querySelector(`#inhalt [data-gvtag="${d0}"]`)?.click(); await warte(30);
+  const knopf = document.querySelector("#inhalt [data-gvchart]");
+  if (!knopf) f.push("Tagesdetail ohne „📈 Chart“-Knopf");
+  else {
+    knopf.click(); await warte(150);
+    const sv = document.querySelector("#inhalt svg.gvchart");
+    const von = Date.parse(d0 + "T13:35:00Z") / 1000 - 3600, bis = Date.parse(d0 + "T15:05:00Z") / 1000 + 3600;
+    if (!aufrufe.includes(`TKA|p${von}-${bis}-5m`)) f.push("Zeitraum falsch: " + aufrufe.join(" "));
+    if (!sv) f.push("Trade-Chart fehlt: " + (document.querySelector("#gv-trade")?.textContent || "keine Karte"));
+    else {
+      if (sv.querySelectorAll(".gvkerze").length < 30) f.push("zu wenige Kerzen: " + sv.querySelectorAll(".gvkerze").length);
+      if (sv.querySelectorAll(".gvvolumen").length !== sv.querySelectorAll(".gvkerze").length) f.push("Volumen fehlt");
+      if (sv.querySelectorAll(".gvmarke-kauf").length !== 1 || sv.querySelectorAll(".gvmarke-verkauf").length !== 1) f.push("Marken ▲/▼ falsch");
+    }
+    const karte = document.querySelector("#gv-trade")?.textContent || "";
+    if (!/90 Min\./.test(karte) || !/5-Min\.-Kerzen/.test(karte)) f.push("Dauer/Kerzenart fehlt: " + karte.slice(0, 200));
+    document.querySelector('#inhalt [data-gvfenster="woche"]')?.click(); await warte(150);
+    if (!aufrufe.some((a) => a.startsWith("TKA|p" + (von + 3600 - 7 * 86400)) && a.endsWith("-60m"))) f.push("Zeitfenster Woche: " + aufrufe.join(" "));
+  }
+  // alte Runde ohne Uhrzeit: Tageskerzen/Stundenkerzen, Kauf/Verkauf als Linie
+  ui.gvFenster = "trade"; ui.gvMonat = "2025-09"; ui.gvTag = "2025-09-10"; ui.gvChart = null; zeichnen();
+  document.querySelector("#inhalt [data-gvchart]")?.click(); await warte(150);
+  const sv2 = document.querySelector("#inhalt svg.gvchart");
+  if (!sv2 || !/▲ Kauf Ø/.test(sv2.textContent) || !/▼ Verkauf Ø/.test(sv2.textContent) || sv2.querySelector(".gvmarke-kauf")) f.push("ohne Uhrzeit: Linien fehlen oder Marken falsch");
+  if (!/neu einlesen trägt sie nach/.test(document.querySelector("#gv-trade")?.textContent || "")) f.push("Hinweis zum Nachtragen fehlt");
+  // erneuter Import traegt die Uhrzeit nach
+  await importiere(csv, "Transaktionsexport.csv"); oeffnen("d1");
+  if (D.buchungen.filter((b) => b.instrument === "US000TEST982" && b.zeit).length !== 2) f.push("Uhrzeit nicht nachgetragen");
+  if (D.buchungen.filter((b) => b.typ === "kauf" || b.typ === "verkauf").length !== 4) f.push("erneuter Import hat doppelt gebucht");
+  window.__zeitraumFn = null;
+  // Credits + Steuer
+  zeige("unterstuetzen");
+  const cr = document.querySelector("#inhalt").textContent;
+  const pos = ["👥 Team", "💡 Inspiration", "🔎 Nützliche Webseiten", "🧩 Fremde Bausteine", "💸 Unterstützen"].map((x) => cr.indexOf(x));
+  if (pos.some((x) => x < 0) || pos.some((x, k) => k && x < pos[k - 1])) f.push("Credits-Reihenfolge: " + pos.join());
+  if (!/r\/mauerstrassenwetten/.test(cr) || !/Depot-Kompass-Team/.test(cr)) f.push("Credits-Einträge fehlen");
+  zeige("steuer");
+  if (!/ohne Gewähr/.test(document.querySelector("#inhalt").textContent)) f.push("Steuer ohne „ohne Gewähr“");
+  ui.gvChart = null; ui.gvTag = null; ui.kalArt = null;
+  return f;
+}
+
 /** 0.94 (Fehlerliste 05.12.): (1) Fehlerprotokoll – „Bild gespeichert“ ist kein DK-99 (Original-Zeilen aus dem Bericht);
  *  (2) TR-Hebelprodukt „Long 106,1296 $“ zeigt den Basiswert aus der TR-Beschreibung + Hebel; (3) Notiz-Chart zieht beim Aktualisieren nach.
  *  Kurse BTC/USD: echte Kraken-Tagesschlüsse (28.11. 59.323,2 · 04.12. 45.432,7 · 05.12. 44.793,6), Plan wie im Screenshot (Einstieg 42.000, 21.11. 58.753). */
@@ -2624,6 +2690,9 @@ async function seitePruefen(q) {
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "screenshot") {
       const f = await screenshotTest();
+      text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
+    } else if (q.get("modus") === "neu098") {
+      const f = await neu098Test();
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "neu094") {
       const f = await neu094Test();

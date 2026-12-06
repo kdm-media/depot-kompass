@@ -50,6 +50,8 @@ R=$(python3 cdp_lauf.py "http://127.0.0.1:$PORT/tests/testseite.html?modus=scree
 echo "Screenshot-Import (Texterkennung, Export ersetzt Screenshots): ${R:-keine Antwort}"; [[ "$R" == "TEST OK" ]] || FEHLER=1
 R=$(titel "http://127.0.0.1:$PORT/tests/testseite.html?modus=neu090" 60000)
 echo "0.90 (Aktiensplit, Sparplan, Chartmarken, Fehler-Hinweis, Ad-hoc DE+EN): ${R:-keine Antwort}"; [[ "$R" == "TEST OK" ]] || FEHLER=1
+R=$(titel "http://127.0.0.1:$PORT/tests/testseite.html?modus=neu098&attrappe=1" 60000)
+echo "0.98 (Trade-Chart im Gewinn-Kalender: TR-Uhrzeit, 5-Min.-Kerzen + Volumen, ▲/▼, Zeitfenster, ohne Uhrzeit als Linie, Uhrzeit nachtragen, Credits, Steuer ohne Gewähr): ${R:-keine Antwort}"; [[ "$R" == "TEST OK" ]] || FEHLER=1
 R=$(titel "http://127.0.0.1:$PORT/tests/testseite.html?modus=neu094&attrappe=1" 60000)
 echo "0.94 (Fehlerprotokoll ohne Erfolgsmeldungen, TR-Hebelprodukt mit Basiswert + Hebel, Notiz-Chart zieht nach): ${R:-keine Antwort}"; [[ "$R" == "TEST OK" ]] || FEHLER=1
 R=$(titel "http://127.0.0.1:$PORT/tests/testseite.html?modus=neu093" 60000)

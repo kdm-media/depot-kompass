@@ -569,6 +569,12 @@ public class MainActivity extends Activity {
             String p = "1t".equals(z) ? "range=1d&interval=5m&includePrePost=true" : "1w".equals(z) ? "range=5d&interval=60m" : "1m".equals(z) ? "range=1mo&interval=1d" : "3m".equals(z) ? "range=3mo&interval=1d"
                     : "6m".equals(z) ? "range=6mo&interval=1d" : "1j".equals(z) ? "range=1y&interval=1d"
                     : "5j".equals(z) ? "range=5y&interval=1wk" : null;
+            // 0.98: abgeschlossener Trade im Kalender - fester Zeitraum "p<von>-<bis>-<Intervall>" (Unix-Sekunden, nur feste Intervalle)
+            if (p == null && z != null) {
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("^p(\\d{9,10})-(\\d{9,10})-(5m|15m|60m|1d)$").matcher(z);
+                if (m.matches() && Long.parseLong(m.group(1)) < Long.parseLong(m.group(2)))
+                    p = "period1=" + m.group(1) + "&period2=" + m.group(2) + "&interval=" + m.group(3) + ("1d".equals(m.group(3)) ? "" : "&includePrePost=true");
+            }
             if (p == null || ticker == null || ticker.isEmpty() || ticker.length() > 40) { antworten(id, ""); return; }
             abrufen("https://query1.finance.yahoo.com/v8/finance/chart/" + Uri.encode(ticker) + "?" + p, id);
         }

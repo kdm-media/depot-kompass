@@ -2,6 +2,11 @@
 
 Alle Versionen sind **Alpha** (Testphase). Neueste oben.
 
+## 0.98 – 06.12.2026 – Trade-Chart im Gewinn-Kalender, Credits neu geordnet
+- 📈 Gewinn-Kalender: Tag antippen → bei jedem Verkauf „📈 Chart“ zeigt den ganzen Trade mit ▲ Einstieg und ▼ Ausstieg, Kerzen und Volumen. Mit Uhrzeit (Trade-Republic-Export) 1 Stunde davor bis 1 Stunde danach in 5-Minuten-Kerzen, Zeitfenster wählbar. Schon importierte Trades bekommen die Uhrzeit beim nächsten Einlesen des Exports.
+- 💜 Credits neu geordnet: Team, Inspiration, Nützliche Webseiten, Fremde Bausteine & Daten, Unterstützen.
+- 🧾 Steuer-Übersicht: deutlich als ungefähre Übersicht ohne Gewähr gekennzeichnet.
+
 ## 0.97 – 06.12.2026 – Kleine Aufräumarbeit im Code
 - 🧹 Kleine Aufräumarbeit im Code, sonst wie 0.96.
 

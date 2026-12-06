@@ -272,6 +272,10 @@ def netz_abruf(art: str, a: list) -> str:
         # 0.70 Zeitraum im Hebel-Chart - wie MainActivity.chartZeitraum nur feste Zeitraeume
         p = {"1t": "range=1d&interval=5m&includePrePost=true", "1w": "range=5d&interval=60m", "1m": "range=1mo&interval=1d", "3m": "range=3mo&interval=1d", "6m": "range=6mo&interval=1d",
              "1j": "range=1y&interval=1d", "5j": "range=5y&interval=1wk"}.get(a[1] if len(a) > 1 else "")
+        # 0.98: abgeschlossener Trade im Kalender - "p<von>-<bis>-<Intervall>" wie MainActivity
+        m = re.fullmatch(r"p(\d{9,10})-(\d{9,10})-(5m|15m|60m|1d)", a[1] if len(a) > 1 else "") if not p else None
+        if m and int(m.group(1)) < int(m.group(2)):
+            p = f"period1={m.group(1)}&period2={m.group(2)}&interval={m.group(3)}" + ("" if m.group(3) == "1d" else "&includePrePost=true")
         if not p or not a[0] or len(a[0]) > 40:
             return ""
         u = f"https://query1.finance.yahoo.com/v8/finance/chart/{q(a[0], safe='')}?{p}"

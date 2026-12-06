@@ -600,7 +600,7 @@ function gvJeTag(depotIds) {
             t.gv += gv; t.trades++;
             // 0.92: welcher Verkauf den Tag ausmacht (Tag antippen) - offene Kaeufe zaehlen nie
             t.liste.push({ name: (D.instrumente[b.instrument] || {}).name || b.name || b.instrument, stueck: menge, kurs: +b.kurs || 0,
-                           einstand: abgang, kosten: geb + steu, gv, depot: D.name });
+                           einstand: abgang, kosten: geb + steu, gv, depot: D.name, did: id, inst: b.instrument, nr: b.nr });   // 0.98: Bezug fuer den Trade-Chart
           }
           p.einstand -= abgang; p.stueck -= menge;
           if (Math.abs(p.stueck) < 1e-9) { p.stueck = 0; p.einstand = 0; }
@@ -655,7 +655,8 @@ function gvKalender() {
       </div>
       ${gewaehlt ? `<div class="gvdetail"><b>${datum(gewaehlt)}</b> – Verkäufe an diesem Tag:
         <table class="tabelle">${tage[gewaehlt].liste.map((v) => `<tr><td>${esc(v.name)}${alle ? ` <small>${esc(v.depot || "")}</small>` : ""}<br><small>${ui.verdeckt ? "•••" : `${fZahl.format(v.stueck)} Stk. × ${fZahl.format(v.kurs)} € · Einstand ${eur(v.einstand)} · Kosten ${eur(v.kosten)}`}</small></td>
-          <td class="${vz(v.gv)}-t">${eurVz(v.gv)}</td></tr>`).join("")}</table></div>` : ""}
+          <td class="${vz(v.gv)}-t">${eurVz(v.gv)}<br><button class="knopf klein" type="button" data-gvchart="${esc(v.did + "|" + v.inst + "|" + v.nr)}" aria-label="Trade als Chart">📈 Chart</button></td></tr>`).join("")}</table></div>
+        ${typeof gvTradeKarte === "function" ? gvTradeKarte(gewaehlt, tage[gewaehlt].liste) : ""}` : ""}
       <div class="kennzahlen">
         <div><small>Gesamt</small><b class="${vz(gSumme)}-t">${eurVz(gSumme)}</b></div>
         <div><small>Gewinntage ges.</small><b class="plus-t">${gPlus}</b></div>
@@ -663,7 +664,7 @@ function gvKalender() {
         <div><small>Verkäufe ges.</small><b>${gTrades}</b></div>
         <div><small>Trefferquote ges.</small><b>${alleTage.length ? ant(gPlus / alleTage.length * 100) : "–"}</b></div>
       </div>
-      <p class="klein">Gewinn/Verlust aus Verkäufen, nach Gebühren und Steuern. „T.“ = Verkäufe. Offene Käufe (z. B. ein laufendes Zertifikat) zählen erst, wenn sie verkauft sind. Tag antippen zeigt, welcher Verkauf ihn ausmacht. „ges.“ = ganzer Verlauf.</p>
+      <p class="klein">Gewinn/Verlust aus Verkäufen, nach Gebühren und Steuern. „T.“ = Verkäufe. Offene Käufe (z. B. ein laufendes Zertifikat) zählen erst, wenn sie verkauft sind. Tag antippen zeigt, welcher Verkauf ihn ausmacht – „📈 Chart“ zeigt den ganzen Trade mit Ein- und Ausstieg. „ges.“ = ganzer Verlauf.</p>
     </section>`;
 }
 
@@ -737,7 +738,7 @@ function steuerSeite() {
         ${zeile("Krypto – über 1 Jahr gehalten", x.kryptoFrei, "steuerfrei")}
         ${zeile("Bereits einbehaltene Steuer", -x.steuer)}
       </table>
-      <p class="klein">Aus deinen Buchungen: Wertpapiere mit Durchschnittseinstand, Krypto nach FIFO (älteste zuerst). Staking-Erträge, Teilfreistellung und Verlusttöpfe der Banken sind nicht berücksichtigt. <b>Keine Steuerberatung.</b></p>
+      <p class="klein">Aus deinen Buchungen: Wertpapiere mit Durchschnittseinstand, Krypto nach FIFO (älteste zuerst). Staking-Erträge, Teilfreistellung und Verlusttöpfe der Banken sind nicht berücksichtigt. <b>Ungefähre Übersicht – alle Angaben ohne Gewähr. Keine Steuerberatung.</b></p>
     </section>` : `<section class="karte"><p class="klein" style="margin:0">Noch keine Verkäufe, Dividenden oder Zinsen.</p></section>`}`;
 }
 
@@ -2200,6 +2201,8 @@ function erkennen(text, dateiname) {
   let format, konto = "";
 
   if (hat("datetime", "category", "type", "symbol", "shares", "price", "transaction_id")) {
+    // 0.98: Uhrzeit des Trades (UTC) fuer den Trade-Chart im Gewinn-Kalender - nur wenn sie wirklich zum Datum passt
+    const trZeit = (z) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?Z$/.test(z.datetime || "") && !isNaN(Date.parse(z.datetime)) ? { zeit: z.datetime } : {};
     // Trade Republic, Transaktionsexport (App/Web, seit 2025). Zahlen mit
     // Punkt, Verkaeufe mit negativen Stueck. Nur Wertpapier-Buchungen:
     // Karte, Zinsen, Ueberweisungen und "Stockperk" (Gutschrift, der
@@ -2221,7 +2224,7 @@ function erkennen(text, dateiname) {
       if (z.type === "IPO_SUBSCRIPTION" && ipoZugeteilt.has(z.symbol)) continue;   // steckt im Kauf (Zuteilung)
       if (typ === "kauf" && (z.amount || "") === "" && ipo[z.symbol] && ipoZugeteilt.has(z.symbol)) {
         const x = ipo[z.symbol]; delete ipo[z.symbol];        // eine Zuteilung je Zeichnung
-        B.push({ typ, datum: z.date, name: z.name, isin: z.symbol, stueck: Math.abs(p(z.shares) || 0), kurs: p(z.price),
+        B.push({ typ, datum: z.date, ...trZeit(z), name: z.name, isin: z.symbol, stueck: Math.abs(p(z.shares) || 0), kurs: p(z.price),
                  gebuehr: rund(x.geb, 2), steuer: 0, art: { STOCK: "Aktie", FUND: "ETF", CRYPTO: "Krypto", BOND: "Anleihe" }[z.asset_class] || "Aktie",
                  kasse: rund(x.geld, 2), notiz: "Zuteilung aus Zeichnung (IPO) – bezahlt über die Vorauszahlung", ref: "tr:" + z.transaction_id });
         continue;
@@ -2241,7 +2244,7 @@ function erkennen(text, dateiname) {
         continue;
       }
       if (!typ || !z.symbol) continue;
-      B.push({ typ, datum: z.date, name: z.name, isin: z.symbol, stueck: Math.abs(p(z.shares) || 0), kurs: p(z.price),
+      B.push({ typ, datum: z.date, ...(typ === "dividende" ? {} : trZeit(z)), name: z.name, isin: z.symbol, stueck: Math.abs(p(z.shares) || 0), kurs: p(z.price),
                betrag: typ === "dividende" ? Math.abs(p(z.amount) || 0) : null,
                gebuehr: Math.abs(p(z.fee) || 0), steuer: Math.abs(p(z.tax) || 0),
                // 0.91: DERIVATIVE (Turbo/Knock-out) war "Aktie" -> Kurs kam von Yahoo statt Geldkurs des Emittenten
@@ -3551,6 +3554,12 @@ function vorschauUebernehmen() {
   }
   (D.importe ??= []).push({ id: imp, datei: v.datei || "", format: v.format, zeit: new Date().toISOString() });
   const schonBefuellt = D.buchungen.length > 0;     // "neu" erst nach dem ersten Import
+  // 0.98: schon importierte Trades bekommen beim erneuten Import ihre Uhrzeit nachgetragen (fuer den Trade-Chart im Kalender)
+  let zeitNach = 0;
+  for (const b of v.buchungen.filter((x) => x.ueberspringen && x.zeit && x.ref)) {
+    const a = D.buchungen.find((y) => y.ref === b.ref && !y.zeit && y.datum === b.datum);
+    if (a) { a.zeit = b.zeit; zeitNach++; }
+  }
   for (const b of v.buchungen.filter((x) => !x.ueberspringen)) {
     if (b.kontobewegung) {
       D.buchungen.push({ nr: ++nr, typ: b.typ, datum: b.datum, instrument: "", konto: konto, betrag: b.betrag,
@@ -3570,7 +3579,8 @@ function vorschauUebernehmen() {
     D.buchungen.push({ nr: ++nr, typ: b.typ, datum: b.datum, instrument: id, konto: b.konto || konto,
                        stueck: b.stueck, kurs: b.kurs, gebuehr: b.gebuehr || 0, steuer: b.steuer || 0,
                        betrag: b.betrag, einstand: b.einstand, kasse: b.kasse ?? null, haltefrist: b.haltefrist || "",
-                       notiz: b.notiz || "", ref: b.ref, quelle: v.format, importId: imp, ...(b.ertrag ? { ertrag: true } : {}), ...(b.screenshot ? { screenshot: true } : {}) });
+                       notiz: b.notiz || "", ref: b.ref, quelle: v.format, importId: imp, ...(b.ertrag ? { ertrag: true } : {}), ...(b.screenshot ? { screenshot: true } : {}),
+                       ...(b.zeit ? { zeit: b.zeit } : {}) });
     n++;
   }
   // Startbestand zurueckrechnen: Stichtag - Kaeufe + Verkaeufe davor, auf den Tag vor der ersten Buchung
@@ -3589,7 +3599,7 @@ function vorschauUebernehmen() {
   ui.vorschau = null;
   originalMerken(v.original, imp, S.aktiv);
   sichern();
-  meldung(`${n} Buchungen übernommen${rueckInst.size ? `, Startbestand von ${rueckInst.size} Wertpapieren zurückgerechnet` : ""}${ersetzt ? `, ${anzahl(ersetzt, "Screenshot-Buchung", "Screenshot-Buchungen")} durch den Export ersetzt` : ""}.`);
+  meldung(`${n} Buchungen übernommen${zeitNach ? `, bei ${anzahl(zeitNach, "Trade", "Trades")} die Uhrzeit nachgetragen` : ""}${rueckInst.size ? `, Startbestand von ${rueckInst.size} Wertpapieren zurückgerechnet` : ""}${ersetzt ? `, ${anzahl(ersetzt, "Screenshot-Buchung", "Screenshot-Buchungen")} durch den Export ersetzt` : ""}.`);
   if (ui.importSchlange) return naechsteDatei();
   zeige("uebersicht");
 }
@@ -4046,7 +4056,9 @@ document.addEventListener("click", async (e) => {
   }
   if ((x = t("[data-kalart]"))) { ui.kalArt = x.dataset.kalart; return zeichnen(); }
   if ((x = t("[data-gvmonat]"))) { ui.gvMonat = x.dataset.gvmonat; ui.gvTag = null; return zeichnen(); }
-  if ((x = t("[data-gvtag]"))) { ui.gvTag = ui.gvTag === x.dataset.gvtag ? null : x.dataset.gvtag; return zeichnen(); }
+  if ((x = t("[data-gvtag]"))) { ui.gvTag = ui.gvTag === x.dataset.gvtag ? null : x.dataset.gvtag; ui.gvChart = null; return zeichnen(); }
+  if ((x = t("[data-gvchart]"))) { ui.gvChart = ui.gvChart === x.dataset.gvchart ? null : x.dataset.gvchart; return zeichnen(); }   // 0.98
+  if ((x = t("[data-gvfenster]"))) { ui.gvFenster = x.dataset.gvfenster; return zeichnen(); }
   if ((x = t("[data-kalmonat]"))) { ui.kalMonat = x.dataset.kalmonat; ui.kalTag = null; return zeichnen(); }
   if ((x = t("[data-kaltag]"))) { ui.kalTag = ui.kalTag === x.dataset.kaltag ? null : x.dataset.kaltag; return zeichnen(); }
   if ((x = t("[data-kal]"))) { ui.kalenderAlle = x.dataset.kal === "alle"; return zeichnen(); }

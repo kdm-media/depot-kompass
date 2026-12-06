@@ -2946,13 +2946,34 @@ async function geteiltVerarbeiten() {
 }
 
 // ------------------------------------------------------------ Credits & Unterstuetzen (ab 0.48 eigene Seite, Vorgabe 15.11.: nicht so praesent in "Ueber die App")
+// 0.98 (Wunsch Team 06.12.): Team und Inspiration als Listen – neuer Eintrag = eine Zeile ["Name", "wofür danke"].
+// Nur Spitznamen oder Rollen, keine echten Namen (die Credits sind öffentlich).
+const TEAM = [
+  ["Depot-Kompass-Team", "Idee, Tests, Gestaltung und alle Entscheidungen"],
+  ["Claude (Anthropic)", "Programmierung, Tests und Doku – als Coding-Helfer"],
+];
+const INSPIRATION = [
+  ["r/mauerstrassenwetten", "(Reddit) – danke für Ideen, Diskussionen und die Erinnerung, dass zu jedem Depot auch Verluste und Risiko gehören."],
+  ["Claude (Anthropic)", "– Inspirationsquelle und Coding-Helfer bei der Entwicklung."],
+];
+const creditsZeilen = (liste) => liste.map(([name, text], k) => `<p class="klein"${k ? "" : ' style="margin-top:0"'}><b>${name}</b> ${text}</p>`).join("\n      ");
 function unterstuetzenSeite() {
   return `
     <h2><button class="knopf klein" data-ziel="mehr">‹ Mehr</button><span>💜 Credits &amp; Unterstützen</span></h2>
-    <h2>Credits</h2>
+    <h2>👥 Team</h2>
     <section class="karte">
-      <p class="klein" style="margin-top:0"><b>Entwicklung</b> – Depot-Kompass-Team, programmiert mit Unterstützung von Claude (Anthropic).</p>
-      <p class="klein"><b>Lizenz</b> – PolyForm Noncommercial 1.0.0: Der Code ist offen, private und nicht-kommerzielle Nutzung ist frei. Kommerzielle Nutzung nur mit Erlaubnis des Teams.</p>
+      ${creditsZeilen(TEAM.map(([n, t]) => [n, "– " + t]))}
+    </section>
+    <h2>💡 Inspiration</h2>
+    <section class="karte">
+      ${creditsZeilen(INSPIRATION)}
+    </section>
+    <h2>🔎 Nützliche Webseiten</h2>
+    ${webseitenShoutout()}
+    <button class="knopf" data-ziel="webseiten" style="width:100%">🔎 Alle Webseiten für die Recherche</button>
+    <h2>🧩 Fremde Bausteine &amp; Daten</h2>
+    <section class="karte">
+      <p class="klein" style="margin-top:0"><b>Lizenz</b> – PolyForm Noncommercial 1.0.0: Der Code ist offen, private und nicht-kommerzielle Nutzung ist frei. Kommerzielle Nutzung nur mit Erlaubnis des Teams.</p>
       <p class="klein"><b>Fremde Bausteine</b> (in der App enthalten, laufen offline):</p>
       <ul class="klein">
         <li><b>Tesseract OCR</b> (tesseract-core 5.1.1, WebAssembly) – Texterkennung für Screenshots · Apache-2.0</li>
@@ -2967,15 +2988,7 @@ function unterstuetzenSeite() {
         <li><b>OpenRouter</b> – KI-Chat mit eigenem Schlüssel (auch Gratis-Modelle); ebenso Anthropic, OpenAI, Google</li>
       </ul>
     </section>
-    <h2>💡 Inspiration</h2>
-    <section class="karte">
-      <p class="klein" style="margin-top:0"><b>r/mauerstrassenwetten</b> (Reddit) – danke für Ideen, Diskussionen und die Erinnerung, dass zu jedem Depot auch Verluste und Risiko gehören.</p>
-      <p class="klein"><b>Claude (Anthropic)</b> – Inspirationsquelle und Coding-Helfer bei der Entwicklung.</p>
-    </section>
-    <h2>🔎 Nützliche Webseiten</h2>
-    ${webseitenShoutout()}
-    <button class="knopf" data-ziel="webseiten" style="width:100%">🔎 Alle Webseiten für die Recherche</button>
-    <h2>Unterstützen</h2>
+    <h2>💸 Unterstützen</h2>
     <section class="karte">
       <p class="klein" style="margin-top:0">Depot-Kompass ist kostenlos und bleibt ohne Werbung. Wer das Projekt unterstützen möchte, kann anonym spenden – danke!</p>
       <p class="klein">Bitte nur im jeweils genannten Netz senden – sonst geht die Spende verloren.</p>
@@ -3618,6 +3631,7 @@ const WAS_NEU = {
            "👁️ Beträge aus gilt jetzt auch im Chart (graue Punkte statt Euro) und für die Stückzahl. Unter dem Chart: Zeitachse und wann Hoch und Tief waren.",
            "🕯️ Chart mit Kerzen und Volumen, neue Wochenansicht 1W, 5J zeigt Jahre, 1J Monate. Preisskala links, Einstieg lässt sich wie SL und TP mit dem Finger ziehen.",
            "💱 Neu in den Einstellungen: „Währung der Rechner“ (EUR, USD, CAD, CHF, GBP, USDT) – damit starten alle Rechner. Bei „Beträge aus + Kurse“ verbirgt der Hebel-Chart auch die Kurse."],
+  "0.98": ["📈 Gewinn-Kalender: Tag antippen → bei jedem Verkauf „📈 Chart“ zeigt den ganzen Trade mit ▲ Einstieg und ▼ Ausstieg, Kerzen und Volumen. Mit Uhrzeit (Trade-Republic-Export) 1 Stunde davor bis 1 Stunde danach in 5-Minuten-Kerzen, Zeitfenster wählbar. Schon importierte Trades bekommen die Uhrzeit beim nächsten Einlesen des Exports.", "💜 Credits neu geordnet: Team, Inspiration, Nützliche Webseiten, Fremde Bausteine & Daten, Unterstützen.", "🧾 Steuer-Übersicht: deutlich als ungefähre Übersicht ohne Gewähr gekennzeichnet."],
   "0.97": ["🧹 Kleine Aufräumarbeit im Code, sonst wie 0.96."],
   "0.96": ["🔎 Neu: „Nützliche Webseiten“ für die eigene Recherche – Heatmaps, Fear & Greed, Kurse, Termine, Kennzahlen, ETFs und Pflichtmeldungen. Zu finden unter Mehr, in den Einstellungen und bei den Credits.", "⭐ Shoutout an stocknest.app: Aktien vergleichen, DCF-Bewertung und Screener – kostenlos, ohne Anmeldung."],
   "0.95": ["🎯 Hebelprodukte zeigen den Basiswert jetzt auch, wenn Trade Republic ihn nicht mitliefert – dann aus dem Onvista-Namen (z. B. „Space Exploration Technologies Long 48,85 $“), in Liste, Heatmap und Detailseite. Turbos, die als „Zertifikat“ ankamen, heißen jetzt richtig „Knock-out“.", "📐 Detailseite eines Hebelprodukts: „Hebel beim Kauf“ (mit Kauftag) und „Hebel heute“ stehen oben bei den Kennzahlen. Kennt Onvista das Bezugsverhältnis nicht, wird es aus Preis und Abstand ermittelt (mit * markiert).", "✎ Unter „Angaben zum Produkt“ lässt sich der Name des Basiswerts von Hand eintragen (z. B. „SpaceX“) – er geht dann allem anderen vor."],
@@ -4518,6 +4532,113 @@ function tradeSvg(x, id) {
     ${lab.map(({ l, yy }) => `<text x="${PW + 5}" y="${(yy + 3.5).toFixed(1)}" font-size="9.5" fill="${l.f}">${l.t} ${z(l.v)}</text>`).join("")}
   </svg>`;
 }
+// ------------------------------------------------------------ 0.98 (Wunsch 04.12., Check 06.12.): abgeschlossener Trade im Gewinn-Kalender als Chart
+// Verkauf im Tagesdetail -> „📈 Chart“: die ganze Runde (Bestand von 0 bis wieder 0) mit ▲ Kauf / ▼ Verkauf.
+// Mit Uhrzeit (TR-Export): Kerzen + Volumen ab 1 Std. vor dem Einstieg bis 1 Std. nach dem Ausstieg (5-Min.-Kerzen, solange Yahoo sie
+// noch hat: 60 Tage). Ohne Uhrzeit: Tageskerzen, Kauf/Verkauf als Linie (Ø). Zeitfenster wählbar. Nur Rückblick, keine Prognose.
+const GV_FENSTER = { trade: ["Trade ±1 Std.", 3600], tag: ["±1 Tag", 86400], woche: ["±1 Woche", 7 * 86400] };
+function gvRunde(d, inst, nr) {
+  const zt = (b) => b.zeit || b.datum + "T12:00:00Z";
+  const alle = d.buchungen.filter((b) => b.instrument === inst && b.datum && ["kauf", "verkauf", "einbuchung", "ausbuchung"].includes(b.typ))
+    .sort((a, b) => a.datum.localeCompare(b.datum) || (a.zeit && b.zeit ? a.zeit.localeCompare(b.zeit) : 0) || a.nr - b.nr);
+  let st = 0, runde = [];
+  for (const b of alle) {
+    const n = +b.stueck || 0;
+    if (b.typ === "kauf" || b.typ === "einbuchung") st += n; else st = Math.max(0, st - n);
+    runde.push(b);
+    if (st < 1e-9) { if (runde.some((x) => x.nr === nr)) return runde.filter((x) => x.typ === "kauf" || x.typ === "verkauf"); runde = []; st = 0; }
+  }
+  return runde.some((x) => x.nr === nr) ? runde.filter((x) => x.typ === "kauf" || x.typ === "verkauf") : [];
+}
+/** Zeitraum + Intervall für Yahoo: 5m/15m nur 60 Tage zurück, 60m 730 Tage, sonst Tageskerzen. */
+function gvZeitraum(runde, fenster) {
+  const mitZeit = runde.length && runde.every((b) => b.zeit);
+  const ts = (b) => Math.floor(Date.parse(mitZeit ? b.zeit : b.datum + "T00:00:00Z") / 1000);
+  const pad = (GV_FENSTER[fenster] || GV_FENSTER.trade)[1];
+  let von = Math.min(...runde.map(ts)), bis = Math.max(...runde.map(ts));
+  if (mitZeit) { von -= pad; bis += pad; } else { bis += 86400; if (fenster !== "trade") { von -= pad; bis += pad; } }
+  const jetzt = Math.floor(Date.now() / 1000); bis = Math.min(bis, jetzt);
+  const alter = (jetzt - von) / 86400, spanne = (bis - von) / 86400;
+  const iv = alter <= 59 && spanne <= 2 ? "5m" : alter <= 59 && spanne <= 8 ? "15m" : alter <= 720 && spanne <= 60 ? "60m" : "1d";
+  if (iv === "1d") { von -= 3 * 86400; bis = Math.min(jetzt, bis + 3 * 86400); }
+  return { von, bis, iv, mitZeit, z: `p${von}-${bis}-${iv}` };
+}
+async function gvLaden(ticker, z) {
+  const key = ticker + "|" + z;
+  (ui.gvLaedt ||= {})[key] = true;
+  const v = (await zeitraumHolen(ticker, z))?.chart?.result?.[0];
+  const q = v?.indicators?.quote?.[0] || {}, ts = v?.timestamp || [];
+  const k = ts.map((t, n) => [t, q.open?.[n], q.high?.[n], q.low?.[n], q.close?.[n], q.volume?.[n] || 0]).filter((x) => x[4] != null && x[1] != null);
+  (ui.gvVerlauf ||= {})[key] = k.length ? k : "leer";
+  zeichnen();
+}
+function gvKerzenSvg(k, f, marken, linien) {
+  const zu = verstecktAuch("kurse"), W = 340, PW = 250, H = 200, VH = 34, KH = H - VH - 6;
+  const werte = [...k.flatMap((x) => [x[2] * f, x[3] * f]), ...marken.map((m) => m.v), ...linien.map((l) => l.v)].filter((v) => v > 0);
+  if (werte.length < 2) return "";
+  const lo0 = Math.min(...werte), hi0 = Math.max(...werte), pad = (hi0 - lo0) * 0.08 || hi0 * 0.02, lo = lo0 - pad, sp = hi0 - lo0 + 2 * pad;
+  const y = (v) => (KH - 4 - (v - lo) / sp * (KH - 8)).toFixed(1), n = k.length, bw = Math.max(1, Math.min(8, PW / Math.max(n, 1) * 0.7));
+  const x = (j) => (n > 1 ? j / (n - 1) * (PW - bw) + bw / 2 : PW / 2);
+  const xZeit = (t) => { let j = k.findIndex((c) => c[0] >= t); if (j < 0) j = n - 1; if (j > 0 && Math.abs(k[j - 1][0] - t) < Math.abs(k[j][0] - t)) j--; return x(j); };
+  const vmax = Math.max(1, ...k.map((c) => c[5] || 0));
+  const z = (v) => zu ? "•••" : fZahl.format(rund(v, v >= 1000 ? 0 : v >= 100 ? 1 : v >= 1 ? 2 : 4));
+  const kerzen = k.map((c, j) => { const o = c[1] * f, h = c[2] * f, l = c[3] * f, cl = c[4] * f, auf = cl >= o, fa = auf ? "var(--plus)" : "var(--minus)", xx = x(j).toFixed(1);
+    return `<line x1="${xx}" x2="${xx}" y1="${y(h)}" y2="${y(l)}" stroke="${fa}" stroke-width="1"/><rect class="gvkerze" x="${(x(j) - bw / 2).toFixed(1)}" y="${y(Math.max(o, cl))}" width="${bw.toFixed(1)}" height="${Math.max(1, Math.abs(+y(o) - +y(cl))).toFixed(1)}" fill="${fa}"/>`
+      + `<rect class="gvvolumen" x="${(x(j) - bw / 2).toFixed(1)}" y="${(H - (c[5] || 0) / vmax * VH).toFixed(1)}" width="${bw.toFixed(1)}" height="${((c[5] || 0) / vmax * VH).toFixed(1)}" fill="var(--text)" opacity="0.25"/>`; }).join("");
+  const lab = linien.map((l) => ({ l, yy: +y(l.v) })).sort((a, b) => a.yy - b.yy);
+  for (let j = 1; j < lab.length; j++) if (lab[j].yy - lab[j - 1].yy < 11) lab[j].yy = lab[j - 1].yy + 11;
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" class="tradechart gvchart" role="img" aria-label="Trade-Chart">
+    ${linien.map((l) => `<line x1="0" x2="${PW}" y1="${y(l.v)}" y2="${y(l.v)}" stroke="${l.f}" stroke-width="1.2" stroke-dasharray="4 3"/>`).join("")}
+    ${kerzen}
+    ${marken.filter((m) => m.v > 0 && m.t).map((m) => { const cx = xZeit(m.t), cy = +y(m.v);
+      return m.kauf ? `<path class="gvmarke-kauf" d="M${cx - 6},${cy + 10} L${cx + 6},${cy + 10} L${cx},${cy} Z" fill="var(--plus)" stroke="var(--bg, #000)" stroke-width="0.8"/>`
+                    : `<path class="gvmarke-verkauf" d="M${cx - 6},${cy - 10} L${cx + 6},${cy - 10} L${cx},${cy} Z" fill="var(--minus)" stroke="var(--bg, #000)" stroke-width="0.8"/>`; }).join("")}
+    ${lab.map(({ l, yy }) => `<text x="${PW + 5}" y="${(yy + 3.5).toFixed(1)}" font-size="9.5" fill="${l.f}">${l.t} ${z(l.v)}</text>`).join("")}
+  </svg>`;
+}
+function gvTradeKarte(tag, liste) {
+  const v = ui.gvChart && liste.find((x) => `${x.did}|${x.inst}|${x.nr}` === ui.gvChart);
+  if (!v) return "";
+  const d = S.depots[v.did], i = d?.instrumente?.[v.inst];
+  if (!d || !i) return "";
+  const runde = gvRunde(d, v.inst, v.nr);
+  if (!runde.length) return "";
+  const fenster = GV_FENSTER[ui.gvFenster] ? ui.gvFenster : "trade";
+  const q = tradeQuelle(i), zr = gvZeitraum(runde, fenster), key = q.ticker + "|" + zr.z, k = ui.gvVerlauf?.[key];
+  if (APP && q.ticker && !k && !ui.gvLaedt?.[key]) setTimeout(() => gvLaden(q.ticker, zr.z), 0);
+  const kaeufe = runde.filter((b) => b.typ === "kauf"), verk = runde.filter((b) => b.typ === "verkauf");
+  const schnitt = (l) => { const st = l.reduce((a, b) => a + (+b.stueck || 0), 0); return st > 0 ? l.reduce((a, b) => a + (+b.stueck || 0) * (+b.kurs || 0), 0) / st : null; };
+  const kerzen = Array.isArray(k) ? k : [];
+  const wertBei = (t) => { let w = null; for (const c of kerzen) { if (c[0] <= t) w = c[4] * q.f; else break; } return w ?? (kerzen[0] ? kerzen[0][4] * q.f : null); };
+  const tsB = (b) => b.zeit ? Date.parse(b.zeit) / 1000 : null;
+  const marken = zr.mitZeit ? runde.map((b) => ({ kauf: b.typ === "kauf", t: tsB(b), v: q.basis ? wertBei(tsB(b)) : +b.kurs })) : [];
+  const linien = [];
+  if (!zr.mitZeit && !q.basis) {
+    const ek = schnitt(kaeufe), vk = schnitt(verk);
+    if (ek) linien.push({ t: "▲ Kauf Ø", v: ek, f: "var(--plus)" });
+    if (vk) linien.push({ t: "▼ Verkauf Ø", v: vk, f: "var(--minus)" });
+  }
+  const svg = kerzen.length > 1 ? gvKerzenSvg(kerzen, q.f, marken, linien) : "";
+  const erst = runde[0], letzt = runde[runde.length - 1];
+  const dauerMin = zr.mitZeit ? Math.round((Date.parse(letzt.zeit) - Date.parse(erst.zeit)) / 60000) : null;
+  const dauer = dauerMin == null ? `${datumKurz(erst.datum)} – ${datumKurz(letzt.datum)}` : dauerMin < 120 ? `${dauerMin} Min.` : dauerMin < 2880 ? `${fZahl.format(rund(dauerMin / 60, 1))} Std.` : `${Math.round(dauerMin / 1440)} Tage`;
+  const ivText = { "5m": "5-Min.-Kerzen", "15m": "15-Min.-Kerzen", "60m": "Stundenkerzen", "1d": "Tageskerzen" }[zr.iv];
+  const uhr = (b) => b.zeit ? new Date(b.zeit).toLocaleTimeString(LOC_DATUM(), { hour: "2-digit", minute: "2-digit" }) : "";
+  const kz = (x) => x == null ? "–" : verstecktAuch("kurse") ? "•••" : fZahl.format(rund(x, x >= 100 ? 2 : 4)) + " €";
+  return `<div class="gvtrade karte" id="gv-trade" style="margin-top:10px">
+      <b>📈 ${esc(i.name || v.name)}</b> <small>– ganzer Trade</small>
+      <div class="reiter zeitraum" style="margin:6px 0">${Object.entries(GV_FENSTER).map(([f, [t]]) => `<button type="button" data-gvfenster="${f}" class="${f === fenster ? "aktiv" : ""}">${t}</button>`).join("")}</div>
+      ${svg || `<p class="klein">${!q.ticker ? "Für den Chart fehlt der Ticker – in der Position „Kurse & Daten aktualisieren“." : k === "leer" ? "Für diesen Zeitraum liefert die Kursquelle keine Kerzen." : APP ? "Kerzen werden geladen …" : "Kerzen gibt es nur in der App mit Internet."}</p>`}
+      ${svg ? `<p class="klein" style="margin:2px 0 0"><span>${ivText}</span>${q.basis ? " · <span>Basiswert</span>" : ""} · <span>${zr.mitZeit ? "▲ Kauf · ▼ Verkauf zur Uhrzeit" : "ohne Uhrzeit: Kauf/Verkauf als Linie (Ø)"}</span></p>` : ""}
+      <div class="kennzahlen">
+        <div><small>Einstieg Ø</small><b>${kz(schnitt(kaeufe))}</b><small>${esc(datumKurz(erst.datum))} ${uhr(erst)}</small></div>
+        <div><small>Ausstieg Ø</small><b>${kz(schnitt(verk))}</b><small>${esc(datumKurz(letzt.datum))} ${uhr(letzt)}</small></div>
+        <div><small>Dauer</small><b>${dauer}</b><small>${anzahl(kaeufe.length, "Kauf", "Käufe")} · ${anzahl(verk.length, "Verkauf", "Verkäufe")}</small></div>
+      </div>
+      <p class="klein" style="margin:4px 0 0">${zr.mitZeit ? "" : "Uhrzeiten kennt die App nur aus dem Trade-Republic-Export – einmal neu einlesen trägt sie nach. "}Nur Rückblick zum Lernen, keine Prognose, keine Anlageberatung.</p>
+    </div>`;
+}
+
 function tradeChartKarte(p, i, id) {
   if (!p) return "";
   const x = tradeDaten(p, i, id), { q, z, r, jetzt } = x, key = q.ticker + "|" + z;

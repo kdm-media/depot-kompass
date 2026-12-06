@@ -2,6 +2,11 @@
 
 All versions are **alpha** (test phase). Newest first.
 
+## 0.98 – 6 Dec 2026 – Trade chart in the profit calendar, credits reorganised
+- 📈 Profit calendar: tap a day → “📈 Chart” next to each sale shows the whole trade with ▲ entry and ▼ exit, candles and volume. With trade times (Trade Republic export) from 1 hour before to 1 hour after in 5-minute candles, time window selectable. Trades imported earlier get their time the next time you read in the export.
+- 💜 Credits reorganised: team, inspiration, useful websites, third-party components & data, support.
+- 🧾 Tax overview: clearly marked as an approximate overview without guarantee.
+
 ## 0.97 – 6 Dec 2026 – Small code clean-up
 - 🧹 Small code clean-up, otherwise like 0.96.
 

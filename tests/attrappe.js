@@ -38,6 +38,7 @@ if (new URLSearchParams(location.search).get("attrappe")) {
     // 0.90: Tageschart mit vor-/nachboerslich (range=1d, includePrePost) - NVDA: Schluss 156,67, nachboerslich 155,31
     chartZeitraum: (t, z, id) => { window.__aufrufe.push("chartZeitraum:" + t + ":" + z);
       if (window.__zeitraum && window.__zeitraum[t + "|" + z]) return antwort(id, window.__zeitraum[t + "|" + z]);   // 0.94
+      if (window.__zeitraumFn) { const r = window.__zeitraumFn(t, z); if (r !== undefined) return antwort(id, r); }   // 0.98: freier Zeitraum
       antwort(id, t === "NVDA" && z === "1t" ? { chart: { result: [{ meta: { regularMarketPrice: 156.67, currency: "USD", regularMarketTime: 1764622800,
         currentTradingPeriod: { pre: { start: 1764579600, end: 1764599400 }, regular: { start: 1764599400, end: 1764622800 }, post: { start: 1764622800, end: 1764637200 } } },
         timestamp: [1764622500, 1764630000], indicators: { quote: [{ close: [156.6, 155.31] }] } }] } } : null); },
