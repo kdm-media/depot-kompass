@@ -102,13 +102,13 @@ def deribit():
 
 
 def nacht():
-    """Nasdaq-Minuten (x = NY-Wanduhr als UTC) -> echte UTC, nur 20:00-04:00 NY, 15-Min.-Kerzen."""
+    """Nasdaq-Minuten (x = NY-Wanduhr als UTC) -> echte UTC, nur 21:00-04:00 NY, 15-Min.-Kerzen."""
     ch = json.loads((ORDNER / "nasdaq_NVDA_chart.json").read_text())["data"]["chart"]
     k = {}
     for p in ch:
         wand = datetime.fromtimestamp(p["x"] / 1000, timezone.utc).replace(tzinfo=None)
         echt = wand.replace(tzinfo=NY).astimezone(timezone.utc)
-        if not (wand.hour >= 20 or wand.hour < 4):
+        if not (wand.hour >= 21 or wand.hour < 4):   # 0.100: 20-21 Uhr NY = Pause
             continue
         t = int(echt.timestamp())
         start = t // 900 * 900

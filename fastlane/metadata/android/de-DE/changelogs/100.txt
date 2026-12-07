@@ -1,0 +1,1 @@
+Neuer Watchlist-Kalender: Heatmap mit gleich großen Kacheln (Kurs und % zum Vortag), Termine für Quartalszahlen und Dividenden, Insights je Wert. KI-Frage „Point of Interest“ zum Entdecken neuer Werte. Nasdaq 23/5: Nachtsitzung richtig, Nachtkurs auch bei Hebelprodukten. Fehler behoben: Kerzen in Mein Trade, Optionsmarkt bei ISIN-Importen, Gewinn-Kalender.

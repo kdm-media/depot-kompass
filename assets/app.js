@@ -649,7 +649,7 @@ function gvKalender() {
         <div><small>Monat</small><b class="${vz(summe)}-t">${eurVz(summe)}</b></div>
         <div><small>Gewinntage</small><b class="plus-t">${plus.length}</b></div>
         <div><small>Verlusttage</small><b class="minus-t">${minus.length}</b></div>
-        <div><small>Bester Tag</small><b class="plus-t">${bester ? kurzDatum(bester[0]) + " " + eurVz(bester[1].gv) : "–"}</b></div>
+        <div><small>Bester Tag</small><b class="plus-t">${bester && bester[1].gv > 0 ? kurzDatum(bester[0]) + " " + eurVz(bester[1].gv) : "–"}</b></div>
         <div><small>Schlechtester</small><b class="minus-t">${schlechtester && schlechtester[1].gv < 0 ? kurzDatum(schlechtester[0]) + " " + eurVz(schlechtester[1].gv) : "–"}</b></div>
         <div><small>Trefferquote</small><b>${imMonat.length ? ant(plus.length / imMonat.length * 100) : "–"}</b></div>
       </div>
@@ -3864,12 +3864,17 @@ async function kurseAktualisieren() {
     }
     if (!fx[w]) { fehl.push(i.name + " (" + w + ")"); continue; }
     const tag = new Date((meta.regularMarketTime || Date.now() / 1000) * 1000).toISOString().slice(0, 10);
+    // 0.100 (Watchlist-Heatmap): Vortagesschluss = letzter Tagesschluss VOR dem Tag des aktuellen Kurses (aus derselben 5-Tage-Antwort)
+    const r0 = j.chart.result[0], zu0 = r0.indicators?.quote?.[0]?.close || [];
+    const vor = (r0.timestamp || []).map((t0, k) => [new Date(t0 * 1000).toISOString().slice(0, 10), zu0[k]]).filter((x) => x[1] > 0 && x[0] < tag).at(-1);
+    const vortag = vor ? vor[1] * preis / meta.regularMarketPrice / fx[w] : null;
     // faktor: Euro je Einheit der Boersenwaehrung (inkl. Pence/Cent-Teiler) -
     // damit rechnet der Kalender Dividenden aus dem Verlauf in Euro um.
     const faktor = (preis / fx[w]) / meta.regularMarketPrice;
     for (const x of jeTicker[t]) {
       if (x.kurs != null) { x.kursVorher = x.kurs; x.kursVorherDatum = x.kursDatum || null; }   // fuer "seit letzter Aktualisierung"
       x.kurs = rund(preis / fx[w], 4); x.kursDatum = tag; x.faktorEUR = faktor; x.waehrung = meta.currency;
+      if (vortag > 0) x.kursVortag = rund(vortag, 4); else delete x.kursVortag;
       if (x.kursStart == null && x.aufgenommen) x.kursStart = x.kurs;          // Watchlist: Kurs bei Aufnahme
     }
     ok++;

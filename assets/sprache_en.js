@@ -2037,3 +2037,43 @@ Object.assign(UEB.en, {
 });
 Object.assign(UEB.en, { "Marktdaten im Detail eines Werts:": "Market data on an asset's detail page:",
   "Krypto-Markt (Kraken, Binance), Optionsmarkt und Nachtsitzung (Nasdaq, Deribit) – nur das Kürzel des Werts (z. B. NVDA, BTC), nur auf Knopfdruck bzw. beim Laden der Kerzen.": "Crypto market (Kraken, Binance), options market and overnight session (Nasdaq, Deribit) – only the asset's symbol (e.g. NVDA, BTC), only on demand or when loading candles." });
+// 0.100: Kerzen laden robust, Nasdaq 23/5 (Abschnitte, Nachtkurs), Watchlist-Kalender mit Heatmap und Insights
+Object.assign(UEB.en, {
+  "Kerzen konnten nicht geladen werden (keine Verbindung?). Neuer Versuch in 30 Sekunden oder „🔄 Neu laden“.": "Candles could not be loaded (no connection?). New attempt in 30 seconds or “🔄 Reload”.",
+  "Tageskerzen konnten nicht geladen werden – gezeigt werden gespeicherte Kurse.": "Daily candles could not be loaded – showing saved prices.",
+  "🔄 Neu laden": "🔄 Reload", "Nasdaq jetzt": "Nasdaq now",
+  "🔔 Regulärer Handel": "🔔 Regular trading", "⏸️ Pause": "⏸️ Break", "🌃 Nachtsitzung (23/5)": "🌃 Overnight session (23/5)", "🔒 Geschlossen (Wochenende)": "🔒 Closed (weekend)",
+  "#:#–#:#": "#:#–#:#",
+  "Zeiten bei uns (Ortszeit des Geräts). Nachtsitzung So–Do, Feiertage nicht berücksichtigt. Nachts dünner Handel und große Spannen.":
+    "Times in your local time (device). Overnight session Sun–Thu, holidays not considered. Thin trading and wide spreads at night.",
+  "🌃 Nachtsitzung Nasdaq": "🌃 Nasdaq overnight session", "· dünner Handel, große Spannen": "· thin trading, wide spreads", "dünner Handel, große Spannen": "thin trading, wide spreads",
+  "Regulärer Handel – oben steht der aktuelle Kurs.": "Regular trading – the current price is shown above.",
+  "US-Börse am Wochenende geschlossen (Nachtsitzung ab Sonntag # Uhr New York).": "US market closed at the weekend (overnight session from Sunday # h New York).",
+  "Außerhalb des regulären Handels: gerade kein neuerer Kurs.": "Outside regular trading: no newer price right now.",
+  "📅 Kalender": "📅 Calendar", "Noch keine Werte auf der Watchlist. Im Reiter „Werte“ unten rechts auf + tippen.": "No assets on the watchlist yet. In the “Assets” tab tap + at the bottom right.",
+  "🟩 Heatmap heute": "🟩 Heatmap today", "noch nicht aktualisiert": "not updated yet",
+  "Farbe = heutiger Tagesverlauf gegen den Vortagesschluss (grün plus, rot minus) · alle Kacheln gleich groß": "Colour = today's move against the previous close (green up, red down) · all tiles the same size",
+  "🔄 Kurse aktualisieren": "🔄 Update prices", "🌃 Nachtkurse laden (#)": "🌃 Load overnight prices (#)", "📅 Termine der Watchlist": "📅 Watchlist dates",
+  "Quartalszahlen": "Quarterly results", "Zahltag": "Payment date", "Ex-Dividende": "Ex-dividend", "Termine laut Yahoo, ohne Gewähr.": "Dates from Yahoo, no guarantee.",
+  "💡 Insights": "💡 Insights", "Nur Beobachtung, keine Anlageberatung. Kurse und Kennzahlen: Yahoo (Stand der letzten Abfrage), Nachtsitzung: Nasdaq.":
+    "Observation only, not investment advice. Prices and figures: Yahoo (as of the last update), overnight session: Nasdaq.",
+  "Letzte Zahlen": "Last results", "gegen Erwartung": "vs. estimate", "Kursziel Analysten Ø": "Analyst target avg.", "KGV": "P/E", "erwartet": "expected",
+  "# Alarme": "# alerts", "heute": "today", "morgen": "tomorrow", "in # Tagen": "in # days",
+  "Noch keine Kennzahlen – „Kurse aktualisieren“ lädt Termine und Zahlen.": "No figures yet – “Update prices” loads dates and figures.",
+  "Nachtkurse #/# …": "Overnight prices #/# …", "# Nachtkurse geladen (Nasdaq).": "# overnight prices loaded (Nasdaq).",
+  "Gerade keine Nachtkurse (Nachtsitzung #–# Uhr New York).": "No overnight prices right now (overnight session #–# h New York).", "Nachtkurse gibt es nur in der App.": "Overnight prices are only available in the app.",
+  "Nachtsitzung Nasdaq": "Nasdaq overnight session",
+});
+Object.assign(UEB.en, {
+  "Entdecken": "Discover", "🔎 Point of Interest – was ist gerade im Fokus?": "🔎 Point of interest – what is in focus right now?",
+  "Neue Werte und Themen entdecken – aus aktuellen Schlagzeilen, Watchlist und Terminen": "Discover new securities and themes – from current headlines, watchlist and dates",
+});
+Object.assign(UEB.en, { "Aktuell nicht im Bestand.": "Currently not held." });
+Object.assign(UEB.en, {
+ "🛠️ „📍 Mein Trade“: Der Wechsel von Linie auf Kerzen klappt jetzt auch, wenn das Laden einmal scheitert (z. B. kurz kein Netz) – mit Hinweis und „🔄 Neu laden“. Fehlt an einzelnen Tagen ein Eröffnungskurs, bleiben es trotzdem Kerzen.": "🛠️ “📍 My trade”: switching from line to candles now also works when loading fails once (e.g. briefly no connection) – with a note and “🔄 Reload”. If a single day lacks an opening price, it still shows candles.",
+ "🇺🇸 Aktien aus einem ISIN-Import (z. B. Trade Republic, NVIDIA als NVD.DE) bekommen Optionsmarkt und Nachtsitzung jetzt auch: Die App sucht einmal das US-Kürzel (NVDA) und rechnet Nachtkurse in Euro um.": "🇺🇸 Stocks from an ISIN import (e.g. Trade Republic, NVIDIA as NVD.DE) now also get the options market and overnight session: the app looks up the US symbol (NVDA) once and converts overnight prices to euro.",
+ "🌃 Nasdaq 23/5 richtig: Nachtsitzung 21–4 Uhr New York (bei uns 3–10 Uhr), 20–21 Uhr ist Pause. „Nasdaq jetzt“ zeigt den laufenden Abschnitt und die Zeiten bei uns. Bei Hebelprodukten zeigt die Box nachts den letzten Nasdaq-Nachtkurs statt „kein Kurs“.": "🌃 Nasdaq 23/5 done right: overnight session 9 pm–4 am New York (3–10 am CET), 8–9 pm is a break. “Nasdaq now” shows the current session and the times in your time zone. For leveraged products the box shows the latest Nasdaq overnight price at night instead of “no price”.",
+ "📅 Neuer Watchlist-Kalender: Heatmap mit gleich großen Kacheln (grün/rot nach Tagesverlauf, aktueller Kurs und % zum Vortag, nachts 🌃 Nachtkurs), Monatskalender mit Quartalszahlen, Ex-Dividende und Zahltag und Insights je Wert (nächste Zahlen, letzte Überraschung, Analysten-Kursziel, KGV).": "📅 New watchlist calendar: heatmap with equal-size tiles (green/red by today's move, current price and % vs. previous close, 🌃 overnight price at night), month calendar with quarterly results, ex-dividend and payment dates, and insights per security (next results, last surprise, analyst target, P/E).",
+ "🔎 KI-Frage „Point of Interest“: Was steht gerade im Fokus? Aus Schlagzeilen, Watchlist und Terminen schlägt die KI Werte und Themen zum Recherchieren vor – mit Quelle und Risiken, ohne Kaufempfehlung.": "🔎 AI question “Point of interest”: what is in focus right now? From headlines, watchlist and dates the AI suggests securities and themes to research – with source and risks, no buy recommendation.",
+ "🗓️ Gewinn-Kalender: „Bester Tag“ nur noch bei einem Gewinntag; die Tageszahl auf farbigen Feldern ist besser lesbar.": "🗓️ Profit calendar: “Best day” only for a profit day; the day number on coloured fields is easier to read."
+});

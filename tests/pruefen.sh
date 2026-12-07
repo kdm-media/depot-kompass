@@ -8,6 +8,7 @@ python3 -I sollwerte.py > /dev/null
 python3 -I grosstest.py > /dev/null
 python3 -I testfaelle.py > /dev/null
 python3 -I sollwerte_099.py > /dev/null || { echo "Sollwerte 0.99 fehlgeschlagen"; exit 1; }
+python3 -I sollwerte_0100.py > /dev/null || { echo "Sollwerte 0.100 fehlgeschlagen"; exit 1; }
 python3 -I sollwerte_gegenpruefung.py || { echo "Sollwerte-Gegenprüfung fehlgeschlagen"; exit 1; }
 # Testseite aus der echten index.html bauen (gleiche Skripte, plus testlauf.js)
 sed -e 's#href="style.css"#href="../assets/style.css"#' -e 's#src="logo.svg"#src="../assets/logo.svg"#' -e 's#<script src="sprache.js"></script>#<script src="../assets/sprache.js"></script>#' -e 's#<script src="sprache_en.js"></script>#<script src="../assets/sprache_en.js"></script>#' -e 's#<script src="pdflesen.js"></script>#<script src="../assets/pdflesen.js"></script>#' -e 's#<script src="texterkennung.js"></script>#<script src="../assets/texterkennung.js"></script>#' -e 's#<script src="nachkauf.js"></script>#<script src="../assets/nachkauf.js"></script>#' -e 's#<script src="broker.js"></script>#<script src="../assets/broker.js"></script>#' -e 's#<script src="extras.js"></script>#<script src="attrappe.js"></script><script src="../assets/extras.js"></script>#' \
@@ -52,6 +53,8 @@ R=$(python3 cdp_lauf.py "http://127.0.0.1:$PORT/tests/testseite.html?modus=scree
 echo "Screenshot-Import (Texterkennung, Export ersetzt Screenshots): ${R:-keine Antwort}"; [[ "$R" == "TEST OK" ]] || FEHLER=1
 R=$(titel "http://127.0.0.1:$PORT/tests/testseite.html?modus=neu090" 60000)
 echo "0.90 (Aktiensplit, Sparplan, Chartmarken, Fehler-Hinweis, Ad-hoc DE+EN): ${R:-keine Antwort}"; [[ "$R" == "TEST OK" ]] || FEHLER=1
+R=$(titel "http://127.0.0.1:$PORT/tests/testseite.html?modus=neu0100&attrappe=1" 90000)
+echo "0.100 (Kerzen laden robust, US-Kürzel zu ISIN, Gewinn-Kalender, Nasdaq 23/5 Abschnitte + Nachtkurs, Watchlist-Kalender Heatmap/Termine/Insights, KI Point of Interest – echte Daten 07.12.2026, Sollwerte Python): ${R:-keine Antwort}"; [[ "$R" == "TEST OK" ]] || FEHLER=1
 R=$(titel "http://127.0.0.1:$PORT/tests/testseite.html?modus=neu099&attrappe=1" 90000)
 echo "0.99 (Kerzen 15m/1h/4h/1D in Mein Trade, Nachtsitzung Nasdaq 23/5, Optionsmarkt Nasdaq/Deribit – echte Daten 07.12.2026, Sollwerte Python): ${R:-keine Antwort}"; [[ "$R" == "TEST OK" ]] || FEHLER=1
 R=$(titel "http://127.0.0.1:$PORT/tests/testseite.html?modus=neu098&attrappe=1" 60000)

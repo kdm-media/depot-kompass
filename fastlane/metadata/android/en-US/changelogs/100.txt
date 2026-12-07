@@ -1,0 +1,1 @@
+New watchlist calendar: heatmap with equal-size tiles (price and % vs. previous close), dates for quarterly results and dividends, insights per security. AI question “point of interest” to discover new securities. Nasdaq 23/5: overnight session done right, overnight price for leveraged products too. Fixed: candles in My trade, options market for ISIN imports, profit calendar.

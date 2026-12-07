@@ -14,6 +14,7 @@ if (new URLSearchParams(location.search).get("attrappe")) {
     brokerAbruf: (b, id) => { window.__aufrufe.push("brokerAbruf:" + b); antwort(id, (window.__broker || {})[b] || { error: { message: "kein Schluessel" } }); },
     sicherheitStatus: () => JSON.stringify({ sperre: false, schutz: false, netzAus: false, pin: true, passwort: false, ordner: null, letzte: 0, datei: "" }),
     kurs: (t, id) => { window.__aufrufe.push("kurs:" + t); const S2 = window.__suche;
+      if (window.__kursFn) { const r = window.__kursFn(t); if (r !== undefined) return antwort(id, r); }   // 0.100: echte 5-Tage-Antworten
       const p = t === "EURUSD=X" ? [1.1, "USD"] : S2 && S2.kurse[t] ? S2.kurse[t] : null;
       antwort(id, p ? { chart: { result: [{ meta: { regularMarketPrice: p[0], currency: p[1], regularMarketTime: 1763000000 } }] } } : null); },
     suche: (b, id) => { window.__aufrufe.push("suche:" + b); const S2 = window.__suche; antwort(id, { quotes: (S2 && S2.yahoo[b]) || [] }); },

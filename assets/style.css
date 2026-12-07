@@ -163,6 +163,10 @@ h2 { flex-wrap: wrap; }
 @media (max-width: 380px) { .heatraster { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .heatraster .kachel { position: static; min-height: 84px; border-radius: 12px; padding: 8px 4px; gap: 2px; }
 .heatraster .kachel .gross { font-size: 15px; font-weight: 700; }
+/* 0.100 Watchlist-Heatmap: gleich grosse Kacheln, Nachtwert als kleines Schild */
+.watchheat .kachel { min-height: 92px; }
+.watchheat .kachel .nachtwert { font-size: 11px; background: color-mix(in srgb, var(--grund) 70%, transparent); border-radius: 6px; padding: 0 5px; margin-top: 2px; }
+.gvtag.watchtag b { font-size: 10px; }
 .kachel-cash { background: var(--karte-2); border: 1px dashed var(--leise); }
 
 .leiste[hidden] { display: none; }
@@ -193,6 +197,9 @@ h2 { flex-wrap: wrap; }
 input[type="checkbox"] { accent-color: var(--akzent); }
 .gvtag.kaltag { border: 0; font: inherit; color: inherit; cursor: pointer; }
 .gvtag.kaltag span { font-size: 11px; line-height: 1.1; }
+/* 0.100 (Fehler 4): Tageszahl und Werte auf farbigen Feldern lesbar - kleines dunkles Schild statt grauer Schrift */
+.gvtag.kaltag small { color: var(--text); font-weight: 600; font-size: 11px; background: color-mix(in srgb, var(--grund) 72%, transparent); border-radius: 5px; padding: 0 4px; margin-left: 2px; }
+.gvtag.kaltag b, .gvtag.kaltag span { color: var(--text); text-shadow: 0 0 3px color-mix(in srgb, var(--grund) 85%, transparent); }
 .gvtag.gewaehlt { outline: 2px solid var(--akzent); outline-offset: -2px; }
 .gvdetail { margin: 10px 0 4px; font-size: 14px; }
 .gvdetail .tabelle td:last-child { text-align: right; white-space: nowrap; }

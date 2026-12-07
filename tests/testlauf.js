@@ -1599,6 +1599,120 @@ const SPRACHE_ORIGINAL = window.sprache;
 // Reparatur alter Stand: Konto 849.
 // 0.93: Positions-Chart „Mein Trade“ - erfundene Daten, Sollwerte mit Python: Ø 45,1 · Einstand 676,5 · BE 45,5556 · bei 60: G/V 214,5 (31,707 %) · CRV 1,5
 //        Hebel: r = 0,1/1,1 · bei 160: G/V 139 · KO bei 95 · Alarm Stop 120 USD = 109,0909 €
+/** 0.100: Fehler 1-6 (BUGLISTE_0.100) + Watchlist-Kalender (Heatmap, Termine, Insights) + KI „Point of Interest“.
+ *  ECHTE Marktdaten vom 07.12.2026 (tests/beispieldaten/echt_20261207b + echt_20261207, Quelle QUELLE.md), Sollwerte: sollwerte_0100.py (Python, Decimal, zoneinfo). */
+async function neu0100Test() {
+  const f = [], warte = (ms) => new Promise((r) => setTimeout(r, ms)), E = "beispieldaten/echt_20261207b/", E0 = "beispieldaten/echt_20261207/";
+  const lade = async (n, o = E) => JSON.parse(await datei(n, o));
+  try { await lade("sollwerte.json"); } catch (e) { return []; }   // echte Daten nur lokal
+  const [soll, nvd, tl0, such] = await Promise.all(["sollwerte.json", "yahoo_NVDDE_5d.json", "yahoo_TL0DE_5d.json", "yahoo_suche_US67066G1040.json"].map((n) => lade(n)));
+  const nachtJ = await lade("nasdaq_NVDA_chart.json", E0);
+  const gleich = (a, b, was) => { if (!(Math.abs(+a - +b) <= 1e-6 * Math.max(1, Math.abs(+b)))) f.push(`${was}: ${a} statt ${b}`); };
+  localStorage.clear(); S = leererGesamtstand(); S.einstellungen.einfuehrung = 99; oeffnen("d1"); ui.einfuehrung = null;
+  // (A) Fehler 5: Abschnitte der US-Boerse und Zeiten bei uns gegen Python (zoneinfo)
+  for (const [t, art] of Object.entries(soll.abschnitte)) { const a = usAbschnitt(Date.parse(t)).art; if (a !== art) f.push(`Abschnitt ${t}: ${a} statt ${art}`); }
+  if (istNacht(Date.parse("2026-12-08T01:30:00Z") / 1000)) f.push("20:30 Uhr NY zählt als Nacht");
+  if (!istNacht(Date.parse("2026-12-08T02:30:00Z") / 1000)) f.push("21:30 Uhr NY zählt nicht als Nacht");
+  { const o = usAbschnitteOrtszeit(Date.parse("2026-12-07T12:00:00Z")).map((x) => [x[1], x[2]]);
+    if (JSON.stringify(o) !== JSON.stringify(soll.ortszeit)) f.push("Zeiten bei uns " + JSON.stringify(o) + " statt " + JSON.stringify(soll.ortszeit)); }
+  // (B) Fehler 2: US-Kuerzel aus der Yahoo-Suche per ISIN
+  if (usAusSuche(such) !== soll.us) f.push("US-Kürzel " + usAusSuche(such) + " statt " + soll.us);
+  if (usAusSuche({ quotes: [{ symbol: "NVD.DE", exchange: "GER", quoteType: "EQUITY" }] }) !== "") f.push("deutsche Notierung als US-Kürzel");
+  // (C) Fehler 6 / Nacht: Nasdaq-Minuten -> letzter Nachtkurs und Veraenderung gegen Python
+  { const n = watchNachtAus(nachtJ);
+    if (!n) f.push("Nachtkurs fehlt"); else { if (n.zeit !== soll.nacht.zeit) f.push("Nachtkurs Zeit " + n.zeit); gleich(n.kurs, soll.nacht.kurs, "Nachtkurs"); gleich(n.schluss, soll.nacht.schluss, "Schluss"); gleich(n.pct, soll.nacht.pct, "Nacht %"); } }
+  window.__optionen = { "nacht_s:NVDA": nachtJ };
+  { const m = await nachtLaden({ sym: "NVDA", klasse: "s" }); if (!Array.isArray(m) || !m.length) f.push("nachtLaden liefert keine Minuten"); }
+  // (D) Fehler 1 + 2 in „Mein Trade“: Aktie aus TR-Export mit ISIN, Ticker wie nach „Kurse aktualisieren“ (NVD.DE)
+  const kopf = '"datetime","date","account_type","category","type","asset_class","name","symbol","shares","price","amount","fee","tax","currency","original_amount","original_currency","fx_rate","description","transaction_id","counterparty_name","counterparty_iban","payment_reference","mcc_code"';
+  const z = (n, dt, typ, st, kurs, betrag) => [dt, dt.slice(0, 10), "DEFAULT", "TRADING", typ, "STOCK", "NVIDIA Test", "US67066G1040", st, kurs, betrag, "-1.00", "", "EUR", "", "", "", "", "t100-" + n, "", "", "", ""].map((x) => `"${x}"`).join(",");
+  const zt = new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10);
+  await importiere([kopf, z(1, zt + "T14:35:00.000Z", "BUY", "10", "120.00", "-1200.00")].join("\n"), "Transaktionsexport.csv"); oeffnen("d1");
+  const id = "US67066G1040", inst = D.instrumente[id];
+  if (!inst) { f.push("Testposition fehlt"); return f; }
+  inst.ticker = "NVD.DE"; inst.art = "Aktie"; inst.kurs = 120.1; inst.waehrung = "EUR"; delete inst.usTicker;
+  S.einstellungen.eurUsd = { kurs: 1.1, datum: heute() };
+  window.__suche = { yahoo: { US67066G1040: such.quotes }, kurse: {}, onvista: {} };
+  // Fehler 1: erste Antwort fehlt (Netz weg) -> Hinweis + „Neu laden“, danach Tageskerzen (ein Tag ohne Eroeffnung bleibt Kerze)
+  let netz = false;
+  const tageskerzen = JSON.parse(JSON.stringify(nvd)); tageskerzen.chart.result[0].indicators.quote[0].open[2] = null;
+  window.__zeitraumFn = (t, zz) => netz ? (/^\d[a-z]$/.test(zz) && t === "NVD.DE" ? tageskerzen : undefined) : null;
+  ui.detail = id; ui.tradeK = {}; ui.tradeZ = {}; ui.tradeVerlauf = {}; ui.tradeLaedt = {}; zeige("positionen"); ui.detail = id; zeichnen(); await warte(120); zeichnen(); await warte(30);
+  const karte = () => document.querySelector("#trade-karte");
+  if (!karte()?.querySelector("[data-trade-neu]")) f.push("Fehler 1: ohne Antwort kein „Neu laden“: " + (karte()?.textContent || "").slice(0, 160));
+  if (Object.keys(ui.tradeLaedt || {}).length) f.push("Fehler 1: Laden hängt");
+  netz = true; karte()?.querySelector("[data-trade-neu]")?.click(); await warte(150);
+  let sv = karte()?.querySelector("svg.tradechart.mitkerzen");
+  if (!sv) f.push("Fehler 1: nach „Neu laden“ keine Tageskerzen: " + (karte()?.textContent || "").slice(0, 160));
+  else if (sv.querySelectorAll(".tradekerze").length !== 5) f.push("Fehler 1: " + sv.querySelectorAll(".tradekerze").length + " Tageskerzen statt 5");
+  karte()?.querySelector('[data-trade-k="linie"]')?.click(); await warte(60);
+  if (karte()?.querySelector("svg.mitkerzen")) f.push("Linie zeigt Kerzen");
+  karte()?.querySelector('[data-trade-k="1d"]')?.click(); await warte(60);
+  if (!karte()?.querySelector("svg.mitkerzen")) f.push("Fehler 1: zurück von Linie auf 1D ohne Kerzen");
+  // Fehler 2: US-Kuerzel gefunden (Yahoo-Suche per ISIN) -> Optionsmarkt NVDA, Nacht in Euro umgerechnet
+  await warte(60);
+  if (inst.usTicker !== "NVDA") f.push("Fehler 2: US-Kürzel nicht gemerkt: " + inst.usTicker);
+  if (optionsZiel(inst)?.sym !== "NVDA") f.push("Fehler 2: Optionsmarkt ohne NVDA");
+  { const n = nachtZiel(inst, tradeQuelle(inst)); if (n?.sym !== "NVDA") f.push("Fehler 2: Nacht ohne NVDA"); else gleich(n.umr, 1 / 1.1, "Fehler 2: Umrechnung USD→EUR"); }
+  { const kz = nachtDazu([], "NVDA", 900, 0, 1 / 1.1), roh = nachtDazu([], "NVDA", 900, 0, 1);
+    if (!kz.length) f.push("Fehler 2: keine Nachtkerzen"); else gleich(kz.at(-1)[4], roh.at(-1)[4] / 1.1, "Fehler 2: Nachtkerze in Euro"); }
+  if (!/Nasdaq jetzt/.test(karte()?.textContent || "")) f.push("Fehler 5: „Nasdaq jetzt“ fehlt in Mein Trade");
+  // (E) Fehler 3 + 4: Gewinn-Kalender mit nur einem Verlusttag
+  ui.detail = null;
+  await importiere([kopf, z(2, zt + "T15:35:00.000Z", "SELL", "-10", "110.00", "1100.00")].join("\n"), "Transaktionsexport.csv"); oeffnen("d1");
+  ui.kalArt = "gv"; ui.gvMonat = zt.slice(0, 7); zeige("kalender"); zeichnen(); await warte(30);
+  { const k = [...document.querySelectorAll(".kennzahlen div")].find((d) => d.querySelector("small")?.textContent === "Bester Tag");
+    if (!k) f.push("Fehler 3: Bester Tag fehlt"); else if (k.querySelector("b").textContent.trim() !== "–") f.push("Fehler 3: Bester Tag bei Verlust: " + k.querySelector("b").textContent);
+    const tag = document.querySelector(".gvtag.kaltag small");
+    if (!tag) f.push("Fehler 4: kein farbiger Tag"); else {
+      const c = getComputedStyle(tag), t = getComputedStyle(document.body).getPropertyValue("--text").trim();
+      const tmp = document.createElement("span"); tmp.style.color = t; document.body.appendChild(tmp); const soll4 = getComputedStyle(tmp).color; tmp.remove();
+      if (c.color !== soll4) f.push("Fehler 4: Tageszahl nicht in Textfarbe: " + c.color);
+      if (c.backgroundColor === "rgba(0, 0, 0, 0)") f.push("Fehler 4: Tageszahl ohne Schild"); } }
+  ui.kalArt = null;
+  // (F) Watchlist-Kalender: Kurs + Vortag aus echten 5-Tage-Antworten (Kurs-Abruf), Heatmap, Termine, Insights
+  const mo = heute().slice(0, 7), ed = mo + "-20";
+  S.watchlist = [{ id: "w1", name: "NVIDIA", art: "Aktie", kennung: "NVD.DE", ticker: "NVD.DE", aufgenommen: heute() },
+                 { id: "w2", name: "Tesla", art: "Aktie", kennung: "TL0.DE", ticker: "TL0.DE", aufgenommen: heute() }];
+  window.__kursFn = (t) => t === "NVD.DE" ? nvd : t === "TL0.DE" ? tl0 : undefined;
+  await kurseAktualisieren(); await warte(30);
+  const w1 = S.watchlist[0], w2 = S.watchlist[1];
+  gleich(w1.kurs, soll.nvd.kurs, "NVD.DE Kurs"); gleich(w1.kursVortag, soll.nvd.vortag, "NVD.DE Vortag"); gleich(watchTagPct(w1), soll.nvd.pct, "NVD.DE Tag %");
+  gleich(w2.kurs, soll.tl0.kurs, "TL0.DE Kurs"); gleich(w2.kursVortag, soll.tl0.vortag, "TL0.DE Vortag"); gleich(watchTagPct(w2), soll.tl0.pct, "TL0.DE Tag %");
+  w1.termine = { earnings: [ed], quartale: [{ quartal: "3Q2026", eps: 1.3, erwartet: 1.2, ueberraschung: 0.0833 }], kgv: 45.2 };
+  w1.nacht = { kurs: 135.88, zeit: Math.floor(Date.now() / 1000) - 600, pct: -2.11, schluss: 138.81 };
+  ui.watchReiter = "kalender"; ui.watchMonat = null; ui.watchTag = null; zeige("watchlist"); zeichnen(); await warte(30);
+  const kach = document.querySelectorAll(".watchheat .kachel");
+  if (kach.length !== 2) f.push(`Heatmap: ${kach.length} Kacheln statt 2`);
+  else {
+    const h = [...kach].map((k) => k.getBoundingClientRect().height), b = [...kach].map((k) => k.getBoundingClientRect().width);
+    if (Math.abs(b[0] - b[1]) > 1 || Math.abs(h[0] - h[1]) > 1) f.push("Heatmap: Kacheln nicht gleich groß");
+    const tx = kach[0].textContent;
+    if (!tx.includes(fZahl.format(120.1)) || !tx.includes(pct(+soll.nvd.pct))) f.push("Heatmap: Kurs/% fehlt: " + tx.trim().replace(/\s+/g, " "));
+    if (!/🌃/.test(tx)) f.push("Heatmap: Nachtwert fehlt");
+    if (!/color-mix\(in srgb, var\(--minus\)/.test(kach[0].getAttribute("style") || "")) f.push("Heatmap: Minus-Tag nicht rot");
+  }
+  const zelle = document.querySelector(`[data-watchtag="${ed}"]`);
+  if (!zelle || !/📊/.test(zelle.textContent)) f.push("Watchlist-Kalender: Quartalszahlen-Tag fehlt");
+  else { zelle.click(); await warte(20); if (!/Quartalszahlen/.test(document.querySelector(".gvdetail")?.textContent || "")) f.push("Watchlist-Kalender: Tagesdetail fehlt"); }
+  { const ins = document.body.textContent; for (const t of ["💡 Insights", "Letzte Zahlen", "KGV", "Quartalszahlen"]) if (!ins.includes(t)) f.push("Insights: fehlt „" + t + "“"); }
+  // (G) KI „Point of Interest“: Watchlist-Bewegung, Termine, Schlagzeilen - keine Depotbetraege/Stueckzahlen
+  S.news = { stand: new Date().toISOString(), eintraege: [{ titel: "Testmeldung Chips", quelle: "Testquelle", zeit: Date.now() - 3600e3, link: "x", bezug: "NVIDIA" }] };
+  ui.kiRichtung = "poi"; const kt = kiText();
+  for (const t of ["Point of Interest", "NVIDIA", "Testmeldung Chips", "Quartalszahlen in den nächsten 14 Tagen", "Keine Kaufempfehlung"]) if (!kt.includes(t) && !(t === "Quartalszahlen in den nächsten 14 Tagen" && ed > new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10))) f.push("KI POI: fehlt „" + t + "“");
+  if (/€|Stück|1\.200|1200/.test(kt.split("\n\n").slice(1).join("\n"))) f.push("KI POI: Beträge oder Stückzahlen im Text");
+  // Englisch: neue Seiten ohne deutschen Rest
+  { const fehl = new Set();
+    for (const seite of [() => { ui.watchReiter = "kalender"; zeige("watchlist"); }, () => { ui.detail = id; zeige("positionen"); ui.detail = id; }, () => { ui.kalArt = "gv"; zeige("kalender"); }]) {
+      seite(); S.einstellungen.sprache = "en"; window.__fehlend = new Set(); zeichnen(); await warte(80); zeichnen(); for (const x of window.__fehlend) fehl.add(x); }
+    const namen = ["NVIDIA", "Tesla", "NVIDIA Test", "NVD.DE", "TL0.DE", "US67066G1040"];
+    const rest = [...fehl].filter((x) => /[a-zäöüß]{3}/.test(x) && !namen.some((n) => x.includes(n) || n.includes(x)));
+    if (rest.length) f.push("Englisch: " + rest.map((x) => "„" + x + "“").join(", "));
+    window.__fehlend = null; S.einstellungen.sprache = "de"; ui.kalArt = null; zeichnen(); }
+  window.__zeitraumFn = null; window.__optionen = null; window.__kursFn = null; window.__suche = null; ui.detail = null; ui.watchReiter = null; ui.kiRichtung = null;
+  return f;
+}
+
 /** 0.99: Kerzen 15m/1h/4h/1D in „Mein Trade“, Nachtsitzung Nasdaq 23/5, Optionsmarkt (Nasdaq/Deribit).
  *  ECHTE Marktdaten vom 07.12.2026 (tests/beispieldaten/echt_20261207, Quelle QUELLE.md), Sollwerte: sollwerte_099.py (Python, Decimal, zoneinfo). */
 async function neu099Test() {
@@ -2806,6 +2920,9 @@ async function seitePruefen(q) {
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "screenshot") {
       const f = await screenshotTest();
+      text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
+    } else if (q.get("modus") === "neu0100") {
+      const f = await neu0100Test();
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "neu099") {
       const f = await neu099Test();

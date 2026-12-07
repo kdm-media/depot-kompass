@@ -2,6 +2,14 @@
 
 All versions are **alpha** (test phase). Newest first.
 
+## 0.100 – 7 Dec 2026 – Watchlist calendar with heatmap, AI “point of interest”, Nasdaq 23/5, fixes
+- 🛠️ “📍 My trade”: switching from line to candles now also works when loading fails once (e.g. briefly no connection) – with a note and “🔄 Reload”. If a single day lacks an opening price, it still shows candles.
+- 🇺🇸 Stocks from an ISIN import (e.g. Trade Republic, NVIDIA as NVD.DE) now also get the options market and overnight session: the app looks up the US symbol (NVDA) once and converts overnight prices to euro.
+- 🌃 Nasdaq 23/5 done right: overnight session 9 pm–4 am New York (3–10 am CET), 8–9 pm is a break. “Nasdaq now” shows the current session and the times in your time zone. For leveraged products the box shows the latest Nasdaq overnight price at night instead of “no price”.
+- 📅 New watchlist calendar: heatmap with equal-size tiles (green/red by today's move, current price and % vs. previous close, 🌃 overnight price at night), month calendar with quarterly results, ex-dividend and payment dates, and insights per security (next results, last surprise, analyst target, P/E).
+- 🔎 AI question “Point of interest”: what is in focus right now? From headlines, watchlist and dates the AI suggests securities and themes to research – with source and risks, no buy recommendation.
+- 🗓️ Profit calendar: “Best day” only for a profit day; the day number on coloured fields is easier to read.
+
 ## 0.99 – 7 Dec 2026 – Candles 15m/1h/4h/1D, Nasdaq overnight session, options market
 - 🕯️ “📍 My trade” with candles: on the detail page of every position choose 15m, 1h, 4h or 1D – with volume, pre- and after-hours, swipeable when there are many candles. The app builds 4-hour candles from hourly candles. The line is still available.
 - 🌙 Nasdaq now trades almost around the clock (23/5, overnight session 9 pm–4 am New York time). For US stocks, 15m, 1h and 4h show the overnight session as hollow candles (Nasdaq minute prices, no volume). The app remembers every night it has loaded once.
