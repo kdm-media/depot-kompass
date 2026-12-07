@@ -1599,6 +1599,122 @@ const SPRACHE_ORIGINAL = window.sprache;
 // Reparatur alter Stand: Konto 849.
 // 0.93: Positions-Chart „Mein Trade“ - erfundene Daten, Sollwerte mit Python: Ø 45,1 · Einstand 676,5 · BE 45,5556 · bei 60: G/V 214,5 (31,707 %) · CRV 1,5
 //        Hebel: r = 0,1/1,1 · bei 160: G/V 139 · KO bei 95 · Alarm Stop 120 USD = 109,0909 €
+/** 0.99: Kerzen 15m/1h/4h/1D in „Mein Trade“, Nachtsitzung Nasdaq 23/5, Optionsmarkt (Nasdaq/Deribit).
+ *  ECHTE Marktdaten vom 07.12.2026 (tests/beispieldaten/echt_20261207, Quelle QUELLE.md), Sollwerte: sollwerte_099.py (Python, Decimal, zoneinfo). */
+async function neu099Test() {
+  const f = [], warte = (ms) => new Promise((r) => setTimeout(r, ms)), E = "beispieldaten/echt_20261207/";
+  const lade = async (n) => JSON.parse(await datei(n, E));
+  // Echte Marktdaten liegen nur lokal (nicht im öffentlichen Repository) - ohne sie wird der Test übersprungen
+  try { await lade("sollwerte.json"); } catch (e) { return []; }
+  const [soll, kette, deri, nachtJ, y60, y15] = await Promise.all(["sollwerte.json", "nasdaq_NVDA_kette.json", "deribit_BTC_optionen.json", "nasdaq_NVDA_chart.json",
+    "yahoo_NVDA_60m_5d.json", "yahoo_NVDA_15m_5d.json"].map(lade));
+  const gleich = (a, b, was) => { if (!(Math.abs(+a - +b) <= 1e-6 * Math.max(1, Math.abs(+b)))) f.push(`${was}: ${a} statt ${b}`); };
+  // (1) Optionsmarkt Nasdaq NVDA und Deribit BTC gegen Python
+  for (const [name, e, s] of [["Nasdaq", optionenNasdaq(kette, soll.heute), soll.nasdaq], ["Deribit", optionenDeribit(deri, soll.heute), soll.deribit]]) {
+    if (!e) { f.push(name + ": keine Auswertung"); continue; }
+    for (const k of ["spot", "oiC", "oiP", "volC", "volP"]) gleich(e[k], s[k], name + " " + k);
+    if (e.verfaelle !== s.verfaelle) f.push(`${name} Verfälle ${e.verfaelle} statt ${s.verfaelle}`);
+    if (e.verfall?.datum !== s.naechst) f.push(`${name} nächster Verfall ${e.verfall?.datum} statt ${s.naechst}`);
+    gleich(e.verfall?.maxPain, s.maxPain, name + " Max Pain"); gleich(e.verfall?.atm, s.atm, name + " am Geld"); gleich(e.verfall?.move, s.move, name + " erwartete Bewegung");
+    gleich(rund(e.verfall?.movePct, 4), s.movePct, name + " Bewegung %");
+    for (const [a, b] of [["topC", "topC"], ["topP", "topP"]]) e[a].forEach((x, n) => { gleich(x[0], s[b][n][0], `${name} ${a}[${n}] Basispreis`); gleich(x[1], s[b][n][1], `${name} ${a}[${n}] OI`); });
+  }
+  // (2) Nasdaq-Zeit -> UTC (Winter +5 Std., Sommer +4 Std.)
+  if (nasdaqZeit(Date.UTC(2026, 11, 6, 21, 0)) !== Date.UTC(2026, 11, 7, 2, 0)) f.push("Nasdaq-Zeit Winter falsch");
+  if (nasdaqZeit(Date.UTC(2026, 6, 1, 21, 0)) !== Date.UTC(2026, 6, 2, 1, 0)) f.push("Nasdaq-Zeit Sommer falsch");
+  // (3) Nachtsitzung -> 15-Min.-Kerzen (gespeichert)
+  localStorage.clear(); S = leererGesamtstand(); S.einstellungen.einfuehrung = 99; oeffnen("d1"); ui.einfuehrung = null;
+  nachtMerken("NVDA", nasdaqMinuten(nachtJ));
+  const nk = S.nachtKerzen?.NVDA || [], sn = soll.nacht;
+  if (nk.length !== sn.anzahl) f.push(`Nacht-Kerzen ${nk.length} statt ${sn.anzahl}`);
+  else { [nk[0], nk.at(-1)].forEach((c, n) => { const s2 = n ? sn.letzte : sn.erste; if (c[0] !== s2[0]) f.push("Nacht-Kerze Zeit " + c[0]); for (let k = 1; k < 5; k++) gleich(c[k], s2[k], `Nacht-Kerze ${n ? "letzte" : "erste"}[${k}]`); }); }
+  nachtMerken("NVDA", nasdaqMinuten(nachtJ));
+  if ((S.nachtKerzen?.NVDA || []).length !== sn.anzahl) f.push("Nacht-Kerzen doppelt gespeichert");
+  // (4) 4-Std.-Kerzen aus Stundenkerzen (Grenzen nach Börsenzeit)
+  { const r = y60.chart.result[0], q = r.indicators.quote[0];
+    const k = r.timestamp.map((t, n) => [t, q.open[n], q.high[n], q.low[n], q.close[n], q.volume[n], 0]).filter((x) => x.slice(1, 5).every((w) => w != null && w > 0));
+    const v = kerzenBuendeln(k, 14400, r.meta.gmtoffset), sv = soll.vier;
+    if (v.length !== sv.anzahl) f.push(`4h-Kerzen ${v.length} statt ${sv.anzahl}`);
+    const l = v.at(-1); if (l[0] !== sv.letzte[0]) f.push("4h letzte Zeit " + l[0]); for (let n = 1; n < 6; n++) gleich(l[n], sv.letzte[n], "4h letzte[" + n + "]"); }
+  // (5) Oberfläche: US-Aktie aus TR-Export (Uhrzeit), Detail -> Kerzen-Leiste, 15m mit Nacht, 4h, Linie, Optionsmarkt
+  const kopf = '"datetime","date","account_type","category","type","asset_class","name","symbol","shares","price","amount","fee","tax","currency","original_amount","original_currency","fx_rate","description","transaction_id","counterparty_name","counterparty_iban","payment_reference","mcc_code"';
+  const zt = new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10);
+  const z = (n, dt, typ, st, kurs, betrag) => [dt, dt.slice(0, 10), "DEFAULT", "TRADING", typ, "STOCK", "Test Nacht Inc.", "US000TEST991", st, kurs, betrag, "-1.00", "", "EUR", "", "", "", "", "t99-" + n, "", "", "", ""].map((x) => `"${x}"`).join(",");
+  await importiere([kopf, z(1, zt + "T14:35:00.000Z", "BUY", "10", "120.00", "-1200.00")].join("\n"), "Transaktionsexport.csv"); oeffnen("d1");
+  const id = "US000TEST991", inst = D.instrumente[id];
+  if (!inst) { f.push("Testposition fehlt"); return f; }
+  inst.ticker = "NVDA"; inst.art = "Aktie"; inst.kurs = 130; nachtMerken("NVDA", nasdaqMinuten(nachtJ));
+  const aufrufe = [];
+  window.__zeitraumFn = (t, zz) => { const m = /^p(\d+)-(\d+)-(15m|60m|1d)$/.exec(zz); if (!m) return undefined; aufrufe.push(t + "|" + zz); return m[3] === "15m" ? y15 : m[3] === "60m" ? y60 : undefined; };
+  window.__optionen = { "kette_s:NVDA": kette, "nacht_s:NVDA": nachtJ };
+  ui.detail = id; ui.tradeK = {}; ui.tradeZ = {}; ui.tradeVerlauf = {}; ui.tradeLaedt = {}; zeige("positionen"); ui.detail = id; zeichnen(); await warte(60);
+  const karte = () => document.querySelector("#trade-karte");
+  if (!karte()?.querySelector('[data-trade-k="15m"]') || !karte()?.querySelector('[data-trade-k="4h"]')) f.push("Kerzen-Leiste fehlt");
+  karte()?.querySelector('[data-trade-k="15m"]')?.click(); await warte(50);
+  karte()?.querySelector('[data-trade-z="1m"]')?.click(); await warte(200);   // 1M: Nacht vom 07.12. liegt im Fenster (Test gilt bis ca. 06.01.2027)
+  if (!aufrufe.some((a) => /^NVDA\|p\d+-\d+-15m$/.test(a))) f.push("15m nicht geladen: " + aufrufe.join(" "));
+  if (!window.__aufrufe.includes("optionen:nacht_s:NVDA")) f.push("Nachtsitzung nicht abgefragt");
+  let sv = karte()?.querySelector("svg.tradechart.mitkerzen");
+  const nY = y15.chart.result[0].timestamp.length;
+  if (!sv) f.push("15m: Kerzen-Chart fehlt: " + (karte()?.textContent || "").slice(0, 160));
+  else {
+    const nNacht = sv.querySelectorAll(".nachtkerze").length, nTag = sv.querySelectorAll(".tradekerze").length;
+    if (Date.now() < Date.UTC(2026, 11, 7) + 29 * 864e5 && nNacht !== soll.nacht.anzahl) f.push(`15m: ${nNacht} Nacht-Kerzen statt ${soll.nacht.anzahl}`);
+    if (nTag < nY * 0.9 || nTag > nY) f.push(`15m: ${nTag} Kerzen bei ${nY} Yahoo-Kerzen`);
+    if (!sv.querySelectorAll(".tradevolumen").length) f.push("15m: Volumen fehlt");
+    if (!karte().closest("section")?.querySelector(".trade-scroll")) f.push("15m: breiter Chart ohne Wischen");
+    if (!/hohl = Nachtsitzung Nasdaq/.test(karte().textContent)) f.push("15m: Hinweis Nachtsitzung fehlt");
+    if (!/15-Min\.-Kerzen/.test(karte().textContent)) f.push("15m: Kerzenart fehlt im Text");
+    if (karte().querySelectorAll('[data-trade-z]').length !== 3) f.push("15m: Zeiträume nicht 1T/1W/1M");
+  }
+  karte()?.querySelector('[data-trade-k="4h"]')?.click(); await warte(200);
+  sv = karte()?.querySelector("svg.tradechart.mitkerzen");
+  if (!aufrufe.some((a) => /^NVDA\|p\d+-\d+-60m$/.test(a))) f.push("4h: Stundenkerzen nicht geladen");
+  if (!sv || sv.querySelectorAll(".tradekerze").length < soll.vier.anzahl - 1) f.push("4h: zu wenige Kerzen " + (sv ? sv.querySelectorAll(".tradekerze").length : "kein Chart"));
+  if (!/4-Std\.-Kerzen/.test(karte()?.textContent || "")) f.push("4h: Kerzenart fehlt im Text");
+  // Tippen in den Chart setzt weiterhin eine Linie (breiter Chart, data-w)
+  if (sv) { const r = sv.getBoundingClientRect(); sv.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: r.left + r.width * 0.3, clientY: r.top + r.height * 0.3 })); await warte(30);
+            if (!(ui.tradeTipp?.kurs > 0)) f.push("4h: Antippen setzt keine Linie"); ui.tradeTipp = null; zeichnen(); }
+  karte()?.querySelector('[data-trade-k="linie"]')?.click(); await warte(100);
+  if (karte()?.querySelector("svg.mitkerzen")) f.push("Linie zeigt trotzdem Kerzen");
+  // Bild mit höchstens 90 Kerzen
+  ui.tradeK[id] = "15m"; zeichnen(); await warte(50);
+  { const x = tradeDaten(positionen().liste.find((p) => p.id === id), D.instrumente[id], id), b = document.createElement("div"); b.innerHTML = tradeSvg(x, id, true);
+    if (b.querySelectorAll(".tradekerze,.nachtkerze").length > 90) f.push("Bild: mehr als 90 Kerzen"); if (b.querySelector(".trade-scroll")) f.push("Bild mit Wisch-Rahmen"); }
+  // Optionsmarkt-Karte
+  const ok = document.querySelector('[data-los="options-markt"]');
+  if (!ok) f.push("Optionsmarkt: Knopf fehlt im Detail");
+  else {
+    ok.click(); await warte(300);
+    const om = document.querySelector("#options-markt");
+    if (!om) f.push("Optionsmarkt: Karte nach Laden fehlt");
+    else {
+      if (!om.querySelector(".optchart")) f.push("Optionsmarkt: Calls/Puts-Chart fehlt");
+      for (const t of ["Put/Call offen", "Meiste offene Calls", "Meiste offene Puts", "Nasdaq", "keine Anlageberatung"]) if (!om.textContent.includes(t)) f.push("Optionsmarkt: fehlt „" + t + "“");
+      // Stufe „+ Kurse“: Kurse verborgen (Standardstufe „nur Beträge“ zeigt Kurse absichtlich)
+      S.einstellungen.verstecken = "kurse"; ui.verdeckt = true; zeichnen();
+      if (/138,63/.test(document.querySelector("#options-markt")?.textContent || "")) f.push("Optionsmarkt: Kurs trotz „Beträge aus + Kurse“ sichtbar");
+      ui.verdeckt = false; delete S.einstellungen.verstecken; zeichnen();
+    }
+  }
+  // Englisch: Detailseite mit Kerzen (15m + Nacht, 4h) und Optionsmarkt ohne deutschen Rest
+  { const namen2 = [inst.name, inst.isin, "NVDA"], fehl = new Set(), om = S.optionsMarkt;
+    for (const k of ["15m", "4h", "1d", "linie", "leer"]) { if (k === "leer") S.optionsMarkt = {}; else ui.tradeK[id] = k;
+      S.einstellungen.sprache = "en"; window.__fehlend = new Set(); zeichnen(); await warte(150); zeichnen();
+      for (const z of window.__fehlend) fehl.add(z); }
+    S.optionsMarkt = om;
+    const rest = [...fehl].filter((z) => /[a-zäöüß]{3}/.test(z) && !namen2.some((n) => n && (z.includes(n) || n.includes(z))));
+    if (rest.length) f.push("Englisch: " + rest.map((z) => "„" + z + "“").join(", "));
+    window.__fehlend = null; S.einstellungen.sprache = "de"; zeichnen(); }
+  // Ziele: Turbo -> Basiswert, deutsche Aktie -> nichts, Krypto BTC/ETH -> Deribit, SOL -> nichts
+  if (optionsZiel({ art: "Aktie", ticker: "SAP.DE" })) f.push("SAP.DE hat Optionskarte");
+  if (optionsZiel({ art: "Krypto", ticker: "BTC-EUR" })?.quelle !== "deribit") f.push("BTC ohne Deribit");
+  if (optionsZiel({ art: "Krypto", ticker: "SOL-EUR" })) f.push("SOL hat Optionskarte");
+  if (optionsZiel({ art: "ETF", ticker: "SPY" })?.klasse !== "e") f.push("ETF nicht als ETF abgefragt");
+  window.__zeitraumFn = null; window.__optionen = null; ui.detail = null; ui.tradeK = {}; ui.tradeZ = {};
+  return f;
+}
+
 /** 0.98: abgeschlossener Trade im Gewinn-Kalender als Chart (TR-Uhrzeit, 5-Min.-Kerzen, Zeitfenster, ohne Uhrzeit als Linie),
  *  Uhrzeit beim erneuten Import nachtragen, Credits neu geordnet, Steuer „ohne Gewähr“. Kerzen: erfundene Attrappe (nur Form, keine Werte geprüft). */
 async function neu098Test() {
@@ -2690,6 +2806,9 @@ async function seitePruefen(q) {
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "screenshot") {
       const f = await screenshotTest();
+      text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
+    } else if (q.get("modus") === "neu099") {
+      const f = await neu099Test();
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "neu098") {
       const f = await neu098Test();

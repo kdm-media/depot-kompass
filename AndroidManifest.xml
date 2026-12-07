@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="app.depotkompass"
-    android:versionCode="98"
-    android:versionName="0.98">
+    android:versionCode="99"
+    android:versionName="0.99">
 
     <!-- Nur fuer "Kurse aktualisieren" (Yahoo). Ohne Netz laeuft alles andere. -->
     <uses-permission android:name="android.permission.INTERNET" />

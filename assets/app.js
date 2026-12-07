@@ -1739,6 +1739,7 @@ function detailSeite(id) {
     ${analystenKarte(i)}
     ${typeof chartMarkenKarte === "function" ? chartMarkenKarte(i) : ""}
     ${typeof kryptoMarktKarte === "function" ? kryptoMarktKarte(id, i) : ""}
+    ${typeof optionsMarktKarte === "function" ? optionsMarktKarte(id, i) : ""}
     <h2>Angaben</h2>
     <form class="karte formular" id="instrument-form" data-id="${esc(id)}">
       <label>Name<input name="name" value="${esc(i.name || "")}"></label>

@@ -1,0 +1,1 @@
+Gewinn-Kalender: Bei jedem Verkauf zeigt „Chart“ den ganzen Trade mit Einstieg und Ausstieg, Kerzen und Volumen (mit Uhrzeit aus dem Trade-Republic-Export in 5-Minuten-Kerzen, Zeitfenster wählbar). Credits neu geordnet. Steuer-Übersicht als ungefähre Übersicht ohne Gewähr gekennzeichnet.

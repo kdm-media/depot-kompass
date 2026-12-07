@@ -498,6 +498,10 @@ Object.assign(UEB.en, {
   "Krypto – unter # Jahr gehalten": "Crypto – held under # year", "Krypto – über # Jahr gehalten": "Crypto – held over # year", "unter der Freigrenze von # € → steuerfrei": "below the exemption limit of # € → tax-free",
   "ohne Teilfreistellung gerechnet": "calculated without partial exemption", "Keine Steuerberatung.": "Not tax advice.",
   "Sparer-Pauschbetrag # € (Paare # €) per Freistellungsauftrag": "Saver's allowance # € (couples # €) via exemption order",
+  // 06.12.2026: feste Beträge mit englischem Tausendertrennzeichen (sonst „1.000 €“)
+  "Sparer-Pauschbetrag 1.000 € (Paare 2.000 €) per Freistellungsauftrag": "Saver's allowance €1,000 (couples €2,000) via exemption order",
+  "unter der Freigrenze von 1.000 € → steuerfrei": "below the exemption limit of €1,000 → tax-free",
+  "über der Freigrenze von 1.000 € → ganz steuerpflichtig": "above the exemption limit of €1,000 → fully taxable",
   "Aus deinen Buchungen: Wertpapiere mit Durchschnittseinstand, Krypto nach FIFO (älteste zuerst). Staking-Erträge, Teilfreistellung und Verlusttöpfe der Banken sind nicht berücksichtigt.":
     "From your transactions: securities with average cost, crypto by FIFO (oldest first). Staking income, partial exemption and the banks' loss pots are not taken into account.",
   "# Jahr": "# year", "# Jahr:": "# year:", "# Jahre": "# years", "# Monate": "# months", "# Tage": "# days", "Zinsen + Div.": "Interest + div.",
@@ -1988,3 +1992,48 @@ Object.assign(UEB.en, {
   "Finanzaufsicht: Warnungen vor unerlaubten Anbietern": "Financial supervisor: warnings about unauthorised providers",
 });
 UEB_MUSTER.en.push([/^(.+) \(Basiswert\)(.*)$/, "$1 (underlying)$2"], [/^Neue Linie bei \((.*)\)$/, "New line at ($1)"]);
+// 0.99: Kerzen 15m/1h/4h/1D in „Mein Trade“, Nachtsitzung Nasdaq 23/5, Optionsmarkt
+Object.assign(UEB.en, {
+  "Linie": "Line", "Linie = Kurs": "Line = price", "Wochenkerzen": "weekly candles",
+  "#-Min.-Kerzen (mit vor- und nachbörslich)": "#-min candles (incl. pre- and after-hours)",
+  "Stundenkerzen (mit vor- und nachbörslich)": "hourly candles (incl. pre- and after-hours)",
+  "#-Std.-Kerzen (mit vor- und nachbörslich)": "#-hour candles (incl. pre- and after-hours)",
+  "hohl = Nachtsitzung Nasdaq (ohne Volumen)": "hollow = Nasdaq overnight session (no volume)",
+  "Kerzen werden geladen …": "Loading candles …", "Kerzen gibt es nur in der App mit Internet.": "Candles are only available in the app with internet.",
+  "Für diesen Zeitraum liefert die Kursquelle keine Kerzen. #-Min.-Kerzen gibt es nur für die letzten # Tage, Stundenkerzen für etwa # Jahre.":
+    "The price source has no candles for this period. #-min candles only exist for the last # days, hourly candles for about # years.",
+  "🎲 Optionsmarkt": "🎲 Options market", "🎲 Calls und Puts laden": "🎲 Load calls and puts", "(Basiswert)": "(underlying)",
+  "Verfälle bis": "expiries until", "Offene Kontrakte": "Open contracts", "(Open Interest, Kontrakte)": "(open interest, contracts)",
+  "(Open Interest, BTC)": "(open interest, BTC)", "(Open Interest, ETH)": "(open interest, ETH)",
+  "Calls #": "Calls #", "Puts #": "Puts #", "Calls # · Puts #": "Calls # · Puts #",
+  "Put/Call offen": "Put/call open", "über # = mehr Puts": "above # = more puts", "Put/Call Handel heute": "Put/call traded today", "Put/Call Handel # Std.": "Put/call traded # h",
+  "Max Pain #": "Max pain #", "# % zum Kurs": "# % to price", "Erwartete Bewegung bis #": "Expected move until #",
+  "Calls und Puts je Basispreis": "Calls and puts per strike",
+  "Grün = offene Calls, rot = offene Puts je Basispreis (±# % um den Kurs)": "Green = open calls, red = open puts per strike (±# % around the price)",
+  "gestrichelt = Max Pain": "dashed = max pain", "Meiste offene Calls:": "Most open calls:", "Meiste offene Puts:": "Most open puts:", "Wie lese ich das?": "How do I read this?",
+  "Am Optionsmarkt steht hinter jeder Option ein Käufer und ein Verkäufer – „Calls“ heißt also nicht, dass alle long sind. Üblich ist die Lesart: viele Calls = Wetten auf steigende Kurse, viele Puts = Wetten auf fallende Kurse oder Absicherung.":
+    "In the options market every option has a buyer and a seller – so “calls” does not mean everyone is long. The usual reading: many calls = bets on rising prices, many puts = bets on falling prices or hedging.",
+  "Put/Call-Verhältnis: Puts geteilt durch Calls. Über # = mehr Puts als Calls (eher vorsichtig), unter # = mehr Calls. Extreme Werte gelten bei manchen als Gegen-Signal.":
+    "Put/call ratio: puts divided by calls. Above # = more puts than calls (rather cautious), below # = more calls. Some see extreme values as a contrarian signal.",
+  "Max Pain: der Kurs, bei dem am nächsten Verfall die meisten Optionen wertlos verfallen. Basispreise mit sehr vielen offenen Kontrakten wirken oft wie Marken, um die sich der Kurs vor dem Verfall bewegt.":
+    "Max pain: the price at which most options expire worthless at the next expiry. Strikes with very many open contracts often act like levels the price moves around before expiry.",
+  "Erwartete Bewegung: Preis von Call + Put am Geld (Straddle) für den nächsten Verfall – so viel Schwankung ist in den Optionspreisen eingepreist, nicht mehr.":
+    "Expected move: price of the at-the-money call + put (straddle) for the next expiry – that much movement is priced into the options, no more.",
+  "⚠ Nur Orientierung, ohne Gewähr, keine Anlageberatung. Daten verzögert, offene Kontrakte meist vom Vortag.":
+    "⚠ Orientation only, no guarantee, not investment advice. Data delayed, open contracts usually from the previous day.",
+  "Quelle": "Source", "Stand": "As of", "offline gespeichert": "saved offline",
+  "Nasdaq (US-Optionen, verzögert)": "Nasdaq (US options, delayed)", "Deribit (BTC/ETH-Optionen)": "Deribit (BTC/ETH options)",
+  "Lade Optionsmarkt …": "Loading options market …", "Optionsmarkt geladen.": "Options market loaded.", "Optionsdaten gibt es ab App-Version #.": "Options data requires app version # or later.",
+  "Für diesen Wert gibt es keine Optionsdaten (nur US-Aktien und US-ETFs sowie BTC und ETH).": "There is no options data for this asset (only US stocks and US ETFs plus BTC and ETH).",
+});
+UEB_MUSTER.en.push(
+  [/^Wie sich der Optionsmarkt für (\S+)( \(Basiswert\))? aufstellt: Calls gegen Puts, Put\/Call-Verhältnis, Max Pain und erwartete Bewegung bis zum nächsten Verfall – öffentliche Marktdaten von (Nasdaq|Deribit) \((US-Optionen, verzögert|BTC\/ETH-Optionen)\), nur auf Knopfdruck\.$/,
+   (m, s, b, q, a) => `How the options market is positioned for ${s}${b ? " (underlying)" : ""}: calls vs. puts, put/call ratio, max pain and expected move until the next expiry – public market data from ${q} (${a === "US-Optionen, verzögert" ? "US options, delayed" : "BTC/ETH options"}), only on demand.`],
+  [/^Keine Optionsdaten für (\S+) – keine Verbindung oder die Quelle kennt den Wert nicht\.$/, "No options data for $1 – no connection or the source does not know this asset."]);
+Object.assign(UEB.en, {
+  "🕯️ „📍 Mein Trade“ mit Kerzen: auf der Detailseite jeder Position 15m, 1h, 4h oder 1D wählen – mit Volumen, vor- und nachbörslich, bei vielen Kerzen zum Wischen. 4-Stunden-Kerzen baut die App aus Stundenkerzen. Die Linie bleibt wählbar.": "🕯️ “📍 My trade” with candles: on the detail page of every position choose 15m, 1h, 4h or 1D – with volume, pre- and after-hours, swipeable when there are many candles. The app builds 4-hour candles from hourly candles. The line is still available.",
+  "🌙 Nasdaq handelt jetzt fast rund um die Uhr (23/5, Nachtsitzung 21–4 Uhr New Yorker Zeit). Bei US-Aktien zeigen 15m, 1h und 4h die Nachtsitzung als hohle Kerzen (Nasdaq-Minutenkurse, ohne Volumen). Jede einmal geladene Nacht merkt sich die App.": "🌙 Nasdaq now trades almost around the clock (23/5, overnight session 9 pm–4 am New York time). For US stocks, 15m, 1h and 4h show the overnight session as hollow candles (Nasdaq minute prices, no volume). The app remembers every night it has loaded once.",
+  "🎲 Optionsmarkt im Detail von US-Aktien, US-ETFs, BTC und ETH (bei Turbos und Knock-outs der Basiswert): Calls gegen Puts nach offenen Kontrakten, Put/Call-Verhältnis, Max Pain, erwartete Bewegung bis zum nächsten Verfall und die Basispreise mit den meisten Calls und Puts – öffentliche Daten von Nasdaq bzw. Deribit, nur auf Knopfdruck.": "🎲 Options market on the detail page of US stocks, US ETFs, BTC and ETH (for turbos and knock-outs the underlying): calls vs. puts by open contracts, put/call ratio, max pain, expected move until the next expiry and the strikes with the most calls and puts – public data from Nasdaq or Deribit, only on demand.",
+});
+Object.assign(UEB.en, { "Marktdaten im Detail eines Werts:": "Market data on an asset's detail page:",
+  "Krypto-Markt (Kraken, Binance), Optionsmarkt und Nachtsitzung (Nasdaq, Deribit) – nur das Kürzel des Werts (z. B. NVDA, BTC), nur auf Knopfdruck bzw. beim Laden der Kerzen.": "Crypto market (Kraken, Binance), options market and overnight session (Nasdaq, Deribit) – only the asset's symbol (e.g. NVDA, BTC), only on demand or when loading candles." });

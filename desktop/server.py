@@ -200,7 +200,7 @@ KEKSE = http.cookiejar.CookieJar()
 OEFFNER = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(KEKSE))
 crumb_wert = None
 UPDATE_URL = "https://api.github.com/repos/kdm-media/depot-kompass/releases/latest"   # 0.83 Nach Update suchen - nur genau diese Adresse
-ERLAUBT = re.compile(r"^https://([a-z0-9-]+\.)*(yahoo\.com|onvista\.de|alternative\.me|news\.google\.com|openrouter\.ai|anthropic\.com|openai\.com|googleapis\.com|kraken\.com|binance\.com)(/|$)")
+ERLAUBT = re.compile(r"^https://([a-z0-9-]+\.)*(yahoo\.com|onvista\.de|alternative\.me|news\.google\.com|openrouter\.ai|anthropic\.com|openai\.com|googleapis\.com|kraken\.com|binance\.com|nasdaq\.com|deribit\.com)(/|$)")
 
 
 def holen(adresse: str, methode="GET", koerper=None, koepfe=None, timeout=20):
@@ -334,6 +334,26 @@ def netz_abruf(art: str, a: list) -> str:
              "boi": f"https://fapi.binance.com/fapi/v1/openInterest?symbol={sym}USDT",
              "k4h": f"https://api.kraken.com/0/public/OHLC?pair={sym}EUR&interval=240"}.get(w)
         if not u:
+            return ""
+    elif art == "optionen":
+        # 0.99 Optionsmarkt + Nachtsitzung - wie MainActivity.optionen: nur feste, oeffentliche Adressen ohne Konto
+        w, sym = (a + ["", ""])[:2]
+        if not re.fullmatch(r"[A-Z]{1,6}(\.[A-Z]{1,2})?", sym or ""):
+            return ""
+        if w == "deribit":
+            if sym not in ("BTC", "ETH"):
+                return ""
+            u = f"https://www.deribit.com/api/v2/public/get_book_summary_by_currency?currency={sym}&kind=option"
+        elif re.fullmatch(r"(kette|nacht)_[se]", w or ""):
+            klasse = "etf" if w.endswith("_e") else "stocks"
+            if w.startswith("nacht"):
+                u = f"https://api.nasdaq.com/api/quote/{sym}/chart?assetclass={klasse}"
+            else:
+                von = time.strftime("%Y-%m-%d", time.localtime(time.time() - 86400))
+                bis = time.strftime("%Y-%m-%d", time.localtime(time.time() + 45 * 86400))
+                u = (f"https://api.nasdaq.com/api/quote/{sym}/option-chain?assetclass={klasse}&limit=10000&fromdate={von}&todate={bis}"
+                     "&excode=oprac&callput=callput&money=all&type=all")
+        else:
             return ""
     elif art == "update":
         # 0.83 Nach Update suchen - wie MainActivity.updatePruefen: nur diese eine feste Adresse

@@ -1,0 +1,1 @@
+My trade with candles: 15m, 1h, 4h or 1D, with volume, pre- and after-hours, swipeable. Nasdaq overnight session (23/5) shown as hollow candles for US stocks. New on the detail page: options market for US stocks, US ETFs, BTC and ETH – calls vs. puts, put/call ratio, max pain and expected move until the next expiry (Nasdaq or Deribit, only on demand).

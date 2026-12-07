@@ -1240,6 +1240,7 @@ function datenschutzSeite() {
         <li><b>Kurse &amp; Daten aktualisieren:</b> Yahoo Finance (Kurse, Charts, Dividenden, Earnings).</li>
         <li><b>Zertifikate, Optionsscheine, Anleihen:</b> Onvista (Kurs per ISIN/WKN), ebenfalls nur beim Aktualisieren.</li>
         <li><b>News laden:</b> Google News, Yahoo und deine eigenen Quellen.</li>
+        <li><b>Marktdaten im Detail eines Werts:</b> Krypto-Markt (Kraken, Binance), Optionsmarkt und Nachtsitzung (Nasdaq, Deribit) – nur das Kürzel des Werts (z. B. NVDA, BTC), nur auf Knopfdruck bzw. beim Laden der Kerzen.</li>   <!-- 0.99 -->
         <li><b>Nach Update suchen:</b> fragt bei GitHub nur die Nummer der neuesten Version ab – nur wenn du den Knopf drückst.</li>
         <li><b>Links</b> (Artikel, Schlüssel holen) öffnen im Browser.</li>
         <li><b>API-Schlüssel</b> (⚙️ → API-Schlüssel) gehen nur an den jeweiligen Dienst.</li>
@@ -1304,6 +1305,7 @@ document.addEventListener("click", (e) => {
     if (x.dataset.los === "stimmung-laden") return stimmungLaden();
     if (x.dataset.los === "update-suchen") return updateSuchen();
     if (x.dataset.los === "krypto-markt") return kryptoMarktLaden(x.dataset.id);
+    if (x.dataset.los === "options-markt") return optionsMarktLaden(x.dataset.id);   // 0.99
     if (x.dataset.los === "neu-gelesen") { (S.einstellungen ||= {}).neuGesehen = appVersion(); sichern(); return zeichnen(); }
     if (x.dataset.los === "ordner-waehlen") return APP ? APP.ordnerWaehlen() : meldung("Nur in der App.");
     if (x.dataset.los === "jetzt-sichern") {
@@ -3631,6 +3633,7 @@ const WAS_NEU = {
            "👁️ Beträge aus gilt jetzt auch im Chart (graue Punkte statt Euro) und für die Stückzahl. Unter dem Chart: Zeitachse und wann Hoch und Tief waren.",
            "🕯️ Chart mit Kerzen und Volumen, neue Wochenansicht 1W, 5J zeigt Jahre, 1J Monate. Preisskala links, Einstieg lässt sich wie SL und TP mit dem Finger ziehen.",
            "💱 Neu in den Einstellungen: „Währung der Rechner“ (EUR, USD, CAD, CHF, GBP, USDT) – damit starten alle Rechner. Bei „Beträge aus + Kurse“ verbirgt der Hebel-Chart auch die Kurse."],
+  "0.99": ["🕯️ „📍 Mein Trade“ mit Kerzen: auf der Detailseite jeder Position 15m, 1h, 4h oder 1D wählen – mit Volumen, vor- und nachbörslich, bei vielen Kerzen zum Wischen. 4-Stunden-Kerzen baut die App aus Stundenkerzen. Die Linie bleibt wählbar.", "🌙 Nasdaq handelt jetzt fast rund um die Uhr (23/5, Nachtsitzung 21–4 Uhr New Yorker Zeit). Bei US-Aktien zeigen 15m, 1h und 4h die Nachtsitzung als hohle Kerzen (Nasdaq-Minutenkurse, ohne Volumen). Jede einmal geladene Nacht merkt sich die App.", "🎲 Optionsmarkt im Detail von US-Aktien, US-ETFs, BTC und ETH (bei Turbos und Knock-outs der Basiswert): Calls gegen Puts nach offenen Kontrakten, Put/Call-Verhältnis, Max Pain, erwartete Bewegung bis zum nächsten Verfall und die Basispreise mit den meisten Calls und Puts – öffentliche Daten von Nasdaq bzw. Deribit, nur auf Knopfdruck."],
   "0.98": ["📈 Gewinn-Kalender: Tag antippen → bei jedem Verkauf „📈 Chart“ zeigt den ganzen Trade mit ▲ Einstieg und ▼ Ausstieg, Kerzen und Volumen. Mit Uhrzeit (Trade-Republic-Export) 1 Stunde davor bis 1 Stunde danach in 5-Minuten-Kerzen, Zeitfenster wählbar. Schon importierte Trades bekommen die Uhrzeit beim nächsten Einlesen des Exports.", "💜 Credits neu geordnet: Team, Inspiration, Nützliche Webseiten, Fremde Bausteine & Daten, Unterstützen.", "🧾 Steuer-Übersicht: deutlich als ungefähre Übersicht ohne Gewähr gekennzeichnet."],
   "0.97": ["🧹 Kleine Aufräumarbeit im Code, sonst wie 0.96."],
   "0.96": ["🔎 Neu: „Nützliche Webseiten“ für die eigene Recherche – Heatmaps, Fear & Greed, Kurse, Termine, Kennzahlen, ETFs und Pflichtmeldungen. Zu finden unter Mehr, in den Einstellungen und bei den Credits.", "⭐ Shoutout an stocknest.app: Aktien vergleichen, DCF-Bewertung und Screener – kostenlos, ohne Anmeldung."],
@@ -4443,16 +4446,30 @@ function tradeBuchungen(id, liste = D.buchungen) {
   }
   return runde.length ? runde : letzte;
 }
+// 0.99 (Wunsch 07.12.): Kerzen 15m / 1h / 4h / 1D statt nur Linie - [Name, Sekunden, Yahoo-Intervall, erlaubte Zeitraeume, Vorgabe].
+// Yahoo: 15-Min.-Kerzen nur die letzten 60 Tage, Stundenkerzen ca. 2 Jahre; 4h gibt es dort nicht -> aus Stundenkerzen gebuendelt.
+const TRADE_KERZEN = { linie: ["Linie"], "15m": ["15m", 900, "15m", ["1t", "1w", "1m"], "1w"], "1h": ["1h", 3600, "60m", ["1t", "1w", "1m", "3m", "6m", "1j"], "1m"],
+  "4h": ["4h", 14400, "60m", ["1w", "1m", "3m", "6m", "1j"], "3m"], "1d": ["1D"] };
+const TRADE_TAGE = { "1t": 4, "1w": 7, "1m": 31, "3m": 92, "6m": 183, "1j": 366 };
+const tradeKerze = (id) => TRADE_KERZEN[ui.tradeK?.[id]] ? ui.tradeK[id] : "1d";
+const tradeIntraday = (k) => !!TRADE_KERZEN[k]?.[1];
+const tradeSchluessel = (ticker, z, k) => tradeIntraday(k) ? `${ticker}|${z}|${k}` : `${ticker}|${z}`;
+const tradeZLabel = (z) => z === "1t" ? "1T" : HEBEL_ZEITRAEUME[z][0];
 function tradeZeitraum(id, erster) {
-  const z = ui.tradeZ?.[id];
+  const z = ui.tradeZ?.[id], k = tradeKerze(id);
+  if (tradeIntraday(k)) return TRADE_KERZEN[k][3].includes(z) ? z : TRADE_KERZEN[k][4];
   if (TRADE_ZEITRAEUME.includes(z)) return z;
   const tage = erster ? (Date.parse(heute()) - Date.parse(erster)) / 864e5 : 9999;
   return tage <= 25 ? "1m" : tage <= 85 ? "3m" : tage <= 175 ? "6m" : tage <= 360 ? "1j" : "5j";
 }
 /** Kursreihe [[JJJJ-MM-TT, Kurs in Chart-Einheit]]: geladene Tageskurse, sonst gespeicherte Wochenkurse, sonst eigene Ausführungen. */
-function tradeReihe(i, q, z, buch) {
-  const geladen = q.ticker && ui.tradeVerlauf?.[q.ticker + "|" + z];
-  if (geladen?.length > 1) return { punkte: geladen.map(([t, c]) => [t, c * q.f]), art: "Tageskurse" };
+function tradeReihe(i, q, z, buch, k = "1d") {
+  const geladen = q.ticker && ui.tradeVerlauf?.[tradeSchluessel(q.ticker, z, k)];
+  const mal = (v) => v == null ? null : v * q.f;
+  // 0.99: [Zeit, Schluss, Eroeffnung, Hoch, Tief, Volumen, Nacht] - Kerzen in der Chart-Einheit
+  if (Array.isArray(geladen) && geladen.length > 1) return { punkte: geladen.map((p) => [p[0], p[1] * q.f, mal(p[2]), mal(p[3]), mal(p[4]), p[5] ?? null, p[6] ? 1 : 0]),
+    art: tradeIntraday(k) ? "Kerzen" : z === "5j" ? "Wochenkurse" : "Tageskurse" };
+  if (tradeIntraday(k)) return { punkte: [], art: "", leer: geladen === "leer" };
   if (q.basis) return { punkte: [], art: "" };
   const ab = buch[0]?.datum || "0000";
   const tag = (ts) => new Date(ts * 1000).toISOString().slice(0, 10);
@@ -4463,14 +4480,94 @@ function tradeReihe(i, q, z, buch) {
   if (i.kurs > 0) eigen.push([heute(), +i.kurs]);
   return { punkte: eigen, art: "eigene Ausführungen" };
 }
-async function tradeLaden(ticker, z) {
+async function tradeLaden(ticker, z, k = "1d", nacht = null) {
   if (!ticker) return;
-  const key = ticker + "|" + z;
+  const key = tradeSchluessel(ticker, z, k), iv = TRADE_KERZEN[k]?.[2];
   (ui.tradeLaedt ||= {})[key] = true;
-  const v = (await zeitraumHolen(ticker, z))?.chart?.result?.[0];
-  const c = v?.indicators?.quote?.[0]?.close || [], ts = v?.timestamp || [];
-  const p = ts.map((x, n) => [new Date(x * 1000).toISOString().slice(0, 10), c[n]]).filter((x) => x[1] != null);
-  if (p.length > 1) { (ui.tradeVerlauf ||= {})[key] = p; zeichnen(); }
+  let anfrage = z, von = 0;
+  if (iv) { const bis = Math.floor(Date.now() / 1000); von = bis - TRADE_TAGE[z] * 86400; anfrage = `p${von}-${bis}-${iv}`; }
+  const [v] = await Promise.all([zeitraumHolen(ticker, anfrage).then((a) => a?.chart?.result?.[0]), iv && nacht ? nachtLaden(nacht) : null]);
+  const q = v?.indicators?.quote?.[0] || {}, ts = v?.timestamp || [], c = q.close || [];
+  let p;
+  if (iv) {
+    let kz = ts.map((t, n) => [t, q.open?.[n], q.high?.[n], q.low?.[n], c[n], q.volume?.[n] ?? null, 0]).filter((x) => x.slice(1, 5).every((w) => w != null && w > 0));
+    if (nacht) kz = nachtDazu(kz, nacht.sym, TRADE_KERZEN[k][2] === "15m" ? 900 : 3600, von);
+    if (k === "4h") kz = kerzenBuendeln(kz, 14400, +v?.meta?.gmtoffset || 0);
+    if (z === "1t" && kz.length) { const ab = kz.at(-1)[0] - 86400; kz = kz.filter((x) => x[0] > ab); }
+    p = kz.map((x) => [new Date(x[0] * 1000).toISOString().slice(0, 16), x[4], x[1], x[2], x[3], x[5], x[6]]);
+  } else {
+    p = ts.map((x, n) => [new Date(x * 1000).toISOString().slice(0, 10), c[n], q.open?.[n] ?? null, q.high?.[n] ?? null, q.low?.[n] ?? null, q.volume?.[n] ?? null]).filter((x) => x[1] != null);
+  }
+  (ui.tradeVerlauf ||= {})[key] = p.length > 1 ? p : "leer";
+  zeichnen();
+}
+/** 0.99: Kerzen [Sek, O, H, T, S, Vol, Nacht] zu groesseren buendeln (4h aus 1h, 1h aus 15m). off = Sekunden zur Ortszeit der Boerse
+ *  (Yahoo meta.gmtoffset), damit z. B. 16:00 New York eine Grenze ist. Eroeffnung der ersten, Schluss der letzten, Hoch/Tief/Volumen ueber alle. */
+function kerzenBuendeln(k, sek, off = 0) {
+  const aus = [];
+  for (const c of k) {
+    const start = Math.floor((c[0] + off) / sek) * sek - off, l = aus.at(-1);
+    if (l && l[0] === start) {
+      l[2] = Math.max(l[2], c[2]); l[3] = Math.min(l[3], c[3]); l[4] = c[4];
+      if (c[5] != null) l[5] = (l[5] || 0) + c[5];
+      l[6] = l[6] && c[6] ? 1 : 0;
+    } else aus.push([start, c[1], c[2], c[3], c[4], c[5] ?? null, c[6] ? 1 : 0]);
+  }
+  return aus;
+}
+// ------------------------------------------------------------ 0.99: Nachtsitzung Nasdaq 23/5 (seit 06.12.2026, 21:00-04:00 New Yorker Zeit)
+// Yahoo liefert die Nacht nicht. Nasdaq zeigt die laufende Sitzung als Minutenkurse (ohne Volumen, Zeit = New Yorker Uhrzeit, als waere es UTC).
+// Die App baut daraus 15-Min.-Kerzen und merkt sich die Nacht-Kerzen (S.nachtKerzen, 62 Tage) - so bleiben auch vergangene Naechte im Chart.
+function nyWand(ms) {
+  const t = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).formatToParts(new Date(ms));
+  const g = (n) => +t.find((x) => x.type === n).value;
+  return Date.UTC(g("year"), g("month") - 1, g("day"), g("hour") % 24, g("minute"), g("second"));
+}
+/** Nasdaq-Zeitstempel (New Yorker Wanduhr als UTC-ms) -> echte UTC-ms (Sommer-/Winterzeit richtig). */
+function nasdaqZeit(x) { let u = x + 5 * 3600e3; for (let n = 0; n < 2; n++) u = x - (nyWand(u) - u); return u; }
+const nyStunde = (sek) => new Date(nyWand(sek * 1000)).getUTCHours();
+const istNacht = (sek) => { const h = nyStunde(sek); return h >= 20 || h < 4; };
+/** Symbol fuer Nasdaq: nur US-Werte (Ticker ohne Boersen-Endung), kein Krypto/Index/Devise. */
+function nasdaqSymbol(i, ticker) {
+  const t = String(ticker || "").toUpperCase();
+  if (!t || i?.art === "Krypto" || !/^[A-Z]{1,5}(-[A-Z])?$/.test(t)) return null;
+  return { sym: t.replace("-", "."), klasse: i?.art === "ETF" ? "e" : "s" };
+}
+function optionenHolen(art, sym) {
+  if (!APP || !APP.optionen) return Promise.resolve(null);
+  return new Promise((ok) => {
+    const id = Math.random().toString(36).slice(2).replace(/[^a-z0-9]/g, "");
+    kursWarten[id] = ok; APP.optionen(art, sym, id); setTimeout(() => window.kursAntwort(id, ""), 25000);
+  });
+}
+/** Minutenkurse der Nasdaq-Sitzung -> [[Sek, Kurs]] in echter UTC-Zeit. */
+function nasdaqMinuten(j) {
+  const ch = j?.data?.chart;
+  return Array.isArray(ch) ? ch.filter((p) => p && p.x > 0 && +p.y > 0).map((p) => [Math.round(nasdaqZeit(+p.x) / 1000), +p.y]) : [];
+}
+/** Nacht-Minuten (20:00-04:00 New York) zu 15-Min.-Kerzen und in S.nachtKerzen[sym] einsortieren. */
+function nachtMerken(sym, minuten) {
+  const neu = kerzenBuendeln(minuten.filter((m) => istNacht(m[0])).map(([t, v]) => [t, v, v, v, v, null, 1]), 900);
+  if (!neu.length) return 0;
+  const alt = (S.nachtKerzen ||= {})[sym] || [], m = new Map(alt.map((c) => [c[0], c])), grenze = Date.now() / 1000 - 62 * 86400;
+  for (const c of neu) m.set(c[0], c.slice(0, 5));
+  S.nachtKerzen[sym] = [...m.values()].filter((c) => c[0] >= grenze).sort((a, b) => a[0] - b[0]);
+  sichern();
+  return neu.length;
+}
+async function nachtLaden(n) {
+  if (!n?.sym || !APP?.optionen) return;
+  let j = await optionenHolen("nacht_" + n.klasse, n.sym);
+  if (!Array.isArray(j?.data?.chart)) j = await optionenHolen("nacht_" + (n.klasse === "e" ? "s" : "e"), n.sym);
+  nachtMerken(n.sym, nasdaqMinuten(j));
+}
+/** Nacht-Kerzen dort einfuegen, wo Yahoo nichts hat (gleiche Kerzengroesse, ab von). */
+function nachtDazu(kz, sym, sek, von = 0) {
+  const nk = (S.nachtKerzen?.[sym] || []).filter((c) => c[0] >= von).map((c) => [c[0], c[1], c[2], c[3], c[4], null, 1]);
+  if (!nk.length) return kz;
+  const belegt = new Set(kz.map((c) => Math.floor(c[0] / sek)));
+  const dazu = kerzenBuendeln(nk, sek).filter((c) => !belegt.has(Math.floor(c[0] / sek)));
+  return dazu.length ? [...kz, ...dazu].sort((a, b) => a[0] - b[0]) : kz;
 }
 /** Was die Position bei einem Kurs v (Chart-Einheit) wert wäre. */
 function tradeBeiKurs(p, i, v) {
@@ -4492,10 +4589,12 @@ function tradeJetzt(p, i) {
   return i.kurs > 0 ? +i.kurs : null;
 }
 function tradeDaten(p, i, id) {
-  const q = tradeQuelle(i), buch = tradeBuchungen(id), z = tradeZeitraum(id, buch.find((b) => b.typ === "kauf")?.datum);
-  const r = tradeReihe(i, q, z, buch), pk = r.punkte, jetzt = tradeJetzt(p, i);
+  const q = tradeQuelle(i), buch = tradeBuchungen(id), z = tradeZeitraum(id, buch.find((b) => b.typ === "kauf")?.datum), kerze = tradeKerze(id);
+  const r = tradeReihe(i, q, z, buch, kerze), pk = r.punkte, jetzt = tradeJetzt(p, i);
   const wertAm = (tag) => { let w = null; for (const [t, c] of pk) { if (t <= tag) w = c; else break; } return w ?? pk[0]?.[1] ?? null; };
-  const marken = buch.filter((b) => !pk.length || b.datum >= pk[0][0]).map((b) => ({ b, kauf: b.typ === "kauf", v: q.basis ? wertAm(b.datum) : +b.kurs, tag: b.datum }));
+  // 0.99: in Intraday-Kerzen mit Uhrzeit (TR-Export), sonst am Tag
+  const tagVon = (b) => tradeIntraday(kerze) && b.zeit ? new Date(b.zeit).toISOString().slice(0, 16) : b.datum;
+  const marken = buch.filter((b) => !pk.length || tagVon(b) >= pk[0][0] || tagVon(b) === pk[0][0].slice(0, 10)).map((b) => ({ b, kauf: b.typ === "kauf", v: q.basis ? wertAm(tagVon(b)) : +b.kurs, tag: tagVon(b) }));
   const linien = [];
   if (!q.basis && p.stueck > 0 && !i.ohneStueck) {
     linien.push({ t: "Ø Einstand", v: p.einstand / p.stueck, f: "var(--text)" });
@@ -4509,28 +4608,51 @@ function tradeDaten(p, i, id) {
   }
   for (const a of i.ausstieg || []) { const k = TRADE_ARTEN[a.art]; if (k && a.kurs > 0) linien.push({ t: k[1], v: a.kurs, f: k[2], strich: a.art === "stop" ? 1 : 0, plan: a.id }); }
   if (ui.tradeTipp?.id === id && ui.tradeTipp.kurs > 0) linien.push({ t: "Neu", v: ui.tradeTipp.kurs, f: "var(--warn)", strich: 1 });
-  return { q, buch, z, r, pk, jetzt, marken, linien };
+  return { q, buch, z, r, pk, jetzt, marken, linien, kerze };
 }
-function tradeSvg(x, id) {
-  const { pk, marken, linien, jetzt } = x, zu = verstecktAuch("kurse");
-  const alle = [...pk.map((p) => p[1]), ...marken.map((m) => m.v), ...linien.map((l) => l.v), ...(jetzt ? [jetzt] : [])].filter((v) => v > 0);
+function tradeSvg(x, id, bild = false) {
+  const { marken, linien, jetzt } = x, zu = verstecktAuch("kurse");
+  // 0.99: Kerzen (Eroeffnung/Hoch/Tief geladen) statt Linie; viele Kerzen -> breiter Chart zum Wischen, im Bild die letzten 90
+  const kerzen = x.kerze !== "linie" && x.pk.length > 1 && x.pk.every((p) => p[2] > 0 && p[3] > 0 && p[4] > 0);
+  const pk = bild && kerzen && x.pk.length > 90 ? x.pk.slice(-90) : x.pk;
+  const hochs = kerzen ? pk.map((p) => p[3]) : pk.map((p) => p[1]), tiefs = kerzen ? pk.map((p) => p[4]) : pk.map((p) => p[1]);
+  const alle = [...hochs, ...tiefs, ...marken.map((m) => m.v), ...linien.map((l) => l.v), ...(jetzt ? [jetzt] : [])].filter((v) => v > 0);
   if (alle.length < 2) return "";
-  const W = 340, PW = 236, H = 180, lo0 = Math.min(...alle), hi0 = Math.max(...alle), pad = (hi0 - lo0) * 0.08 || hi0 * 0.05;
+  const n = pk.length, PW = kerzen ? Math.max(236, n * 6) : 236, W = PW + 104, H = 180;
+  const mitVol = kerzen && pk.some((p) => p[5] > 0), VH = mitVol ? 26 : 0, AH = kerzen ? 13 : 0, HT = H + VH + AH;
+  const lo0 = Math.min(...alle), hi0 = Math.max(...alle), pad = (hi0 - lo0) * 0.08 || hi0 * 0.05;
   const lo = lo0 - pad, sp = hi0 - lo0 + 2 * pad, y = (v) => (H - 8 - (v - lo) / sp * (H - 16)).toFixed(1);
-  const n = pk.length, xi = (k) => (n > 1 ? k / (n - 1) * PW : PW / 2).toFixed(1);
+  const bw = kerzen ? Math.max(1, Math.min(8, PW / Math.max(n, 1) * 0.7)) : 0;
+  const xi = (k) => (n > 1 ? bw / 2 + k / (n - 1) * (PW - bw) : PW / 2).toFixed(1);
   const xTag = (tag) => { let k = pk.findIndex((p) => p[0] >= tag); if (k < 0) k = n - 1; return xi(k); };
   const z = (v) => zu ? "•••" : fZahl.format(rund(v, v >= 1000 ? 0 : v >= 100 ? 1 : v >= 1 ? 2 : 4));
   const lab = linien.map((l) => ({ l, yy: +y(l.v) })).sort((a, b) => a.yy - b.yy);
   for (let k = 1; k < lab.length; k++) if (lab[k].yy - lab[k - 1].yy < 11) lab[k].yy = lab[k - 1].yy + 11;
-  return `<svg viewBox="0 0 ${W} ${H}" width="100%" class="tradechart" data-trade-svg="${esc(id)}" data-lo="${lo}" data-sp="${sp}" data-h="${H}" data-pw="${PW}" role="img" aria-label="Mein Trade">
+  const intraday = kerzen && String(pk[0][0]).length > 10;
+  const zeitText = (t) => intraday ? new Date(t + ":00Z").toLocaleString(LOC_DATUM(), { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : hebelTagKurz(t);
+  const ortTag = (t) => intraday ? new Date(t + ":00Z").toLocaleDateString(LOC_DATUM()) : "";
+  let verlauf = "";
+  if (kerzen) {
+    const vmax = Math.max(1, ...pk.map((p) => p[5] || 0)), schritt = Math.max(1, Math.ceil(64 / (PW / n)));
+    verlauf = pk.map((p, k) => {
+      const xx = xi(k), auf = p[1] >= p[2], fa = auf ? "var(--plus)" : "var(--minus)", nacht = p[6];
+      const tag = intraday && k > 0 && ortTag(p[0]) !== ortTag(pk[k - 1][0]) ? `<line class="tagwechsel" x1="${xx}" x2="${xx}" y1="0" y2="${H + VH}" stroke="var(--leise)" stroke-width=".5" stroke-dasharray="2 3" opacity=".6"/>` : "";
+      const koerper = `<rect class="${nacht ? "nachtkerze" : "tradekerze"}" x="${(+xx - bw / 2).toFixed(1)}" width="${bw.toFixed(1)}" y="${y(Math.max(p[1], p[2]))}" height="${Math.max(0.8, Math.abs(+y(p[1]) - +y(p[2]))).toFixed(1)}" ${nacht ? `fill="none" stroke="${fa}" stroke-width=".9"` : `fill="${fa}"`}/>`;
+      const vol = mitVol && p[5] > 0 ? `<rect class="tradevolumen" x="${(+xx - bw / 2).toFixed(1)}" width="${bw.toFixed(1)}" y="${(H + VH - p[5] / vmax * (VH - 2)).toFixed(1)}" height="${(p[5] / vmax * (VH - 2)).toFixed(1)}" fill="${fa}" opacity=".35"/>` : "";
+      const achse = k % schritt === 0 && k < n - 2 ? `<text x="${xx}" y="${HT - 2}" font-size="8" fill="var(--leise)" text-anchor="${k ? "middle" : "start"}">${zeitText(p[0])}</text>` : "";
+      return `${tag}<line x1="${xx}" x2="${xx}" y1="${y(p[3])}" y2="${y(p[4])}" stroke="${fa}" stroke-width=".9"/>${koerper}${vol}${achse}`;
+    }).join("");
+  } else if (n > 1) verlauf = `<polyline points="${pk.map((p, k) => `${xi(k)},${y(p[1])}`).join(" ")}" fill="none" stroke="var(--akzent)" stroke-width="1.6"/>`;
+  const svg = `<svg viewBox="0 0 ${W} ${HT}" width="${bild || PW <= 236 ? "100%" : (W / 340 * 100).toFixed(1) + "%"}" class="tradechart${kerzen ? " mitkerzen" : ""}" data-trade-svg="${esc(id)}" data-lo="${lo}" data-sp="${sp}" data-h="${H}" data-ht="${HT}" data-w="${W}" data-pw="${PW}" role="img" aria-label="Mein Trade">
     <rect x="0" y="0" width="${PW}" height="${H}" fill="transparent"/>
     ${linien.map((l) => `<line x1="0" x2="${PW}" y1="${y(l.v)}" y2="${y(l.v)}" stroke="${l.f}" stroke-width="1.3" ${l.strich ? 'stroke-dasharray="4 3"' : ""}/>`).join("")}
-    ${n > 1 ? `<polyline points="${pk.map((p, k) => `${xi(k)},${y(p[1])}`).join(" ")}" fill="none" stroke="var(--akzent)" stroke-width="1.6"/>` : ""}
+    ${verlauf}
     ${marken.filter((m) => m.v > 0).map((m) => { const cx = +(n > 1 ? xTag(m.tag) : PW / 2), cy = +y(m.v);
-      return m.kauf ? `<path d="M${cx - 5},${cy + 8} L${cx + 5},${cy + 8} L${cx},${cy} Z" fill="var(--plus)"/>` : `<path d="M${cx - 5},${cy - 8} L${cx + 5},${cy - 8} L${cx},${cy} Z" fill="var(--minus)"/>`; }).join("")}
+      return m.kauf ? `<path class="trademarke-kauf" d="M${cx - 5},${cy + 8} L${cx + 5},${cy + 8} L${cx},${cy} Z" fill="var(--plus)" stroke="var(--grund, #000)" stroke-width=".7"/>` : `<path class="trademarke-verkauf" d="M${cx - 5},${cy - 8} L${cx + 5},${cy - 8} L${cx},${cy} Z" fill="var(--minus)" stroke="var(--grund, #000)" stroke-width=".7"/>`; }).join("")}
     ${jetzt ? `<circle cx="${PW}" cy="${y(jetzt)}" r="3.5" fill="var(--akzent)"/>` : ""}
     ${lab.map(({ l, yy }) => `<text x="${PW + 5}" y="${(yy + 3.5).toFixed(1)}" font-size="9.5" fill="${l.f}">${l.t} ${z(l.v)}</text>`).join("")}
   </svg>`;
+  return !bild && PW > 236 ? `<div class="trade-scroll" data-trade-scroll="${esc(id)}">${svg}</div>` : svg;
 }
 // ------------------------------------------------------------ 0.98 (Wunsch 04.12., Check 06.12.): abgeschlossener Trade im Gewinn-Kalender als Chart
 // Verkauf im Tagesdetail -> „📈 Chart“: die ganze Runde (Bestand von 0 bis wieder 0) mit ▲ Kauf / ▼ Verkauf.
@@ -4641,16 +4763,21 @@ function gvTradeKarte(tag, liste) {
 
 function tradeChartKarte(p, i, id) {
   if (!p) return "";
-  const x = tradeDaten(p, i, id), { q, z, r, jetzt } = x, key = q.ticker + "|" + z;
-  if (APP && q.ticker && !ui.tradeVerlauf?.[key] && !ui.tradeLaedt?.[key]) setTimeout(() => tradeLaden(q.ticker, z), 0);
+  const x = tradeDaten(p, i, id), { q, z, r, jetzt, kerze } = x, key = tradeSchluessel(q.ticker, z, kerze), intra = tradeIntraday(kerze);
+  const nacht = intra ? nasdaqSymbol(q.basis ? { art: "Aktie" } : i, q.ticker) : null;
+  if (APP && q.ticker && !ui.tradeVerlauf?.[key] && !ui.tradeLaedt?.[key]) setTimeout(() => tradeLaden(q.ticker, z, kerze, nacht), 0);
   const svg = tradeSvg(x, id), zu = verstecktAuch("kurse");
+  // 0.99: Wischposition des breiten Kerzen-Charts halten (sonst springt er bei jedem Neuzeichnen)
+  if (svg.startsWith('<div class="trade-scroll"')) setTimeout(() => { const el = document.querySelector(`[data-trade-scroll="${CSS.escape(id)}"]`);
+    if (el && !el.dataset.gesetzt) { el.dataset.gesetzt = 1; const w = ui.tradeScroll?.[id + "|" + key]; el.scrollLeft = w == null ? el.scrollWidth : w; } }, 0);
+  const nNacht = x.pk.filter((p) => p[6]).length;
   const kz = (v) => v == null || !(v > 0) ? "–" : zu ? "•••" : fZahl.format(rund(v, v >= 100 ? 2 : 4)) + (q.einheit ? " " + q.einheit : "");
   const abst = (v) => jetzt > 0 && v > 0 ? pct((v / jetzt - 1) * 100) : "–";
   const plan = i.ausstieg || [], t = ui.tradeTipp?.id === id ? ui.tradeTipp : null;
   const bei = (v) => tradeBeiKurs(p, i, v);
   const erst = x.buch.find((b) => b.typ === "kauf");
   const seit = erst && jetzt > 0 && x.marken[0]?.v > 0 ? (jetzt / x.marken[0].v - 1) * 100 : null;
-  const hoch = x.pk.length ? Math.max(...x.pk.map((p) => p[1])) : null, tief = x.pk.length ? Math.min(...x.pk.map((p) => p[1])) : null;
+  const hoch = x.pk.length ? Math.max(...x.pk.map((p) => p[3] > 0 ? p[3] : p[1])) : null, tief = x.pk.length ? Math.min(...x.pk.map((p) => p[4] > 0 ? p[4] : p[1])) : null;
   const zeile = (a) => { const k = TRADE_ARTEN[a.art], g = bei(a.kurs);
     return `<tr><td>${k[0]} <span>${k[1]}</span></td><td>${kz(a.kurs)}<br><small>${abst(a.kurs)}</small></td>
       <td class="${vz(g?.gv)}-t">${g ? eurVz(g.gv) : "–"}${g?.ko ? '<br><small class="minus-t">💥 Knock-out</small>' : ""}</td>
@@ -4661,9 +4788,12 @@ function tradeChartKarte(p, i, id) {
   const tg = t ? bei(t.kurs) : null;
   return `<h2>📍 Mein Trade</h2>
     <section class="karte" id="trade-karte">
-      <div class="reiter zeitraum" style="margin:0 0 6px">${TRADE_ZEITRAEUME.map((k) => `<button type="button" data-trade-z="${k}" data-trade-id="${esc(id)}" class="${z === k ? "aktiv" : ""}">${HEBEL_ZEITRAEUME[k][0]}</button>`).join("")}</div>
-      ${svg || `<p class="klein">${q.basis ? (q.ticker ? "Kurse des Basiswerts werden geladen …" : "Für den Chart fehlt der Basiswert – unten bei „🎯 Hebelprodukt“ „Daten holen“ tippen.") : "Noch keine Kurse – „Kurse & Daten aktualisieren“."}</p>`}
-      ${svg ? `<p class="klein" style="margin:2px 0 0"><span>${q.basis ? "Basiswert" : "Kurs"}</span> · <span>${r.art}</span> · <span>▲ Kauf · ▼ Verkauf · Linie antippen = eigene Marke</span></p>` : ""}
+      <div class="reiter zeitraum trade-kerzen" style="margin:0 0 4px">🕯️ ${Object.entries(TRADE_KERZEN).map(([k, [t]]) => `<button type="button" data-trade-k="${k}" data-trade-id="${esc(id)}" class="${kerze === k ? "aktiv" : ""}">${t}</button>`).join("")}</div>
+      <div class="reiter zeitraum" style="margin:0 0 6px">${(intra ? TRADE_KERZEN[kerze][3] : TRADE_ZEITRAEUME).map((k) => `<button type="button" data-trade-z="${k}" data-trade-id="${esc(id)}" class="${z === k ? "aktiv" : ""}">${tradeZLabel(k)}</button>`).join("")}</div>
+      ${svg || `<p class="klein">${!q.ticker ? (q.basis ? "Für den Chart fehlt der Basiswert – unten bei „🎯 Hebelprodukt“ „Daten holen“ tippen." : "Noch keine Kurse – „Kurse & Daten aktualisieren“.")
+        : intra && r.leer ? "Für diesen Zeitraum liefert die Kursquelle keine Kerzen. 15-Min.-Kerzen gibt es nur für die letzten 60 Tage, Stundenkerzen für etwa 2 Jahre."
+        : intra && !APP ? "Kerzen gibt es nur in der App mit Internet." : q.basis || intra ? "Kerzen werden geladen …" : "Noch keine Kurse – „Kurse & Daten aktualisieren“."}</p>`}
+      ${svg ? `<p class="klein" style="margin:2px 0 0"><span>${q.basis ? "Basiswert" : "Kurs"}</span> · <span>${intra ? { "15m": "15-Min.-Kerzen", "1h": "Stundenkerzen", "4h": "4-Std.-Kerzen" }[kerze] + " (mit vor- und nachbörslich)" : kerze === "1d" && x.pk.every((p) => p[2] > 0) ? (z === "5j" ? "Wochenkerzen" : "Tageskerzen") : r.art}</span>${nNacht ? ` · <span>hohl = Nachtsitzung Nasdaq (ohne Volumen)</span>` : ""} · <span>▲ Kauf · ▼ Verkauf · Linie antippen = eigene Marke</span></p>` : ""}
       <div class="kennzahlen">
         ${erst ? `<div><small>Erster Kauf</small><b>${esc(datumKurz(erst.datum))}</b></div>` : ""}
         ${seit != null ? `<div><small>${q.basis ? "Basiswert seit Kauf" : "Kurs seit Kauf"}</small><b class="${vz(seit)}-t">${pct(seit)}</b></div>` : ""}
@@ -4720,7 +4850,7 @@ function tradeText(id) {
 async function tradeBild(id) {
   const i = tradeInstrument(id), p = tradePosition(id); if (!i || !p) return;
   try {
-    const x = tradeDaten(p, i, id), box = document.createElement("div"); box.innerHTML = tradeSvg(x, id);
+    const x = tradeDaten(p, i, id), box = document.createElement("div"); box.innerHTML = tradeSvg(x, id, true);
     const svg = box.querySelector("svg"); if (!svg) return meldung("Noch keine Kurse für ein Bild.");
     const cs = getComputedStyle(document.documentElement), farbe = (v, s) => cs.getPropertyValue(v).trim() || s;
     const W = 1080, P = 48, vb = svg.viewBox.baseVal, chartH = Math.round((W - 2 * P) * vb.height / vb.width), bild = new Image();
@@ -4746,13 +4876,15 @@ document.addEventListener("click", (ev) => {
   const t = (s) => ev.target.closest?.(s);
   let x;
   if ((x = t("[data-trade-svg]"))) {
-    const r = x.getBoundingClientRect(), H = +x.dataset.h, vy = (ev.clientY - r.top) / r.height * H, vx = (ev.clientX - r.left) / r.width * 340;
+    const r = x.getBoundingClientRect(), H = +x.dataset.h, vy = (ev.clientY - r.top) / r.height * (+x.dataset.ht || H), vx = (ev.clientX - r.left) / r.width * (+x.dataset.w || 340);
+    if (vy > H) return;
     if (!(r.height > 0) || vx > +x.dataset.pw + 4) return;
     const v = +x.dataset.lo + (H - 8 - vy) / (H - 16) * +x.dataset.sp;
     if (v > 0) { ui.tradeTipp = { id: x.dataset.tradeSvg, kurs: v }; zeichnen(); }
     return;
   }
   if ((x = t("[data-trade-z]"))) { (ui.tradeZ ||= {})[x.dataset.tradeId] = x.dataset.tradeZ; return zeichnen(); }
+  if ((x = t("[data-trade-k]"))) { (ui.tradeK ||= {})[x.dataset.tradeId] = x.dataset.tradeK; return zeichnen(); }   // 0.99 Kerzenart
   if ((x = t("[data-trade-abbruch]"))) { ui.tradeTipp = null; return zeichnen(); }
   if ((x = t("[data-trade-setzen]"))) {
     const id = x.dataset.tradeId, i = tradeInstrument(id), f = document.querySelector(`[data-trade-kurs="${CSS.escape(id)}"]`);
@@ -4787,3 +4919,164 @@ document.addEventListener("change", (ev) => {
   const f = ev.target.closest?.("[data-trade-kurs]"); if (!f || !ui.tradeTipp) return;
   const v = zahl(f.value); if (v > 0) { ui.tradeTipp.kurs = v; zeichnen(); }
 });
+
+// 0.99: Wischposition breiter Kerzen-Charts merken (je Position, Zeitraum und Kerzenart)
+document.addEventListener("scroll", (ev) => {
+  const el = ev.target;
+  if (!el?.dataset?.tradeScroll) return;
+  const id = el.dataset.tradeScroll, i = tradeInstrument(id); if (!i) return;
+  const x = tradeQuelle(i), k = tradeKerze(id), z = tradeZeitraum(id, tradeBuchungen(id).find((b) => b.typ === "kauf")?.datum);
+  (ui.tradeScroll ||= {})[id + "|" + tradeSchluessel(x.ticker, z, k)] = el.scrollLeft >= el.scrollWidth - el.clientWidth - 4 ? null : el.scrollLeft;
+}, true);
+
+// ------------------------------------------------------------ 0.99 (Wunsch 07.12., Beta-Liste 18.11.): Optionsmarkt je Wert
+// Nur auf Knopfdruck, nur oeffentliche Marktdaten ohne Konto: Nasdaq-Optionskette (US-Aktien/ETFs, verzoegert, naechste 45 Tage)
+// bzw. Deribit (BTC/ETH). Turbo/Knock-out: Optionen des Basiswerts. Calls gegen Puts nach offenen Kontrakten (Open Interest) und Handel,
+// Put/Call-Verhaeltnis, Max Pain und erwartete Bewegung (Straddle am Geld) bis zum naechsten Verfall. Reine Information, kein Signal.
+const OPT_MONATE = { january: 1, february: 2, march: 3, april: 4, may: 5, june: 6, july: 7, august: 8, september: 9, october: 10, november: 11, december: 12,
+  JAN: 1, FEB: 2, MAR: 3, APR: 4, MAY: 5, JUN: 6, JUL: 7, AUG: 8, SEP: 9, OCT: 10, NOV: 11, DEC: 12 };
+const optZahl = (v) => { const n = parseFloat(String(v ?? "").replace(/[$,\s]/g, "")); return isFinite(n) ? n : null; };
+const optMitte = (bid, ask, last) => bid > 0 && ask > 0 ? (bid + ask) / 2 : last > 0 ? last : null;
+function optionsZiel(i) {
+  if (!i) return null;
+  const k = kryptoKuerzel(i);
+  if (k) return ["BTC", "ETH"].includes(k) ? { quelle: "deribit", sym: k } : null;
+  const hebel = typeof istHebelBestand === "function" && istHebelBestand(i);
+  const n = nasdaqSymbol(hebel ? { art: "Aktie" } : i, hebel ? i.derivat?.basisTicker : i.ticker);
+  return n ? { quelle: "nasdaq", sym: n.sym, klasse: n.klasse, basis: hebel } : null;
+}
+/** Gemeinsame Auswertung: liste = [{ datum, strike, call, oi, vol, mitte }] */
+function optionsAuswerten(liste, spot, heuteIso) {
+  if (!liste.length || !(spot > 0)) return null;
+  const sum = (f) => liste.filter(f).reduce((a, o) => a + (o.oi || 0), 0), sumV = (f) => liste.filter(f).reduce((a, o) => a + (o.vol || 0), 0);
+  const oiC = sum((o) => o.call), oiP = sum((o) => !o.call), volC = sumV((o) => o.call), volP = sumV((o) => !o.call);
+  const daten = [...new Set(liste.map((o) => o.datum))].sort();
+  const naechst = daten.find((d) => d > heuteIso) || null;
+  let verfall = null;
+  if (naechst) {
+    const v = liste.filter((o) => o.datum === naechst), ks = [...new Set(v.map((o) => o.strike))].sort((a, b) => a - b);
+    let mp = null, best = Infinity;
+    for (const K of ks) {
+      const zahlung = v.reduce((a, o) => a + (o.oi || 0) * Math.max(0, o.call ? K - o.strike : o.strike - K), 0);
+      if (zahlung < best) { best = zahlung; mp = K; }
+    }
+    let atm = null;
+    for (const K of ks) if (atm == null || Math.abs(K - spot) < Math.abs(atm - spot)) atm = K;
+    const c = v.find((o) => o.call && o.strike === atm), p = v.find((o) => !o.call && o.strike === atm);
+    const move = c?.mitte > 0 && p?.mitte > 0 ? c.mitte + p.mitte : null;
+    verfall = { datum: naechst, maxPain: mp, atm, move, movePct: move ? move / spot * 100 : null,
+                oiC: v.filter((o) => o.call).reduce((a, o) => a + (o.oi || 0), 0), oiP: v.filter((o) => !o.call).reduce((a, o) => a + (o.oi || 0), 0) };
+  }
+  const jeStrike = new Map();
+  for (const o of liste) { const e = jeStrike.get(o.strike) || [o.strike, 0, 0]; e[o.call ? 1 : 2] += o.oi || 0; jeStrike.set(o.strike, e); }
+  const alle = [...jeStrike.values()];
+  const top = (k) => alle.filter((e) => e[k] > 0).sort((a, b) => b[k] - a[k] || a[0] - b[0]).slice(0, 3).map((e) => [e[0], e[k]]);
+  const balken = alle.filter((e) => Math.abs(e[0] / spot - 1) <= 0.15 && (e[1] || e[2])).sort((a, b) => Math.abs(a[0] - spot) - Math.abs(b[0] - spot)).slice(0, 40).sort((a, b) => a[0] - b[0]);
+  return { spot, oiC, oiP, volC, volP, verfall, topC: top(1), topP: top(2), balken, verfaelle: daten.length, von: daten[0], bis: daten.at(-1) };
+}
+/** Nasdaq-Optionskette (api.nasdaq.com …/option-chain) -> Auswertung. */
+function optionenNasdaq(j, heuteIso) {
+  const rows = j?.data?.table?.rows;
+  if (!Array.isArray(rows) || !rows.length) return null;
+  const spot = optZahl(String(j.data.lastTrade || "").match(/\$\s*([\d,.]+)/)?.[1]);
+  let datum = null; const liste = [];
+  for (const r of rows) {
+    if (r.expirygroup) { const m = String(r.expirygroup).match(/([A-Za-z]+)\s+(\d{1,2}),\s*(\d{4})/); datum = m && OPT_MONATE[m[1].toLowerCase()] ? `${m[3]}-${String(OPT_MONATE[m[1].toLowerCase()]).padStart(2, "0")}-${m[2].padStart(2, "0")}` : null; continue; }
+    const k = optZahl(r.strike);
+    if (!datum || !(k > 0)) continue;
+    liste.push({ datum, strike: k, call: true, oi: optZahl(r.c_Openinterest) || 0, vol: optZahl(r.c_Volume) || 0, mitte: optMitte(optZahl(r.c_Bid), optZahl(r.c_Ask), optZahl(r.c_Last)) });
+    liste.push({ datum, strike: k, call: false, oi: optZahl(r.p_Openinterest) || 0, vol: optZahl(r.p_Volume) || 0, mitte: optMitte(optZahl(r.p_Bid), optZahl(r.p_Ask), optZahl(r.p_Last)) });
+  }
+  const e = optionsAuswerten(liste, spot, heuteIso);
+  return e && Object.assign(e, { quelle: "Nasdaq", einheit: "$", oiEinheit: "Kontrakte" });
+}
+/** Deribit get_book_summary_by_currency (kind=option) -> Auswertung (Mengen in BTC/ETH, Preise in US-Dollar). */
+function optionenDeribit(j, heuteIso) {
+  const res = j?.result;
+  if (!Array.isArray(res) || !res.length) return null;
+  const spot = +res.find((o) => o.estimated_delivery_price > 0)?.estimated_delivery_price || null;
+  const liste = [];
+  for (const o of res) {
+    const m = String(o.instrument_name || "").match(/^[A-Z]+-(\d{1,2})([A-Z]{3})(\d{2})-(\d+(?:d\d+)?)-([CP])$/);
+    if (!m || !OPT_MONATE[m[2]]) continue;
+    const datum = `20${m[3]}-${String(OPT_MONATE[m[2]]).padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+    liste.push({ datum, strike: +m[4].replace("d", "."), call: m[5] === "C", oi: +o.open_interest || 0, vol: +o.volume || 0, mitte: o.mark_price > 0 && spot ? o.mark_price * spot : null });
+  }
+  const e = optionsAuswerten(liste, spot, heuteIso);
+  return e && Object.assign(e, { quelle: "Deribit", einheit: "$", oiEinheit: res[0]?.base_currency || "BTC" });
+}
+async function optionsMarktLaden(iid) {
+  const i = D.instrumente[iid], zi = optionsZiel(i);
+  if (!zi) return meldung("Für diesen Wert gibt es keine Optionsdaten (nur US-Aktien und US-ETFs sowie BTC und ETH).");
+  if (!APP || !APP.optionen) return meldung("Optionsdaten gibt es ab App-Version 0.99.");
+  if (netzGesperrt()) return;
+  meldung("Lade Optionsmarkt …");
+  let e = null;
+  if (zi.quelle === "deribit") e = optionenDeribit(await optionenHolen("deribit", zi.sym), heute());
+  else {
+    let j = await optionenHolen("kette_" + zi.klasse, zi.sym);
+    if (!j?.data?.table?.rows?.length) j = await optionenHolen("kette_" + (zi.klasse === "e" ? "s" : "e"), zi.sym);
+    e = optionenNasdaq(j, heute());
+  }
+  if (!e) return meldung(`Keine Optionsdaten für ${zi.sym} – keine Verbindung oder die Quelle kennt den Wert nicht.`);
+  e.stand = new Date().toISOString(); e.sym = zi.sym;
+  (S.optionsMarkt ||= {})[zi.quelle + ":" + zi.sym] = e; sichern(); zeichnen();
+  meldung("Optionsmarkt geladen.");
+}
+/** Calls (nach oben, gruen) und Puts (nach unten, rot) je Basispreis rund um den Kurs, Linie = Kurs, gestrichelt = Max Pain. */
+function optionsBalkenSvg(m) {
+  const b = m.balken || [];
+  if (b.length < 2) return "";
+  const W = 340, H = 150, M = H / 2, max = Math.max(1, ...b.flatMap((e) => [e[1], e[2]])), lo = b[0][0], hi = b.at(-1)[0];
+  const x = (k) => 6 + (k - lo) / ((hi - lo) || 1) * (W - 12), bw = Math.max(1.5, Math.min(7, (W - 12) / b.length * 0.7)), zu = verstecktAuch("kurse");
+  const zk = (v) => zu ? "•••" : fZahl.format(rund(v, v >= 100 ? 0 : 2));
+  const sch = Math.max(1, Math.ceil(b.length / 6));
+  return `<svg viewBox="0 0 ${W} ${H + 12}" width="100%" class="optchart" role="img" aria-label="Calls und Puts je Basispreis">
+    <line x1="0" x2="${W}" y1="${M}" y2="${M}" stroke="var(--leise)" stroke-width=".6"/>
+    ${b.map((e) => `<rect class="optcall" x="${(x(e[0]) - bw / 2).toFixed(1)}" width="${bw.toFixed(1)}" y="${(M - e[1] / max * (M - 4)).toFixed(1)}" height="${(e[1] / max * (M - 4)).toFixed(1)}" fill="var(--plus)"/>`
+      + `<rect class="optput" x="${(x(e[0]) - bw / 2).toFixed(1)}" width="${bw.toFixed(1)}" y="${M}" height="${(e[2] / max * (M - 4)).toFixed(1)}" fill="var(--minus)"/>`).join("")}
+    ${m.spot >= lo && m.spot <= hi ? `<line x1="${x(m.spot).toFixed(1)}" x2="${x(m.spot).toFixed(1)}" y1="0" y2="${H}" stroke="var(--akzent)" stroke-width="1.4"/>` : ""}
+    ${m.verfall?.maxPain >= lo && m.verfall?.maxPain <= hi ? `<line x1="${x(m.verfall.maxPain).toFixed(1)}" x2="${x(m.verfall.maxPain).toFixed(1)}" y1="0" y2="${H}" stroke="var(--warn)" stroke-width="1.2" stroke-dasharray="4 3"/>` : ""}
+    ${b.filter((e, k) => k % sch === 0).map((e) => `<text x="${x(e[0]).toFixed(1)}" y="${H + 10}" font-size="8" fill="var(--leise)" text-anchor="middle">${zk(e[0])}</text>`).join("")}
+  </svg>`;
+}
+/** Karte im Detail eines Werts (US-Aktie/ETF, Hebelprodukt auf US-Basiswert, BTC/ETH). */
+function optionsMarktKarte(iid, i) {
+  const zi = optionsZiel(i);
+  if (!zi) return "";
+  const m = S.optionsMarkt?.[zi.quelle + ":" + zi.sym];
+  const knopf = `<button class="knopf klein" data-los="options-markt" data-id="${esc(iid)}">${m ? "🔄 Aktualisieren" : "🎲 Calls und Puts laden"}</button>`;
+  const quelle = zi.quelle === "deribit" ? "Deribit (BTC/ETH-Optionen)" : "Nasdaq (US-Optionen, verzögert)";
+  if (!m) return `<h2>🎲 Optionsmarkt</h2><section class="karte"><p class="klein" style="margin-top:0">Wie sich der Optionsmarkt für ${esc(zi.sym)}${zi.basis ? " (Basiswert)" : ""} aufstellt: Calls gegen Puts, Put/Call-Verhältnis, Max Pain und erwartete Bewegung bis zum nächsten Verfall – öffentliche Marktdaten von ${quelle}, nur auf Knopfdruck.</p>${knopf}</section>`;
+  const zu = verstecktAuch("kurse"), kz = (v) => v == null || !isFinite(v) ? "–" : zu ? "•••" : fZahl.format(rund(v, v >= 100 ? 2 : 4)) + " " + m.einheit;
+  const ganz = (v) => fmt({ maximumFractionDigits: m.oiEinheit === "Kontrakte" ? 0 : 1 }).format(v || 0);
+  const gesamt = m.oiC + m.oiP, cp = gesamt > 0 ? m.oiC / gesamt * 100 : 50;
+  const pc = (p, c) => c > 0 ? fZahl.format(rund(p / c, 2)) : "–";
+  const v = m.verfall, tagK = (d) => d ? `${d.slice(8, 10)}.${d.slice(5, 7)}.` : "–";
+  const liste = (l) => l.length ? l.map(([k, oi]) => `${kz(k)} <small>(${ganz(oi)})</small>`).join(" · ") : "–";
+  return `<h2>🎲 Optionsmarkt</h2>
+    <section class="karte" id="options-markt">
+      <p class="klein" style="margin-top:0"><b>${esc(zi.sym)}</b>${zi.basis ? " <span>(Basiswert)</span>" : ""} · <span>Kurs</span> ${kz(m.spot)} · <span>${m.verfaelle}</span> <span>Verfälle bis</span> ${tagK(m.bis)}</p>
+      <div class="klein"><span>Offene Kontrakte</span> (Open Interest, ${esc(m.oiEinheit === "Kontrakte" ? "Kontrakte" : m.oiEinheit)})</div>
+      <div class="opt-balken"><div style="width:${cp.toFixed(1)}%;background:var(--plus)">📈 ${ant(cp)}</div><div style="width:${(100 - cp).toFixed(1)}%;background:var(--minus)">📉 ${ant(100 - cp)}</div></div>
+      <div class="klein" style="display:flex;justify-content:space-between"><span>Calls ${ganz(m.oiC)}</span><span>Puts ${ganz(m.oiP)}</span></div>
+      <div class="kennzahlen">
+        <div><small>Put/Call offen</small><b>${pc(m.oiP, m.oiC)}</b><small>über 1 = mehr Puts</small></div>
+        <div><small>${zi.quelle === "deribit" ? "Put/Call Handel 24 Std." : "Put/Call Handel heute"}</small><b>${pc(m.volP, m.volC)}</b><small>Calls ${ganz(m.volC)} · Puts ${ganz(m.volP)}</small></div>
+        ${v ? `<div><small>Max Pain ${tagK(v.datum)}</small><b>${kz(v.maxPain)}</b><small>${m.spot > 0 && v.maxPain > 0 ? pct((v.maxPain / m.spot - 1) * 100) + " zum Kurs" : ""}</small></div>` : ""}
+        ${v?.move ? `<div><small>Erwartete Bewegung bis ${tagK(v.datum)}</small><b>± ${kz(v.move)}</b><small>± ${fPct.format(rund(v.movePct, 1))} % · ${kz(m.spot - v.move)} – ${kz(m.spot + v.move)}</small></div>` : ""}
+      </div>
+      ${optionsBalkenSvg(m)}
+      <p class="klein" style="margin:2px 0 0"><span>Grün = offene Calls, rot = offene Puts je Basispreis (±15 % um den Kurs)</span> · <span>Linie = Kurs</span>${v?.maxPain ? " · <span>gestrichelt = Max Pain</span>" : ""}</p>
+      <p class="klein" style="margin:6px 0 0"><b>Meiste offene Calls:</b> ${liste(m.topC)}<br><b>Meiste offene Puts:</b> ${liste(m.topP)}</p>
+      <details class="klein"><summary>Wie lese ich das?</summary>
+        <p>Am Optionsmarkt steht hinter jeder Option ein Käufer und ein Verkäufer – „Calls“ heißt also nicht, dass alle long sind. Üblich ist die Lesart: viele Calls = Wetten auf steigende Kurse, viele Puts = Wetten auf fallende Kurse oder Absicherung.</p>
+        <p>Put/Call-Verhältnis: Puts geteilt durch Calls. Über 1 = mehr Puts als Calls (eher vorsichtig), unter 1 = mehr Calls. Extreme Werte gelten bei manchen als Gegen-Signal.</p>
+        <p>Max Pain: der Kurs, bei dem am nächsten Verfall die meisten Optionen wertlos verfallen. Basispreise mit sehr vielen offenen Kontrakten wirken oft wie Marken, um die sich der Kurs vor dem Verfall bewegt.</p>
+        <p>Erwartete Bewegung: Preis von Call + Put am Geld (Straddle) für den nächsten Verfall – so viel Schwankung ist in den Optionspreisen eingepreist, nicht mehr.</p>
+      </details>
+      <div class="klein warn-t">⚠ Nur Orientierung, ohne Gewähr, keine Anlageberatung. Daten verzögert, offene Kontrakte meist vom Vortag.</div>
+      <div class="klein"><span>Quelle</span> <span>${quelle}</span> · <span>Stand</span> ${new Date(m.stand).toLocaleString(LOC_DATUM(), { dateStyle: "short", timeStyle: "short" })} · <span>offline gespeichert</span></div>
+      ${knopf}
+    </section>`;
+}

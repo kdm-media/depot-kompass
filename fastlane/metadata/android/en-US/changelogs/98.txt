@@ -1,0 +1,1 @@
+Profit calendar: "Chart" next to each sale shows the whole trade with entry and exit, candles and volume (with trade times from the Trade Republic export in 5-minute candles, time window selectable). Credits reorganised. Tax overview marked as an approximate overview without guarantee.

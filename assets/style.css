@@ -300,6 +300,10 @@ input[type="range"] { accent-color: var(--akzent); }
 
 /* 0.93: Positions-Chart „Mein Trade“ */
 .tradechart { cursor: crosshair; touch-action: manipulation; }
+.trade-scroll { overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; scrollbar-width: thin; }   /* 0.99 breite Kerzen-Charts wischen */
+.trade-kerzen { align-items: center; }
+.opt-balken { display: flex; height: 22px; border-radius: 6px; overflow: hidden; margin: 6px 0 2px; font-size: 12px; font-weight: 600; }   /* 0.99 Optionsmarkt */
+.opt-balken > div { display: flex; align-items: center; justify-content: center; color: #fff; min-width: 2.5em; }
 .trade-plan td { vertical-align: middle; }
 .trade-plan td:nth-child(2), .trade-plan td:nth-child(3) { text-align: right; white-space: nowrap; }
 .trade-plan td:last-child { text-align: right; white-space: nowrap; }

@@ -74,7 +74,7 @@ und **alles wird auf dem Handy gerechnet**. Kein Server, kein Konto, keine Werbu
 | **Kalender** | Monatsansicht: erhaltene Dividenden mit % auf deinen Einsatz, Käufe/Verkäufe, Ex-Tage mit Berechtigung („am Vortag im Bestand?“), Earnings, Krypto-Haltefristen, eigene Termine; Gewinn/Verlust je Tag für Daytrader |
 | **News** | Meldungen zu deinen Werten aus Google News, Yahoo und **eigenen RSS-Quellen** (z. B. Regionalzeitung) |
 | **Notizen** | Durchsuchbare Notizen und der **Hebel- und Positionsgrößen-Rechner** mit Chart: Einstieg, Knock-out, Stop, Ziel, Hebel-Schieberegler, Risiko mit/ohne Stop, Einsatz für einen festen Maximalverlust, speicherbar |
-| **Steuer** | Je Jahr: Aktien-Gewinne/-Verluste, ETF/ETC, Dividenden + Zinsen, Krypto nach FIFO (unter/über 1 Jahr, Freigrenze) |
+| **Steuer** | Ungefähre Übersicht, ohne Gewähr – je Jahr: Aktien-Gewinne/-Verluste, ETF/ETC, Dividenden + Zinsen, Krypto nach FIFO (unter/über 1 Jahr, Freigrenze) |
 | **Sachwerte** | Kamera, Laptop, Auto, physisches Gold … mit Wertverlust je Jahr oder eigenem Wert |
 | **✨ KI** | **Chat mit Rückfragen** zu Portfolio und Einzelwerten (Check, Earnings auswerten, Chancen & Risiken, Schlagzeilen einordnen, Positionen im Minus, Gewinne mitnehmen?, umgewichten, eigene Frage), Reiter mit Beispiel-Fragen, Verlauf auf dem Handy – mit eigenem Schlüssel für OpenRouter, Anthropic (Claude), OpenAI (ChatGPT) oder Google (Gemini) |
 

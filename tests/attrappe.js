@@ -1,7 +1,9 @@
 "use strict";
 /* Attrappe der Android-Schnittstelle (nur Tests, nur mit ?attrappe=1): antwortet wie Yahoo/Onvista mit festen Werten, ohne Netz. */
 if (new URLSearchParams(location.search).get("attrappe")) {
-  const antwort = (id, obj) => setTimeout(() => window.kursAntwort(id, obj == null ? "" : btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(obj))))), 5);
+  // 0.99: stueckweise umwandeln - grosse Antworten (Optionskette ~0,6 MB) sprengen sonst den Aufruf-Stapel
+  const b64 = (t) => { const u = new TextEncoder().encode(t); let x = ""; for (let i = 0; i < u.length; i += 8192) x += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(x); };
+  const antwort = (id, obj) => setTimeout(() => window.kursAntwort(id, obj == null ? "" : b64(JSON.stringify(obj))), 5);
   const ZERT = { isin: "DE000BE0F1P5", wkn: "BE0F1P", entityType: "BOND", name: "VONTOBEL TURBOP O.END NVIDIA 224,83" };
   window.__aufrufe = []; window.__ablage = {}; window.__ablageNr = 0;
   window.Android = {
@@ -35,6 +37,8 @@ if (new URLSearchParams(location.search).get("attrappe")) {
         derivativesDetails: { nameExerciseRight: "CALL", quanto: false }, derivativesIssuer: { name: "Testbank" },
         derivativesUnderlyingList: { list: [{ coverRatio: 0.1, isoCurrency: "USD", instrument: { isin: "US67066G1040", name: "NVIDIA" },
           derivativesBarrierList: { list: [{ typeBarrier: "KNOCK_OUT", barrier: 126.4689 }, { typeBarrier: "STRIKE", barrier: 126.4689 }] } }] } } : null); },
+    // 0.99: Optionsmarkt + Nachtsitzung - Antworten aus window.__optionen["art:SYM"] (echte Daten aus tests/beispieldaten/echt_20261207)
+    optionen: (art, sym, id) => { window.__aufrufe.push("optionen:" + art + ":" + sym); antwort(id, (window.__optionen || {})[art + ":" + sym] ?? null); },
     // 0.90: Tageschart mit vor-/nachboerslich (range=1d, includePrePost) - NVDA: Schluss 156,67, nachboerslich 155,31
     chartZeitraum: (t, z, id) => { window.__aufrufe.push("chartZeitraum:" + t + ":" + z);
       if (window.__zeitraum && window.__zeitraum[t + "|" + z]) return antwort(id, window.__zeitraum[t + "|" + z]);   // 0.94

@@ -50,6 +50,7 @@
     rss: (u, id) => netz("rss", [u], id), onvistaSuche: (b, id) => netz("onvistaSuche", [b], id), onvistaKurs: (a, i, id) => netz("onvistaKurs", [a, i], id), onvistaDerivat: (i, id) => netz("onvistaDerivat", [i], id),
     onvistaFinder: (t, w, f, id) => netz("onvistaFinder", [t, w, f], id), stimmung: (w, id) => netz("stimmung", [w], id),
     krypto: (art, sym, id) => netz("krypto", [art, sym], id),   // 0.78
+    optionen: (art, sym, id) => netz("optionen", [art, sym], id),   // 0.99 Optionsmarkt + Nachtsitzung
     updatePruefen: (id) => netz("update", [], id), istDesktop: () => true,   // 0.83
     chartZeitraum: (t, z, id) => netz("chartZeitraum", [t, z], id),
     tageskurse: (t, v, id) => netz("tageskurse", [t, v], id),

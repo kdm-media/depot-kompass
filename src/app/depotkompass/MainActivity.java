@@ -672,6 +672,30 @@ public class MainActivity extends Activity {
             abrufen(u, id);
         }
 
+        /** 0.99: Optionsmarkt + Nachtsitzung (Nasdaq 23/5) - nur feste, oeffentliche Adressen ohne Konto.
+         *  kette_s/kette_e: Nasdaq-Optionskette (Aktie/ETF) der naechsten 45 Tage, nacht_s/nacht_e: Nasdaq-Minutenkurse der
+         *  laufenden Sitzung (auch nachts), deribit: BTC/ETH-Optionen (Deribit, oeffentliche Marktdaten). */
+        @JavascriptInterface
+        public void optionen(final String art, final String symbol, final String id) {
+            if (symbol == null || !symbol.matches("[A-Z]{1,6}(\\.[A-Z]{1,2})?")) { antworten(id, ""); return; }
+            final String u;
+            if ("deribit".equals(art)) {
+                if (!"BTC".equals(symbol) && !"ETH".equals(symbol)) { antworten(id, ""); return; }
+                u = "https://www.deribit.com/api/v2/public/get_book_summary_by_currency?currency=" + symbol + "&kind=option";
+            } else if (art != null && art.matches("(kette|nacht)_[se]")) {
+                final String klasse = art.endsWith("_e") ? "etf" : "stocks";
+                if (art.startsWith("nacht")) u = "https://api.nasdaq.com/api/quote/" + symbol + "/chart?assetclass=" + klasse;
+                else {
+                    java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT);
+                    long jetzt = System.currentTimeMillis();
+                    u = "https://api.nasdaq.com/api/quote/" + symbol + "/option-chain?assetclass=" + klasse + "&limit=10000&fromdate="
+                            + f.format(new java.util.Date(jetzt - 86400000L)) + "&todate=" + f.format(new java.util.Date(jetzt + 45L * 86400000L))
+                            + "&excode=oprac&callput=callput&money=all&type=all";
+                }
+            } else { antworten(id, ""); return; }
+            abrufen(u, id);
+        }
+
         /** 0.80: eigenen Alarm-Ton vorhoeren (res/raw/ton_1..8). */
         @JavascriptInterface
         public void tonVorhoeren(final int ton) {
