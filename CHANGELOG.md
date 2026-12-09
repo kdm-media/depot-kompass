@@ -2,6 +2,11 @@
 
 Alle Versionen sind **Alpha** (Testphase). Neueste oben.
 
+## 0.101 – 09.12.2026 – Alarm-Einstellungen mit eigenen Tönen, Quartalszahlen direkt ansehen, Watchlist-Import
+- 🔔 Alarm-Einstellungen in den Einstellungen: Lautstärke, Vibration (aus, leicht, normal, stark), Standard-Ton und eigene Töne – „🎵 MP3 hinzufügen“ (bis zu 5, je höchstens 2 MB, bleiben nur auf dem Handy). Dort stehen auch alle Alarme: an/aus, bearbeiten, löschen, neu.
+- 📊 Quartalszahlen sind da: Die Benachrichtigung öffnet die Zahlen direkt (Ergebnis je Aktie gegen Erwartung, Umsatz, Gewinn). In der Übersicht steht ein Hinweis für Werte im Bestand, deren Zahlen in den letzten Tagen kamen.
+- 📥 Watchlist-Import: Tabellen mit Spalten wie „Symbol;Name;Gruppe;Typ“ kommen jetzt vollständig an – mit Ticker, Name und Art (Aktie, ETF, Krypto, Rohstoff). Vorher wurde bei solchen Dateien nur der erste Wert übernommen.
+
 ## 0.100 – 07.12.2026 – Watchlist-Kalender mit Heatmap, KI „Point of Interest“, Nasdaq 23/5, Fehlerbehebungen
 - 🛠️ „📍 Mein Trade“: Der Wechsel von Linie auf Kerzen klappt jetzt auch, wenn das Laden einmal scheitert (z. B. kurz kein Netz) – mit Hinweis und „🔄 Neu laden“. Fehlt an einzelnen Tagen ein Eröffnungskurs, bleiben es trotzdem Kerzen.
 - 🇺🇸 Aktien aus einem ISIN-Import (z. B. Trade Republic, NVIDIA als NVD.DE) bekommen Optionsmarkt und Nachtsitzung jetzt auch: Die App sucht einmal das US-Kürzel (NVDA) und rechnet Nachtkurse in Euro um.

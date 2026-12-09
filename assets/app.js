@@ -1493,6 +1493,7 @@ function gesamtUebersicht() {
     <!-- 0.84: Marktstimmung steht jetzt bei den News -->
     <h2>Wo das Geld steckt</h2>
     <section class="karte">${balken(teile, g.gesamt)}</section>
+    ${zahlenDaKarte()}
     ${bald.length ? `<h2>Demnächst<button class="knopf klein" data-ziel="kalender" data-kal-alle="1">Kalender ›</button></h2>
     <section class="karte liste">${bald.map((x) => `<div class="zeile" style="grid-template-columns:auto minmax(0,1fr) auto">
       <span class="mono">${KAL_SYMBOL[x.art] || "📌"}</span><span style="min-width:0"><span class="titel">${esc(x.titel)}</span><span class="unter">${esc(x.art)}${x.depot ? " · " + esc(x.depot) : ""}</span></span>
@@ -3810,7 +3811,8 @@ async function kurseAktualisieren() {
   for (const i of ohne) { const t = await tickerSuchen(i); if (t) i.ticker = t; }
   for (const w of (S.watchlist || []).filter((w) => !w.ticker && !w.kursHand)) { const t = await watchTicker(w); if (t) w.ticker = t; }
   // Krypto mit "-EUR"-Ticker, den es bei Yahoo nicht gibt (NEAR, HYPE, SUI …): einmal pruefen und ggf. ersetzen (0.55)
-  for (const i of Object.values(S.depots).flatMap((d) => Object.values(d.instrumente)).filter((i) => i.art === "Krypto" && /-EUR$/.test(i.ticker || "") && !i.kryptoGeprueft)) {
+  // 0.101: auch Krypto in der Watchlist (z. B. aus einem Watchlist-Import „HYPEUSDT“ -> HYPE-EUR)
+  for (const i of [...Object.values(S.depots).flatMap((d) => Object.values(d.instrumente)), ...(S.watchlist || []).filter((w) => !w.kursHand)].filter((i) => i.art === "Krypto" && /-EUR$/.test(i.ticker || "") && !i.kryptoGeprueft)) {
     const t = await kryptoTicker(i.ticker.replace(/-EUR$/, "")); i.kryptoGeprueft = true; if (t) i.ticker = t; }
   // Jeder Ticker nur einmal, auch wenn er in mehreren Depots oder der Watchlist steht.
   const jeTicker = {};
@@ -4014,7 +4016,7 @@ function zeichnen() {
     : { uebersicht, positionen: positionenSeite, buchungen: buchungenSeite, daten: datenSeite, depots: depotsSeite,
         kalender: kalenderSeite, watchlist: watchlistSeite, mehr: mehrSeite, notizen: notizenSeite, ki: kiSeite,
         schluessel: schluesselSeite, datenschutz: datenschutzSeite, news: newsSeite, sicherheit: sicherheitSeite,
-        sachwerte: sachwerteSeite, einstellungen: einstellungenSeite, steuer: steuerSeite, feedback: feedbackSeite, hinweise: hinweiseSeite, unterstuetzen: unterstuetzenSeite, webseiten: webseitenSeite, fehlerprotokoll: fehlerprotokollSeite, broker: brokerSeite }[ui.seite]());
+        sachwerte: sachwerteSeite, einstellungen: einstellungenSeite, steuer: steuerSeite, feedback: feedbackSeite, hinweise: hinweiseSeite, alarmeinst: alarmEinstellungenSeite, unterstuetzen: unterstuetzenSeite, webseiten: webseitenSeite, fehlerprotokoll: fehlerprotokollSeite, broker: brokerSeite }[ui.seite]());
   if (!ui.formular && !ui.detail && !ui.notiz && !ui.watch && !ui.alarm && !ui.termin && !ui.vorschau && ui.seite === "uebersicht")
     inhalt.insertAdjacentHTML("beforeend", `<button class="fab" data-plus="auf" aria-label="Hinzufügen: Datei, Depot, Buchung, Sachwert">+</button>`);
   else if (!ui.formular && !ui.detail && !ui.notiz && !ui.watch && !ui.alarm && !ui.termin && !ui.vorschau && ["positionen", "buchungen"].includes(ui.seite) && D.buchungen.length)
@@ -4042,6 +4044,7 @@ window.zurueck = () => {
   if (ui.zuordnung) { ui.zuordnung = null; zeichnen(); return true; }
   if (ui.formular || ui.detail || ui.vorschau || ui.watch) { ui.formular = null; ui.detail = null; ui.vorschau = null; ui.watch = null; ui.treffer = null; ui.watchEntwurf = null; zeichnen(); return true; }
   if (ui.wiederherstellen) { ui.wiederherstellen = null; zeichnen(); return true; }
+  if (ui.seite === "alarmeinst") { zeige("einstellungen"); return true; }   // 0.101
   if (["buchungen", "daten", "schluessel", "datenschutz", "depots", "sicherheit", "sachwerte", "einstellungen", "steuer", "feedback", "broker"].includes(ui.seite)) { zeige("mehr"); return true; }
   if (ui.seite !== "uebersicht") { zeige("uebersicht"); return true; }
   return false;
@@ -4398,3 +4401,4 @@ document.getElementById("auge").addEventListener("click", () => {
 laden();
 zeichnen();
 if (typeof geteiltVerarbeiten === "function") geteiltVerarbeiten();
+if (typeof zielVerarbeiten === "function") zielVerarbeiten();   // 0.101: aus einer Benachrichtigung geoeffnet

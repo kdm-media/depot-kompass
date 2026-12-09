@@ -1601,6 +1601,95 @@ const SPRACHE_ORIGINAL = window.sprache;
 //        Hebel: r = 0,1/1,1 · bei 160: G/V 139 · KO bei 95 · Alarm Stop 120 USD = 109,0909 €
 /** 0.100: Fehler 1-6 (BUGLISTE_0.100) + Watchlist-Kalender (Heatmap, Termine, Insights) + KI „Point of Interest“.
  *  ECHTE Marktdaten vom 07.12.2026 (tests/beispieldaten/echt_20261207b + echt_20261207, Quelle QUELLE.md), Sollwerte: sollwerte_0100.py (Python, Decimal, zoneinfo). */
+// 0.101: Alarm-Einstellungen (Lautstaerke, Vibration, eigene Toene, alle Alarme), „Quartalszahlen sind da“ direkt ansehen, Watchlist-Import mit Spalten
+async function neu0101Test() {
+  const f = [], warte = (ms) => new Promise((r) => setTimeout(r, ms)), txt = () => document.getElementById("inhalt").textContent;
+  const pruefe = (ok, t) => { if (!ok) f.push(t); };
+  await beispielStand(); ui.einfuehrung = null;
+  const proben = [], geloescht = []; let wachterJson = "", vorhanden = null;
+  Object.assign(APP, { tonProbe: (t, l, v) => proben.push([t, l, v]), tonLoeschen: (n) => { geloescht.push(n); return true; },
+    toeneVorhanden: () => JSON.stringify(vorhanden ?? eigeneToene().map((t) => t.nr)),
+    tonWaehlen: (n) => setTimeout(() => window.tonGewaehlt(JSON.stringify(window.__tonAntwort ? { nr: n, ...window.__tonAntwort } : { nr: n, name: "Gong" })), 1),
+    wachterSetzen: (j) => { wachterJson = j; return true; }, zielHolen: () => { const z = window.__ziel || ""; window.__ziel = ""; return z; } });
+  window.confirm = () => true;
+  // (A) Watchlist-Import im Format „Symbol;Name;Gruppe;Typ“ (Aufbau wie eine Watchlist-Datei vom 09.12., öffentliche Ticker)
+  S.watchlist = [];
+  const n = watchImportieren("Symbol;Name;Gruppe;Typ\nNVDA;NVIDIA;Aktien;aktie\nEUNL.DE;iShares Core MSCI World;ETF Kern;aktie\nBTCUSDT;BTC;Krypto;krypto\nHYPEUSDT;HYPE;Krypto;krypto\nGC=F;Gold;Rohstoffe;aktie\nEURUSD=X;EUR/USD;Forex;aktie\nNVDA;NVIDIA;Aktien;aktie");
+  pruefe(n === 6, "Import: " + n + " statt 6 Werte (doppelter NVDA übersprungen)");
+  const w = (t) => S.watchlist.find((x) => x.ticker === t) || {};
+  pruefe(w("NVDA").name === "NVIDIA" && w("NVDA").art === "Aktie", "Import NVDA: " + JSON.stringify(w("NVDA")));
+  pruefe(w("EUNL.DE").art === "ETF", "Import ETF: " + w("EUNL.DE").art);
+  pruefe(w("BTC-EUR").art === "Krypto" && w("HYPE-EUR").name === "HYPE", "Import Krypto -> -EUR: " + S.watchlist.map((x) => x.ticker).join(","));
+  pruefe(w("GC=F").art === "Rohstoff" && w("EURUSD=X").art === "Sonstiges", "Import Rohstoff/Forex");
+  pruefe(watchImportieren("NVDA\nSiemens DE0007236101\nTSLA") === 2, "Liste ohne Kopf: Tesla nach Siemens fehlt (leere Kennung)");
+  // (B) Einstellungen + Watchlist fuehren zur neuen Seite
+  zeige("einstellungen");
+  pruefe(!!document.querySelector('#inhalt [data-ziel="alarmeinst"]'), "Einstellungen ohne Knopf Alarm-Einstellungen");
+  S.watchlist = [{ id: "w1", name: "Testwert", kennung: "TEST", ticker: "TEST", art: "Aktie", kurs: 10, aufgenommen: "2026-01-01" }];
+  S.alarme = [{ id: "a1", name: "Stop", bezug: "w:w1", art: "unter", wert: 9, an: true }, { id: "a2", name: "Ziel", bezug: "w:w1", art: "ueber", wert: 12, an: true },
+              { id: "a3", name: "Zone", bezug: "w:w1", art: "zone", von: 9.5, bis: 10.5, an: false }];
+  zeige("watchlist"); ui.watchReiter = "alarme"; zeichnen();
+  pruefe(!!document.querySelector('#inhalt [data-ziel="alarmeinst"]'), "Watchlist → Alarme ohne Knopf Alarm-Einstellungen");
+  document.querySelector('#inhalt [data-ziel="alarmeinst"]')?.click();
+  pruefe(ui.seite === "alarmeinst" && /Alarm-Einstellungen/.test(txt()), "Seite Alarm-Einstellungen öffnet nicht: " + ui.seite);
+  pruefe(document.querySelectorAll("#inhalt [data-alarm-an]").length === 3, "nicht alle 3 Alarme gelistet");
+  // (C) Alarme verwalten: an/aus, Filter, alle an
+  const kb = document.querySelector('#inhalt [data-alarm-an="a1"]'); kb.checked = false; kb.dispatchEvent(new Event("change", { bubbles: true }));
+  pruefe(alarme().find((a) => a.id === "a1").an === false, "Schalter schaltet Alarm nicht aus");
+  document.querySelector('#inhalt [data-alarm-filter="aus"]')?.click();
+  pruefe(document.querySelectorAll("#inhalt [data-alarm-an]").length === 2, "Filter „aus“ zeigt nicht 2 Alarme");
+  document.querySelector('#inhalt [data-alarm-alle="an"]')?.click();
+  pruefe(alarme().every((a) => a.an !== false), "„Alle an“ wirkt nicht");
+  ui.alarmFilter = "alle"; zeichnen();
+  document.querySelector('#inhalt [data-alarm="a2"]')?.click();
+  pruefe(ui.alarm === "a2" && !!document.getElementById("alarm-form"), "Antippen öffnet den Alarm nicht");
+  document.querySelector('#inhalt [data-los="zurueck"]')?.click(); zeichnen();
+  pruefe(ui.seite === "alarmeinst" && !ui.alarm, "Zurück aus dem Alarm landet nicht in den Alarm-Einstellungen: " + ui.seite);
+  // (D) Lautstaerke, Vibration, Standard-Ton -> gespeichert, Probe, an den Hintergrund
+  S.einstellungen.hinweise = { an: true, marken: true };
+  const r = document.getElementById("klang-lautstaerke"); r.value = "40"; r.dispatchEvent(new Event("change", { bubbles: true }));
+  pruefe(alarmKlang().lautstaerke === 40 && proben.at(-1)?.[1] === 40, "Lautstärke: " + JSON.stringify(alarmKlang()) + " " + JSON.stringify(proben.at(-1)));
+  document.querySelector('#inhalt [data-klang-vib="stark"]')?.click();
+  pruefe(alarmKlang().vibration === "stark" && proben.at(-1)?.[2] === "stark", "Vibration stark: " + JSON.stringify(proben.at(-1)));
+  // (E) eigener Ton: hinzufuegen, waehlen, an den Hintergrund, Fehler, loeschen
+  document.querySelector("#inhalt [data-ton-eigen-neu]")?.click(); await warte(30);
+  pruefe(eigeneToene().length === 1 && eigeneToene()[0].nr === 101 && eigeneToene()[0].name === "Gong", "eigener Ton fehlt: " + JSON.stringify(eigeneToene()));
+  pruefe(proben.at(-1)?.[0] === 101, "neuer Ton wird nicht vorgespielt");
+  pruefe(!!document.querySelector('#klang-standard option[value="101"]'), "eigener Ton nicht in der Auswahl");
+  const sel = document.getElementById("klang-standard"); sel.value = "101"; sel.dispatchEvent(new Event("change", { bubbles: true }));
+  alarme().find((a) => a.id === "a2").ton = 101; (S.einstellungen.alarmToene ||= {}).TEST = 3;
+  wachterAbgleich();
+  let wj = {}; try { wj = JSON.parse(wachterJson); } catch { f.push("Hintergrund bekommt kein JSON"); }
+  pruefe(wj.klang?.lautstaerke === 40 && wj.klang?.vibration === "stark" && wj.klang?.standardTon === 101, "Hintergrund-Klang: " + JSON.stringify(wj.klang));
+  const tw = (wj.werte || []).find((x) => x.ticker === "TEST") || {};
+  pruefe(tw.ton === 3 && tw.marken?.find((m) => m.id === "a2")?.ton === 101, "Ton je Wert/Alarm an den Hintergrund: " + JSON.stringify(tw));
+  pruefe(/Quartalszahlen sind da/.test(wachterJson) && /antippen zum Ansehen/.test(wachterJson), "Texte für „Quartalszahlen sind da“ fehlen");
+  window.__tonAntwort = { fehler: "zu groß" }; document.querySelector("#inhalt [data-ton-eigen-neu]")?.click(); await warte(30); window.__tonAntwort = null;
+  pruefe(eigeneToene().length === 1 && /2 MB/.test(document.getElementById("meldung")?.textContent || "2 MB"), "zu große Datei wurde übernommen");
+  document.querySelector('#inhalt [data-ton-eigen-weg="101"]')?.click();
+  pruefe(geloescht.includes(101) && !eigeneToene().length && !alarme().find((a) => a.id === "a2").ton && alarmKlang().standardTon === 0, "Löschen räumt nicht auf");
+  for (let k = 0; k < 5; k++) { document.querySelector("#inhalt [data-ton-eigen-neu]")?.click(); await warte(20); }
+  pruefe(eigeneToene().length === 5 && document.querySelector("#inhalt [data-ton-eigen-neu]")?.disabled, "Grenze 5 eigene Töne");
+  vorhanden = [101, 103]; zeichnen();
+  pruefe(eigeneToene().map((t) => t.nr).join() === "101,103", "Töne ohne Datei bleiben in der Liste: " + eigeneToene().map((t) => t.nr));
+  // (F) „Quartalszahlen sind da“: Uebersicht-Karte + Benachrichtigung oeffnet die Zahlen direkt
+  const iid = "US0000TEST01", tag = vorTagen(1), quartal = new Date(Date.parse(tag) - 60 * 864e5).toISOString().slice(0, 10);
+  D.instrumente[iid] = { name: "Earnings AG", isin: iid, art: "Aktie", ticker: "EARN" };
+  D.buchungen.push({ nr: 99, typ: "kauf", datum: "2025-01-02", instrument: iid, konto: "", stueck: 10, kurs: 100, gebuehr: 0, steuer: 0, quelle: "von Hand" });
+  D.instrumente[iid].termine = { earnings: [], earningsGewesen: [tag], quartale: [], finanzen: [], stand: tag };
+  pruefe(zahlenDa().some((x) => x.iid === iid), "zahlenDa findet die Position nicht");
+  zeige("uebersicht");
+  pruefe(/Quartalszahlen sind da/.test(txt()) && !!document.querySelector(`#inhalt [data-zahlen-da="${S.aktiv}|${iid}|${tag}"]`), "Übersicht ohne „Quartalszahlen sind da“");
+  window.__earnings = { quartale: [{ quarter: { fmt: quartal }, epsActual: { raw: 1.25 }, epsEstimate: { raw: 1.1 }, surprisePercent: { raw: 0.1364 } }] };
+  window.__ziel = "earnings|<b>|" + tag; window.zielBereit();
+  pruefe(ui.seite === "uebersicht", "ungültiges Ziel wurde geöffnet");
+  window.__ziel = "earnings|EARN|" + tag; window.zielBereit(); await warte(300);
+  pruefe(ui.seite === "kalender" && ui.earnings?.iid === iid, "Ziel öffnet die Zahlen nicht: " + ui.seite + " " + JSON.stringify(ui.earnings));
+  pruefe(/1,25/.test(txt()) && /13,64/.test(txt()), "Zahlen nicht direkt geladen: " + txt().slice(0, 200));
+  ui.earnings = null; delete D.instrumente[iid]; D.buchungen = D.buchungen.filter((b) => b.nr !== 99);
+  return f;
+}
+
 async function neu0100Test() {
   const f = [], warte = (ms) => new Promise((r) => setTimeout(r, ms)), E = "beispieldaten/echt_20261207b/", E0 = "beispieldaten/echt_20261207/";
   const lade = async (n, o = E) => JSON.parse(await datei(n, o));
@@ -2233,7 +2322,7 @@ async function englischTest() {
   window.sprache = () => "en";
   window.__fehlend = new Set();
   const seiten = ["uebersicht", "positionen", "watchlist", "kalender", "news", "notizen", "mehr", "daten", "depots", "buchungen", "sicherheit",
-                  "datenschutz", "einstellungen", "schluessel", "ki", "hinweise", "unterstuetzen", "webseiten", "sachwerte", "steuer", "feedback"];
+                  "datenschutz", "einstellungen", "schluessel", "ki", "hinweise", "unterstuetzen", "webseiten", "sachwerte", "steuer", "feedback", "alarmeinst"];
   const namen = new Set(["Google News", "Yahoo Finance", "Depot-Kompass", "https://…/rss", "Finnhub", "Twelve Data", "Financial Modeling Prep", "Alpha Vantage", ".dksafe"]);
   const namenMerken = () => {
     for (const d of Object.values(S.depots)) { namen.add(d.name); for (const i of Object.values(d.instrumente)) namen.add(i.name);
@@ -2920,6 +3009,9 @@ async function seitePruefen(q) {
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "screenshot") {
       const f = await screenshotTest();
+      text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
+    } else if (q.get("modus") === "neu0101") {
+      const f = await neu0101Test();
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "neu0100") {
       const f = await neu0100Test();

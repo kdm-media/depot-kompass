@@ -26,6 +26,7 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import org.json.JSONObject;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -45,7 +46,9 @@ import javax.crypto.spec.GCMParameterSpec;
  */
 public class MainActivity extends Activity {
     private android.media.MediaPlayer tonSpieler;   // 0.80: Alarm-Ton vorhoeren
-    private static final int WAHL = 1, SPEICHERN = 2, ORDNER = 3;
+    private static final int WAHL = 1, SPEICHERN = 2, ORDNER = 3, TON = 4;
+    private int tonNr;                      // 0.101: Platz (101..105) fuer den gerade gewaehlten eigenen Ton
+    private String ziel;                    // 0.101: aus einer Benachrichtigung, z. B. "earnings|NVDA|2026-11-19"
     private WebView web;
     private boolean gesperrt;
     private long imHintergrundSeit;
@@ -147,6 +150,18 @@ public class MainActivity extends Activity {
         if (Tresor.aktiv(einst()) && !Tresor.offen()) { gesperrt = true; web.setVisibility(View.INVISIBLE); }
         web.loadUrl("file:///android_asset/index.html");
         geteiltAufnehmen(getIntent());
+        zielAufnehmen(getIntent());
+    }
+
+    /** 0.101 (Wunsch W1): Benachrichtigung „Quartalszahlen sind da“ antippen -> die App oeffnet die Zahlen direkt (auch erst nach dem Entsperren). */
+    private void zielAufnehmen(Intent i) {
+        if (i == null) return;
+        String z = i.getStringExtra("dk_ziel");
+        if (z == null) return;
+        i.removeExtra("dk_ziel");
+        if (!z.matches("earnings\\|[A-Za-z0-9.^=-]{1,20}\\|\\d{4}-\\d{2}-\\d{2}")) return;
+        ziel = z;
+        if (web != null) web.evaluateJavascript("window.zielBereit && window.zielBereit()", null);
     }
 
     // ------------------------------------------------------------ Teilen an die App (ab 0.47)
@@ -159,6 +174,7 @@ public class MainActivity extends Activity {
         super.onNewIntent(i);
         setIntent(i);
         geteiltAufnehmen(i);
+        zielAufnehmen(i);
     }
 
     @SuppressWarnings("deprecation")
@@ -305,6 +321,7 @@ public class MainActivity extends Activity {
             web.evaluateJavascript("window.ordnerGewaehlt && window.ordnerGewaehlt(" + ok + ")", null);
             return;
         }
+        if (code == TON) { tonUebernehmen(uri, tonNr); return; }
         if (code == WAHL && dateiRueckruf != null) {
             Uri[] liste = uri == null ? null : new Uri[]{uri};
             if (ergebnis == RESULT_OK && daten != null && daten.getClipData() != null) {
@@ -324,6 +341,48 @@ public class MainActivity extends Activity {
             speicherText = null; speicherBytes = null;
             web.evaluateJavascript("window.gespeichert && window.gespeichert(" + ok + ")", null);
         }
+    }
+
+    /** 0.101: gewaehlte Audiodatei als eigenen Ton kopieren (hoechstens 2 MB, muss abspielbar sein). Meldet window.tonGewaehlt({nr, name, fehler}). */
+    private void tonUebernehmen(Uri uri, int nr) {
+        JSONObject r = new JSONObject();
+        try {
+            r.put("nr", nr);
+            if (uri == null) r.put("fehler", "abgebrochen");
+            else if (nr < Wachter.EIGEN_VON || nr > Wachter.EIGEN_BIS) r.put("fehler", "kein Platz");
+            else {
+                String name = "Eigener Ton";
+                try (android.database.Cursor c = getContentResolver().query(uri, new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+                    if (c != null && c.moveToFirst() && c.getString(0) != null) name = c.getString(0);
+                } catch (Exception ignored) { }
+                name = name.replaceAll("\\.[A-Za-z0-9]{1,5}$", "").replaceAll("[\\p{Cntrl}<>\"]", "").trim();
+                if (name.isEmpty()) name = "Eigener Ton";
+                if (name.length() > 40) name = name.substring(0, 40);
+                File ordner = new File(getFilesDir(), "toene");
+                if (!ordner.isDirectory() && !ordner.mkdirs()) throw new Exception("Ordner");
+                File neu = new File(ordner, "eigen_" + nr + ".neu"), fertig = new File(ordner, "eigen_" + nr);
+                long n = 0; boolean zuGross = false;
+                try (InputStream in = getContentResolver().openInputStream(uri); OutputStream o = new FileOutputStream(neu)) {
+                    if (in == null) throw new Exception("nicht lesbar");
+                    byte[] puffer = new byte[16384]; int k;
+                    while ((k = in.read(puffer)) > 0) { n += k; if (n > Wachter.EIGEN_MAX_BYTES) { zuGross = true; break; } o.write(puffer, 0, k); }
+                }
+                if (zuGross) { neu.delete(); r.put("fehler", "zu groß"); }
+                else {
+                    boolean ok = false;
+                    android.media.MediaPlayer probe = new android.media.MediaPlayer();
+                    try { probe.setDataSource(neu.getAbsolutePath()); probe.prepare(); ok = probe.getDuration() > 0; } catch (Exception ignored) { }
+                    finally { probe.release(); }
+                    if (!ok) { neu.delete(); r.put("fehler", "kein Ton"); }
+                    else if (!neu.renameTo(fertig)) { neu.delete(); r.put("fehler", "speichern"); }
+                    else r.put("name", name);
+                }
+            }
+        } catch (Exception e) {
+            Protokoll.fehler(this, "Eigener Ton", e);
+            try { r.put("fehler", "speichern"); } catch (Exception ignored) { }
+        }
+        web.evaluateJavascript("window.tonGewaehlt && window.tonGewaehlt(" + JSONObject.quote(r.toString()) + ")", null);
     }
 
     private File datei() { return new File(getFilesDir(), "depot.json"); }
@@ -713,6 +772,48 @@ public class MainActivity extends Activity {
                 }
             });
         }
+
+        /** 0.101: Alarm-Ton mit Lautstaerke (0..100) und Vibration ausprobieren - auch eigene Toene (101..105), 0 = Handy-Ton. */
+        @JavascriptInterface
+        public void tonProbe(final int ton, final int laut, final String vibration) {
+            Wachter.vibrationProbe(MainActivity.this, vibration);
+            new Thread(new Runnable() {
+                @Override public void run() { Wachter.abspielen(MainActivity.this, Wachter.tonGueltig(MainActivity.this, ton) ? ton : 0, laut, false); }
+            }).start();
+        }
+
+        /** 0.101: eigenen Ton (MP3, M4A, OGG, WAV …) waehlen - landet als files/toene/eigen_<nr>. */
+        @JavascriptInterface
+        public void tonWaehlen(final int nr) {
+            if (nr < Wachter.EIGEN_VON || nr > Wachter.EIGEN_BIS) return;
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    tonNr = nr;
+                    Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*");
+                    eigenerDialog = true; startActivityForResult(i, TON);
+                }
+            });
+        }
+
+        /** 0.101: eigenen Ton loeschen. */
+        @JavascriptInterface
+        public boolean tonLoeschen(int nr) {
+            File f = Wachter.eigeneDatei(MainActivity.this, nr);
+            return f == null || f.delete();
+        }
+
+        /** 0.101: Nummern der vorhandenen eigenen Toene (JSON-Liste) - Abgleich nach Neuinstallation/Wiederherstellen. */
+        @JavascriptInterface
+        public String toeneVorhanden() {
+            org.json.JSONArray a = new org.json.JSONArray();
+            for (int nr = Wachter.EIGEN_VON; nr <= Wachter.EIGEN_BIS; nr++) if (Wachter.eigeneDatei(MainActivity.this, nr) != null) a.put(nr);
+            return a.toString();
+        }
+
+        /** 0.101: Ziel aus einer Benachrichtigung abholen (einmal). */
+        @JavascriptInterface
+        public String zielHolen() { String z = ziel; ziel = null; return z == null ? "" : z; }
 
         /** 0.83 Nach Update suchen: nur auf Knopfdruck, nur diese eine feste Adresse (neueste Version auf GitHub). */
         @JavascriptInterface

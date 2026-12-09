@@ -1228,7 +1228,7 @@ function pinSeite() {
     </section>`;
 }
 
-window.entsperrt = () => { ui.gesperrt = false; ui.pin = ""; ui.pinMeldung = ""; ui.pinBereit = false; laden(); zeichnen(); geteiltVerarbeiten(); };
+window.entsperrt = () => { ui.gesperrt = false; ui.pin = ""; ui.pinMeldung = ""; ui.pinBereit = false; laden(); zeichnen(); geteiltVerarbeiten(); zielVerarbeiten(); };
 
 function pinTaste(x) {
   ui.pin = x === "weg" ? (ui.pin || "").slice(0, -1) : ((ui.pin || "") + x).slice(0, 6);
@@ -1306,7 +1306,7 @@ function mehrSeite() {
       ${k("sachwerte", "📦", "Sachwerte", `${anzahl((S.sachwerte || []).length, "Eintrag", "Einträge")} · Kamera, Laptop, Auto, Gold …`)}
       ${k("daten", "⬆️", "Import, Kurse &amp; Sichern", "Dateien einlesen, Daten aus dem Internet, Sicherung")}
       ${EIN().ki ? k("ki", "✨", "KI-Fragen zum Portfolio", "Chat mit Rückfragen, Earnings, Beispiele · nur Name, Einstieg, Long/Short an deinen KI-Anbieter") : ""}
-      ${k("einstellungen", "⚙️", "Einstellungen", "Sprache, Design hell/dunkel, Verstecken, Kalender, Startseite")}
+      ${k("einstellungen", "⚙️", "Einstellungen", "Alarme, Sprache, Design hell/dunkel, Verstecken, Kalender, Startseite")}
       ${k("hinweise", "🔔", "Benachrichtigungen", EIN().hinweise?.an ? "an · Kurse, Earnings, Schlagzeilen" : "aus · nur mit Internet")}
       ${k("fehlerprotokoll", "🐞", "Fehlerprotokoll", "technische Fehler sammeln, auswerten und teilen – ohne Beträge")}
       ${k("sicherheit", "🔒", "Sicherheit &amp; Sicherung", "App-Sperre, Bildschirmschutz, verschlüsselte Sicherung")}
@@ -1712,6 +1712,9 @@ function einstellungenSeite() {
     <h2>🌐 Sprache / Language</h2>
     <section class="karte">${wahl("sprache", sprache(), SPRACHEN)}
       <p class="klein">Weitere Sprachen folgen. Zahlen und Daten bleiben vorerst im deutschen Format.</p></section>
+    <h2>🔔 Alarme</h2>
+    <section class="karte"><button class="knopf haupt" data-ziel="alarmeinst" style="width:100%">🔔 Alarm-Einstellungen</button>
+      <p class="klein">Lautstärke, Vibration, eigene Töne (MP3) und alle ${alarme().length} Alarme an einem Ort verwalten.</p></section>
     <h2>Design</h2>
     <section class="karte">${wahl("design", e.design || "system", { system: "wie Handy", hell: "☀️ hell", dunkel: "🌙 dunkel", schwarz: "⚫ schwarz (OLED)" })}
 </section>
@@ -2863,7 +2866,7 @@ function wachterWerte() {
     const e = m.get(w.kennung) || { name: w.name, ticker: w.ticker, earnings: [], suche: newsBegriff(w.name), news: false, marken: [] };
     if (w.isin && !e.isin) { e.isin = w.isin; e.oart = w.oart; }
     const mk = { id: a.id, name: a.name, art: a.art, wert: a.wert, von: a.von, bis: a.bis, prozent: a.prozent, basis: a.basis, text: tr(alarmBedingung(a, true)) };
-    if (a.ton >= 1 && a.ton <= ALARM_TOENE.length) mk.ton = +a.ton;   // 0.91: eigener Ton je Alarm (z. B. Stop anders als Ziel)
+    if (tonGueltig(a.ton)) mk.ton = +a.ton;   // 0.91: eigener Ton je Alarm (z. B. Stop anders als Ziel)
     e.marken.push(mk);
     m.set(w.kennung, e);
   }
@@ -2877,7 +2880,7 @@ function wachterWerte() {
   for (const w of m.values()) w.adhoc = abo.has(w.name);
   // 0.80: eigener Ton je Wert (Ticker) - Android spielt ihn ueber einen eigenen Benachrichtigungs-Kanal
   const toene = EIN().alarmToene || {};
-  for (const w of m.values()) { const k = w.ticker || (w.isin ? "ISIN:" + w.isin : ""); w.ton = toene[k] >= 1 && toene[k] <= ALARM_TOENE.length ? +toene[k] : 0; }
+  for (const w of m.values()) { const k = w.ticker || (w.isin ? "ISIN:" + w.isin : ""); w.ton = tonGueltig(toene[k]); }
   // Werte mit Alarmen zuerst, damit sie bei mehr als 60 Werten sicher geprueft werden
   return [...m.values()].sort((a, b) => (b.marken.length > 0 || b.adhoc) - (a.marken.length > 0 || a.adhoc)).slice(0, 60);
 }
@@ -2887,10 +2890,11 @@ function wachterAbgleich() {
   const h = hinweise();
   if (!h.an || sicherheitStatus().netzAus) { APP.wachterSetzen(""); return; }
   const ok = APP.wachterSetzen(JSON.stringify({ boerse: kursBoerseCodes(), stunden: h.stunden, schwelle: h.schwelle, schwelleLauf: h.schwelleLauf, kurse: h.kurse, earnings: h.earnings, ergebnisse: h.ergebnisse, news: h.news, newsMax: h.newsMax, adhoc: h.adhoc, marken: h.marken, sprache: sprache(),
+    klang: { lautstaerke: alarmKlang().lautstaerke, vibration: alarmKlang().vibration, standardTon: tonGueltig(alarmKlang().standardTon) },
     texte: { kanal: tr("Depot-Kompass – Hinweise"), toene: ALARM_TOENE.map((t) => tr(t)), earningsHeute: tr("Earnings heute"), earningsMorgen: tr("Earnings morgen"), seitGestern: tr("seit dem letzten Schlusskurs"),
       eineSchlagzeile: tr("1 neue Schlagzeile"), schlagzeilen: tr("%d neue Schlagzeilen"), weitereNews: tr("Neue Schlagzeilen zu %d weiteren Werten – in der App unter News"), adhoc: tr("Ad-hoc-Meldung"), weitereAdhoc: tr("Ad-hoc-Meldungen zu %d weiteren Werten – in der App unter News"),
       kursJetzt: tr("Kurs jetzt"), entsperren: tr("Neuer Hinweis – zum Ansehen entsperren"),
-      zahlenDa: tr("Zahlen sind da"), erwartet: tr("erwartet"), beat: tr("über Erwartung"), miss: tr("unter Erwartung"), seitPruefung: tr("seit der letzten Prüfung") },
+      zahlenDa: tr("Zahlen sind da"), quartalDa: tr("Quartalszahlen sind da"), ansehen: tr("antippen zum Ansehen"), erwartet: tr("erwartet"), beat: tr("über Erwartung"), miss: tr("unter Erwartung"), seitPruefung: tr("seit der letzten Prüfung") },
     werte: wachterWerte() }));
   if (!ok) {
     let grund = ""; try { grund = APP.wachterFehler ? APP.wachterFehler() : ""; } catch { /* alte Fassung */ }
@@ -2921,7 +2925,7 @@ function hinweiseSeite() {
     <section class="karte liste">
       ${zeile("hinweis-an", "Benachrichtigungen an", "ab Werk aus", h.an && !aus)}
       ${zeile("hinweis-kurse", "Starke Kursbewegung", "Veränderung seit dem letzten Schlusskurs", h.kurse)}
-      ${zeile("hinweis-marken", "Alarme", "deine Alarme aus Watchlist → 🔔 Alarme (Marken, Zonen, Bewegung in %)", h.marken)}
+      ${zeile("hinweis-marken", "Alarme", "deine Alarme (⚙️ Einstellungen → 🔔 Alarm-Einstellungen): Marken, Zonen, Bewegung in %", h.marken)}
       ${zeile("hinweis-earnings", "Earnings heute oder morgen", "Termine aus „Kurse & Daten aktualisieren“", h.earnings)}
       ${zeile("hinweis-ergebnisse", "Earnings-Ergebnis", "sobald die Zahlen da sind: Gewinn je Aktie gegen Erwartung", h.ergebnisse)}
       ${zeile("hinweis-news", "Neue Schlagzeilen", "Google News, Suche nach dem Namen (ohne ETFs)", h.news)}
@@ -3411,6 +3415,7 @@ function alarmSeite() {
   const erreicht = l.filter((a) => a.an !== false && alarmStand(a, alarmWert(a.bezug)?.kurs).erreicht).length;
   return `
     <h2>Alarme <span>${l.length}${erreicht ? ` · <span class="warn-t">${erreicht} erreicht</span>` : ""}</span></h2>
+    <button class="knopf" data-ziel="alarmeinst" style="width:100%;margin-bottom:8px">⚙️ Alarm-Einstellungen: Lautstärke, Vibration, eigene Töne</button>
     <section class="karte liste">${l.map(alarmZeile).join("") ||
       `<p class="klein" style="margin:8px">Noch keine Alarme. Unten rechts auf + tippen: Wert wählen, Namen geben (z. B. „Kaufzone“, „Stop“, „Ziel 1“) und Marke, Zone oder Bewegung in % festlegen. Pro Wert gehen beliebig viele Alarme.</p>`}</section>
     ${alarmToeneKarte(l)}
@@ -3434,12 +3439,12 @@ function alarmToeneKarte(l) {
   const werte = new Map();
   for (const a of l) { const w = alarmWert(a.bezug); if (w && w.kennung && !werte.has(w.kennung)) werte.set(w.kennung, w.name); }
   if (!l.length) return "";
-  const toene = EIN().alarmToene || {}, hoeren = !!(APP && APP.tonVorhoeren);
+  const toene = EIN().alarmToene || {}, hoeren = !!(APP && (APP.tonProbe || APP.tonVorhoeren));
   const zeilen = [...werte].map(([ticker, name]) => {
     const t = +toene[ticker] || 0;
     return `<div class="zeile" style="grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center">
       <span style="min-width:0"><span class="titel">${esc(name)}</span><span class="unter">${esc(ticker.replace(/^ISIN:/, "ISIN "))}</span></span>
-      <select data-alarm-ton="${esc(ticker)}" aria-label="Ton wählen" style="max-width:min(9em,30vw)"><option value="0">Standard (Handy-Ton)</option>${ALARM_TOENE.map((n, i) => `<option value="${i + 1}" ${t === i + 1 ? "selected" : ""}>${n}</option>`).join("")}</select>
+      <select data-alarm-ton="${esc(ticker)}" aria-label="Ton wählen" style="max-width:min(9em,30vw)">${tonOptionen(tonGueltig(t), tr("Standard-Ton"))}</select>
       ${hoeren ? `<button class="knopf klein" type="button" data-ton-hoeren="${esc(ticker)}" ${t ? "" : "disabled"}>▶ Anhören</button>` : ""}</div>`;
   }).join("");
   return `<h2>🔊 Ton je Wert</h2><section class="karte liste">${zeilen || `<p class="klein" style="margin:8px">Töne gibt es für Werte mit Yahoo-Ticker oder ISIN (nur die prüft der Hintergrund).</p>`}
@@ -3451,23 +3456,232 @@ document.addEventListener("change", (ev) => {
   if (t == null) return;
   const n = +ev.target.value;
   const m = (S.einstellungen ||= {}).alarmToene ||= {};
-  if (n >= 1 && n <= ALARM_TOENE.length) m[t] = n; else delete m[t];
+  if (tonGueltig(n)) m[t] = n; else delete m[t];
   sichern(); if (typeof wachterAbgleich === "function") wachterAbgleich();
-  if (n && APP && APP.tonVorhoeren) APP.tonVorhoeren(n);
+  if (tonGueltig(n)) tonAnhoeren(n);
   meldung("Ton gespeichert."); zeichnen();
 });
 document.addEventListener("click", (ev) => {
   const b = ev.target.closest?.("[data-ton-hoeren]");
   if (!b) return;
-  const n = +((EIN().alarmToene || {})[b.dataset.tonHoeren] || 0);
-  if (n && APP && APP.tonVorhoeren) APP.tonVorhoeren(n);
+  const n = tonGueltig((EIN().alarmToene || {})[b.dataset.tonHoeren]);
+  if (n) tonAnhoeren(n);
 });
 document.addEventListener("click", (ev) => {
   if (!ev.target.closest?.("[data-alarm-ton-hoeren]")) return;
   const f = document.getElementById("alarm-form"), n = f ? +new FormData(f).get("ton") || 0 : 0;
   if (!n) return meldung("Erst einen Ton wählen – „wie beim Wert“ spielt den Ton des Werts.");
-  if (APP && APP.tonVorhoeren) APP.tonVorhoeren(n);
+  tonAnhoeren(n);
 });
+
+// ------------------------------------------------------------ 0.101 (Wunsch 09.12.): Alarm-Einstellungen unter ⚙️ Einstellungen
+// Lautstaerke, Vibration, Standard-Ton, eigene Toene (MP3 usw., nur auf dem Handy) und alle Alarme an einem Ort.
+// Den Ton spielt die App selbst (Android: stiller Kanal + MediaPlayer), damit Lautstaerke und eigene Toene gehen.
+const EIGEN_VON = 101, EIGEN_MAX = 5;
+const KLANG_STD = { lautstaerke: 80, vibration: "normal", standardTon: 0 };
+const KLANG_VIB = { aus: "aus", leicht: "leicht", normal: "normal", stark: "stark" };
+const alarmKlang = () => ({ ...KLANG_STD, ...(EIN().alarmKlang || {}) });
+const eigeneToene = () => (EIN().eigeneToene || []).filter((t) => t && t.nr >= EIGEN_VON && t.nr < EIGEN_VON + EIGEN_MAX);
+/** Gueltige Ton-Nummer (1..8 eingebaut, 101..105 eigene) oder 0. */
+function tonGueltig(n) { n = +n || 0; return (n >= 1 && n <= ALARM_TOENE.length) || eigeneToene().some((t) => t.nr === n) ? n : 0; }
+/** <option>-Liste: leer = Text fuer 0, danach eingebaute und eigene Toene. */
+function tonOptionen(aktuell, leer) {
+  const a = +aktuell || 0, eig = eigeneToene();
+  return `<option value="0">${leer}</option>${ALARM_TOENE.map((n, i) => `<option value="${i + 1}" ${a === i + 1 ? "selected" : ""}>${n}</option>`).join("")}`
+    + (eig.length ? `<optgroup label="${tr("Eigene Töne")}">${eig.map((t) => `<option value="${t.nr}" ${a === t.nr ? "selected" : ""} data-kein-tr>🎵 ${esc(t.name)}</option>`).join("")}</optgroup>` : "");
+}
+/** Ton anhoeren - mit Lautstaerke aus den Alarm-Einstellungen, ohne Vibration. */
+function tonAnhoeren(n) {
+  if (!APP) return;
+  if (APP.tonProbe) return APP.tonProbe(+n || 0, alarmKlang().lautstaerke, "aus");
+  if (APP.tonVorhoeren && n >= 1 && n <= ALARM_TOENE.length) APP.tonVorhoeren(+n);
+}
+/** Nach Neuinstallation/Wiederherstellen: eigene Toene ohne Datei auf diesem Handy aus der Liste nehmen. */
+function eigeneToeneAbgleichen() {
+  if (!APP || !APP.toeneVorhanden) return;
+  let da = []; try { da = JSON.parse(APP.toeneVorhanden() || "[]"); } catch { return; }
+  const e = S.einstellungen ||= {}, vorher = (e.eigeneToene || []).length;
+  e.eigeneToene = eigeneToene().filter((t) => da.includes(t.nr));
+  if (e.eigeneToene.length !== vorher) { tonVerweiseAufraeumen(); sichern(); }
+}
+/** Verweise auf geloeschte eigene Toene entfernen (Wert, Alarm, Standard). */
+function tonVerweiseAufraeumen() {
+  const e = S.einstellungen ||= {};
+  for (const [k, v] of Object.entries(e.alarmToene || {})) if (!tonGueltig(v)) delete e.alarmToene[k];
+  for (const a of S.alarme || []) if (a.ton && !tonGueltig(a.ton)) delete a.ton;
+  if (e.alarmKlang && e.alarmKlang.standardTon && !tonGueltig(e.alarmKlang.standardTon)) e.alarmKlang.standardTon = 0;
+}
+
+function alarmEinstellungenSeite() {
+  eigeneToeneAbgleichen();
+  const k = alarmKlang(), eig = eigeneToene(), handy = !!(APP && APP.tonProbe), filter = ui.alarmFilter || "alle";
+  const alle = [...alarme()].sort((x, y) => ((alarmWert(x.bezug)?.name || "").localeCompare(alarmWert(y.bezug)?.name || "", "de")) || (x.name || "").localeCompare(y.name || "", "de"));
+  const erreicht = (a) => a.an !== false && alarmStand(a, alarmWert(a.bezug)?.kurs).erreicht;
+  const l = alle.filter((a) => filter === "an" ? a.an !== false : filter === "aus" ? a.an === false : filter === "erreicht" ? erreicht(a) : true);
+  const zahl = { alle: alle.length, an: alle.filter((a) => a.an !== false).length, aus: alle.filter((a) => a.an === false).length, erreicht: alle.filter(erreicht).length };
+  const h = hinweise(), aus = sicherheitStatus().netzAus;
+  return `
+    <h2><button class="knopf klein" data-ziel="einstellungen">‹ Einstellungen</button><span>🔔 Alarm-Einstellungen</span></h2>
+    ${!handy ? `<section class="karte"><p class="klein" style="margin:0">Ton, Lautstärke, Vibration und eigene Töne gibt es nur in der Android-App – der Desktop hat keine Benachrichtigungen. Deine Alarme kannst du hier trotzdem verwalten.</p></section>` : ""}
+    <h2>🔊 Ton &amp; Vibration</h2>
+    <section class="karte formular">
+      <label>Lautstärke: <b id="klang-wert">${k.lautstaerke} %</b><input type="range" id="klang-lautstaerke" min="0" max="100" step="5" value="${k.lautstaerke}" ${handy ? "" : "disabled"} style="width:100%"></label>
+      <p class="klein" style="margin:0">100 % = Benachrichtigungs-Lautstärke deines Handys. 0 % = kein Ton, nur Vibration.</p>
+      <div><span class="klein">Vibration</span>
+        <div class="reiter" style="flex-wrap:wrap;margin:4px 0 0">${Object.entries({ aus: "aus", leicht: "leicht", normal: "normal", stark: "stark" }).map(([w, t]) =>
+          `<button type="button" data-klang-vib="${w}" class="${k.vibration === w ? "aktiv" : ""}" ${handy ? "" : "disabled"}>${t}</button>`).join("")}</div></div>
+      <label>Standard-Ton für Alarme<select id="klang-standard" ${handy ? "" : "disabled"}>${tonOptionen(tonGueltig(k.standardTon), tr("Handy-Ton"))}</select></label>
+      <p class="klein" style="margin:0">Gilt, wenn weder der Alarm noch der Wert einen eigenen Ton hat.</p>
+      ${handy ? `<button class="knopf" type="button" data-klang-probe="1" style="width:100%">▶ Probe: Ton und Vibration</button>` : ""}
+      <p class="klein" style="margin:0">Lautlos-Modus und „Nicht stören“ gelten weiter: dann kein Ton (bei „Vibrieren“ nur Vibration).</p>
+    </section>
+    <h2>🎵 Eigene Töne <span>${eig.length} / ${EIGEN_MAX}</span></h2>
+    <section class="karte liste">
+      ${eig.map((t) => `<div class="zeile" style="grid-template-columns:minmax(0,1fr) auto auto auto;gap:6px;align-items:center">
+        <span style="min-width:0"><span class="titel" data-kein-tr>🎵 ${esc(t.name)}</span></span>
+        <button class="knopf klein" type="button" data-ton-eigen-hoeren="${t.nr}" aria-label="Anhören">▶</button>
+        <button class="knopf klein" type="button" data-ton-eigen-name="${t.nr}" aria-label="Umbenennen">✏️</button>
+        <button class="knopf klein gefahr" type="button" data-ton-eigen-weg="${t.nr}" aria-label="Löschen">🗑</button></div>`).join("")}
+      <div style="padding:8px"><button class="knopf haupt" type="button" data-ton-eigen-neu="1" style="width:100%" ${handy && eig.length < EIGEN_MAX ? "" : "disabled"}>🎵 MP3 hinzufügen</button></div>
+      <p class="klein" style="margin:8px">MP3, M4A, OGG oder WAV, höchstens 2 MB, bis zu ${EIGEN_MAX} Töne. Gespielt werden höchstens 10 Sekunden. Die Dateien bleiben nur auf diesem Handy – sie sind nicht in der Sicherung.</p>
+    </section>
+    <h2>🔔 Alle Alarme <span>${alle.length}${zahl.erreicht ? ` · <span class="warn-t">${zahl.erreicht} erreicht</span>` : ""}</span></h2>
+    <div class="reiter" style="flex-wrap:wrap;margin:0 0 8px">${Object.entries({ alle: "alle", an: "an", aus: "aus", erreicht: "erreicht" }).map(([w, t]) =>
+      `<button type="button" data-alarm-filter="${w}" class="${filter === w ? "aktiv" : ""}">${t} (${zahl[w]})</button>`).join("")}</div>
+    <section class="karte liste">${l.map((a) => `<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center">${alarmZeile(a)}
+        <label style="padding:0 10px;cursor:pointer" title="${tr("Alarm an/aus")}"><input type="checkbox" data-alarm-an="${esc(a.id)}" ${a.an !== false ? "checked" : ""} aria-label="${tr("Alarm an/aus")}" style="width:24px;height:24px"></label></div>`).join("")
+      || `<p class="klein" style="margin:8px">${alle.length ? "Keine Alarme in dieser Auswahl." : "Noch keine Alarme."}</p>`}
+      <div style="padding:8px"><button class="knopf haupt" type="button" data-alarm="neu" style="width:100%">+ Neuer Alarm</button></div>
+      <p class="klein" style="margin:8px">Antippen = bearbeiten oder löschen. Der Schalter rechts schaltet einen Alarm aus, ohne ihn zu löschen.</p></section>
+    ${alle.length ? `<div class="zwei"><button class="knopf" type="button" data-alarm-alle="an">Alle an</button><button class="knopf" type="button" data-alarm-alle="aus">Alle aus</button></div>` : ""}
+    ${alarmToeneKarte(alle)}
+    <h2>📲 Benachrichtigungen</h2>
+    <section class="karte">
+      <p class="klein" style="margin-top:0">${aus ? "Internet ist in der App aus – Alarme prüft dann nur die App selbst." : !h.an ? "Benachrichtigungen sind aus – Alarme siehst du nur in der App." : !h.marken ? "Benachrichtigungen sind an, Alarme aber ausgeschaltet." : `✓ Das Handy meldet Alarme – Prüfung etwa alle ${h.stunden} Std.`}</p>
+      <button class="knopf" data-ziel="hinweise" style="width:100%">🔔 Benachrichtigungen einrichten</button></section>`;
+}
+
+document.addEventListener("input", (ev) => {
+  if (ev.target.id !== "klang-lautstaerke") return;
+  const w = document.getElementById("klang-wert"); if (w) w.textContent = ev.target.value + " %";
+});
+function klangSetzen(teil, probe = true) {
+  const e = S.einstellungen ||= {};
+  e.alarmKlang = { ...alarmKlang(), ...teil };
+  sichern(); if (typeof wachterAbgleich === "function") wachterAbgleich();
+  const k = alarmKlang();
+  if (probe && APP && APP.tonProbe) APP.tonProbe(tonGueltig(k.standardTon), k.lautstaerke, teil.vibration ? k.vibration : "aus");
+  zeichnen();
+}
+document.addEventListener("change", (ev) => {
+  const id = ev.target.id;
+  if (id === "klang-lautstaerke") return klangSetzen({ lautstaerke: Math.max(0, Math.min(100, Math.round(+ev.target.value || 0))) });
+  if (id === "klang-standard") return klangSetzen({ standardTon: tonGueltig(ev.target.value) });
+  const an = ev.target.dataset?.alarmAn;
+  if (an) {
+    const a = alarme().find((x) => x.id === an); if (!a) return;
+    a.an = ev.target.checked; sichern(); if (typeof wachterAbgleich === "function") wachterAbgleich();
+    meldung(a.an ? "Alarm eingeschaltet." : "Alarm ausgeschaltet."); zeichnen();
+  }
+});
+document.addEventListener("click", (ev) => {
+  const t = (s) => ev.target.closest?.(s);
+  let x;
+  if ((x = t("[data-klang-vib]"))) return klangSetzen({ vibration: KLANG_VIB[x.dataset.klangVib] || "normal" });
+  if (t("[data-klang-probe]")) { const k = alarmKlang(); if (APP && APP.tonProbe) APP.tonProbe(tonGueltig(k.standardTon), k.lautstaerke, k.vibration); return; }
+  if ((x = t("[data-alarm-filter]"))) { ui.alarmFilter = x.dataset.alarmFilter; return zeichnen(); }
+  if ((x = t("[data-alarm-alle]"))) {
+    const an = x.dataset.alarmAlle === "an";
+    for (const a of alarme()) a.an = an;
+    sichern(); if (typeof wachterAbgleich === "function") wachterAbgleich();
+    meldung(an ? "Alle Alarme eingeschaltet." : "Alle Alarme ausgeschaltet."); return zeichnen();
+  }
+  if (t("[data-ton-eigen-neu]")) {
+    if (!APP || !APP.tonWaehlen) return meldung("Nur in der Android-App.");
+    const belegt = new Set(eigeneToene().map((e) => e.nr));
+    let nr = 0; for (let n = EIGEN_VON; n < EIGEN_VON + EIGEN_MAX; n++) if (!belegt.has(n)) { nr = n; break; }
+    if (!nr) return meldung(`Höchstens ${EIGEN_MAX} eigene Töne – erst einen löschen.`);
+    return APP.tonWaehlen(nr);
+  }
+  if ((x = t("[data-ton-eigen-hoeren]"))) return tonAnhoeren(+x.dataset.tonEigenHoeren);
+  if ((x = t("[data-ton-eigen-name]"))) {
+    const e = eigeneToene().find((y) => y.nr === +x.dataset.tonEigenName); if (!e) return;
+    const n = prompt(tr("Name für diesen Ton"), e.name);
+    if (n == null) return;
+    e.name = String(n).replace(/[<>"\n\r]/g, "").trim().slice(0, 40) || e.name;
+    S.einstellungen.eigeneToene = eigeneToene().map((y) => y.nr === e.nr ? e : y);
+    sichern(); return zeichnen();
+  }
+  if ((x = t("[data-ton-eigen-weg]"))) {
+    const nr = +x.dataset.tonEigenWeg;
+    if (!confirm(tr("Diesen Ton löschen? Alarme und Werte damit bekommen wieder den Standard-Ton."))) return;
+    if (APP && APP.tonLoeschen) APP.tonLoeschen(nr);
+    S.einstellungen.eigeneToene = eigeneToene().filter((y) => y.nr !== nr);
+    tonVerweiseAufraeumen(); sichern(); if (typeof wachterAbgleich === "function") wachterAbgleich();
+    meldung("Ton gelöscht."); return zeichnen();
+  }
+});
+/** Antwort der App auf „MP3 hinzufügen“. */
+window.tonGewaehlt = (roh) => {
+  let r = {}; try { r = JSON.parse(roh); } catch { return; }
+  const grund = { "zu groß": "Die Datei ist größer als 2 MB.", "kein Ton": "Die Datei lässt sich nicht als Ton abspielen.", "kein Platz": "Kein Platz mehr für eigene Töne." }[r.fehler];
+  if (r.fehler) { if (r.fehler !== "abgebrochen") meldung(grund || "Ton konnte nicht gespeichert werden."); return; }
+  const e = S.einstellungen ||= {};
+  e.eigeneToene = [...eigeneToene().filter((y) => y.nr !== +r.nr), { nr: +r.nr, name: String(r.name || "Eigener Ton").slice(0, 40) }].sort((a, b) => a.nr - b.nr);
+  sichern(); meldung("Ton gespeichert – du kannst ihn jetzt bei Alarmen und Werten wählen."); zeichnen();
+  tonAnhoeren(+r.nr);
+};
+
+// ------------------------------------------------------------ 0.101 (Wunsch W1, 09.12.): „Quartalszahlen sind da“ – direkt ansehen
+/** Werte im Bestand mit Quartalszahlen der letzten 4 Tage. */
+function zahlenDa() {
+  const grenze = vorTagen(4), h = heute(), aus = [], gesehen = new Set();
+  for (const [did, d] of Object.entries(S.depots || {})) {
+    if (d.rolle === "beobachtet") continue;
+    for (const [iid, i] of Object.entries(d.instrumente || {})) {
+      if (!(stueckVor(d, iid, "9999") > 1e-9)) continue;
+      for (const e of i.termine?.earningsGewesen || []) {
+        const schl = (i.ticker || iid) + "|" + e;
+        if (e < grenze || e > h || gesehen.has(schl)) continue;
+        gesehen.add(schl);
+        aus.push({ did, iid, datum: e, name: i.name || iid, q: earningsErgebnis(i, e) });
+      }
+    }
+  }
+  return aus.sort((a, b) => b.datum.localeCompare(a.datum));
+}
+function zahlenDaKarte() {
+  const l = zahlenDa();
+  if (!l.length) return "";
+  return `<h2>📊 Quartalszahlen sind da</h2>
+    <section class="karte liste">${l.map((x) => `<button class="zeile" data-zahlen-da="${esc(x.did + "|" + x.iid + "|" + x.datum)}" style="grid-template-columns:minmax(0,1fr) auto">
+      <span style="min-width:0"><span class="titel" data-kein-tr>${esc(x.name)}</span><span class="unter">${x.q ? `Ergebnis je Aktie ${fZahl.format(x.q.eps)}${x.q.erwartet != null ? " (erwartet " + fZahl.format(x.q.erwartet) + ")" : ""}` : "Auswertung noch nicht geladen – antippen"}</span></span>
+      <span class="rechts"><b>${kurzDatum(x.datum)}</b>›</span></button>`).join("")}</section>`;
+}
+/** Earnings-Karte eines Werts im Kalender oeffnen; ohne geladene Auswertung einmal nachladen. */
+function zahlenZeigen(did, iid, datum) {
+  zeige("kalender"); ui.kalArt = "termine"; ui.earnings = { did, iid, datum }; zeichnen(); scrollTo(0, 0);
+  const i = earningsInstrument(ui.earnings);
+  if (i && !earningsErgebnis(i, datum) && APP && !sicherheitStatus().netzAus) earningsAktualisieren();
+}
+document.addEventListener("click", (ev) => {
+  const x = ev.target.closest?.("[data-zahlen-da]");
+  if (!x) return;
+  const [did, iid, datum] = x.dataset.zahlenDa.split("|");
+  zahlenZeigen(did, iid, datum);
+});
+/** Ziel aus einer Benachrichtigung („earnings|TICKER|JJJJ-MM-TT“) - nach Start, Entsperren oder Antippen bei offener App. */
+window.zielBereit = () => zielVerarbeiten();
+function zielVerarbeiten() {
+  if (!APP || !APP.zielHolen || ui.gesperrt || ui.einfuehrung) return;
+  const m = String(APP.zielHolen() || "").match(/^earnings\|([A-Za-z0-9.^=-]{1,20})\|(\d{4}-\d{2}-\d{2})$/);
+  if (!m) return;
+  const [, ticker, datum] = m;
+  for (const [did, d] of Object.entries(S.depots || {}))
+    for (const [iid, i] of Object.entries(d.instrumente || {})) if (i.ticker === ticker) return zahlenZeigen(did, iid, datum);
+  if ((S.watchlist || []).some((w) => w.ticker === ticker)) return zahlenZeigen("w", ticker, datum);
+  meldung("Diesen Wert gibt es in der App nicht mehr.");
+}
 
 /** Kleine Liste der Alarme eines Werts (Watchlist-Eintrag oder Position) mit "+ Alarm". */
 function alarmeZu(bezug) {
@@ -3501,8 +3715,8 @@ function alarmFormular() {
       ${feld("prozent", `<label>Bewegung in % (z. B. −10 oder 15)<input name="prozent" inputmode="decimal" value="${z(a.prozent)}" required></label>
         ${a.basis || w?.kurs != null ? `<p class="klein" style="margin:0">Gerechnet ab dem Kurs beim Speichern: <b>${kursE(a.basis || w.kurs)}</b></p>` : ""}
         <p class="klein" style="margin:0">Minus = Rückgang, Plus = Anstieg.</p>`)}
-      <label>Ton für diesen Alarm<select name="ton"><option value="0">wie beim Wert</option>${ALARM_TOENE.map((n, i) => `<option value="${i + 1}" ${+a.ton === i + 1 ? "selected" : ""}>${n}</option>`).join("")}</select></label>
-      ${APP && APP.tonVorhoeren ? `<button class="knopf klein" type="button" data-alarm-ton-hoeren>▶ Ton anhören</button>` : ""}
+      <label>Ton für diesen Alarm<select name="ton">${tonOptionen(tonGueltig(a.ton), tr("wie beim Wert"))}</select></label>
+      ${APP && (APP.tonProbe || APP.tonVorhoeren) ? `<button class="knopf klein" type="button" data-alarm-ton-hoeren>▶ Ton anhören</button>` : ""}
       <label class="zeile" style="grid-template-columns:minmax(0,1fr) auto;cursor:pointer;padding:0">
         <span>Alarm eingeschaltet</span><input type="checkbox" name="an" ${a.an !== false ? "checked" : ""} style="width:26px;height:26px"></label>
       <div class="knoepfe"><button class="knopf haupt" type="submit">Speichern</button>
@@ -3517,7 +3731,7 @@ function alarmEntwurfLesen() {
   if (!f || !ui.alarmEntwurf) return;
   const d = new FormData(f), a = ui.alarmEntwurf;
   a.bezug = String(d.get("bezug") || ""); a.name = String(d.get("name") || "").trim(); a.art = String(d.get("art") || "unter"); a.an = !!d.get("an");
-  const ton = +d.get("ton") || 0; a.ton = ton >= 1 && ton <= ALARM_TOENE.length ? ton : 0;
+  a.ton = tonGueltig(d.get("ton"));
   for (const k of ["wert", "von", "bis", "prozent"]) if (d.has(k)) a[k] = zahl(d.get(k));
 }
 
@@ -3555,7 +3769,7 @@ document.addEventListener("submit", (e) => {
     }
   }
   const sauber = { name: a.name || { unter: "Unter-Marke", ueber: "Über-Marke", zone: "Zone", prozent: "Bewegung" }[a.art], bezug: a.bezug, art: a.art, an: a.an !== false };
-  if (a.ton >= 1 && a.ton <= ALARM_TOENE.length) sauber.ton = a.ton;
+  if (tonGueltig(a.ton)) sauber.ton = a.ton;
   if (a.art === "unter" || a.art === "ueber") sauber.wert = a.wert;
   if (a.art === "zone") { sauber.von = Math.min(a.von, a.bis); sauber.bis = Math.max(a.von, a.bis); }
   if (a.art === "prozent") { sauber.prozent = a.prozent; sauber.basis = a.basis; sauber.basisBezug = a.basisBezug; }
@@ -3798,6 +4012,7 @@ const WAS_NEU = {
            "👁️ Beträge aus gilt jetzt auch im Chart (graue Punkte statt Euro) und für die Stückzahl. Unter dem Chart: Zeitachse und wann Hoch und Tief waren.",
            "🕯️ Chart mit Kerzen und Volumen, neue Wochenansicht 1W, 5J zeigt Jahre, 1J Monate. Preisskala links, Einstieg lässt sich wie SL und TP mit dem Finger ziehen.",
            "💱 Neu in den Einstellungen: „Währung der Rechner“ (EUR, USD, CAD, CHF, GBP, USDT) – damit starten alle Rechner. Bei „Beträge aus + Kurse“ verbirgt der Hebel-Chart auch die Kurse."],
+  "0.101": ["🔔 Alarm-Einstellungen in den Einstellungen: Lautstärke, Vibration (aus, leicht, normal, stark), Standard-Ton und eigene Töne – „🎵 MP3 hinzufügen“ (bis zu 5, je höchstens 2 MB, bleiben nur auf dem Handy). Dort stehen auch alle Alarme: an/aus, bearbeiten, löschen, neu.", "📊 Quartalszahlen sind da: Die Benachrichtigung öffnet die Zahlen direkt (Ergebnis je Aktie gegen Erwartung, Umsatz, Gewinn). In der Übersicht steht ein Hinweis für Werte im Bestand, deren Zahlen in den letzten Tagen kamen.", "📥 Watchlist-Import: Tabellen mit Spalten wie „Symbol;Name;Gruppe;Typ“ kommen jetzt vollständig an – mit Ticker, Name und Art (Aktie, ETF, Krypto, Rohstoff). Vorher wurde bei solchen Dateien nur der erste Wert übernommen."],
   "0.100": ["🛠️ „📍 Mein Trade“: Der Wechsel von Linie auf Kerzen klappt jetzt auch, wenn das Laden einmal scheitert (z. B. kurz kein Netz) – mit Hinweis und „🔄 Neu laden“. Fehlt an einzelnen Tagen ein Eröffnungskurs, bleiben es trotzdem Kerzen.", "🇺🇸 Aktien aus einem ISIN-Import (z. B. Trade Republic, NVIDIA als NVD.DE) bekommen Optionsmarkt und Nachtsitzung jetzt auch: Die App sucht einmal das US-Kürzel (NVDA) und rechnet Nachtkurse in Euro um.", "🌃 Nasdaq 23/5 richtig: Nachtsitzung 21–4 Uhr New York (bei uns 3–10 Uhr), 20–21 Uhr ist Pause. „Nasdaq jetzt“ zeigt den laufenden Abschnitt und die Zeiten bei uns. Bei Hebelprodukten zeigt die Box nachts den letzten Nasdaq-Nachtkurs statt „kein Kurs“.", "📅 Neuer Watchlist-Kalender: Heatmap mit gleich großen Kacheln (grün/rot nach Tagesverlauf, aktueller Kurs und % zum Vortag, nachts 🌃 Nachtkurs), Monatskalender mit Quartalszahlen, Ex-Dividende und Zahltag und Insights je Wert (nächste Zahlen, letzte Überraschung, Analysten-Kursziel, KGV).", "🔎 KI-Frage „Point of Interest“: Was steht gerade im Fokus? Aus Schlagzeilen, Watchlist und Terminen schlägt die KI Werte und Themen zum Recherchieren vor – mit Quelle und Risiken, ohne Kaufempfehlung.", "🗓️ Gewinn-Kalender: „Bester Tag“ nur noch bei einem Gewinntag; die Tageszahl auf farbigen Feldern ist besser lesbar."],
   "0.99": ["🕯️ „📍 Mein Trade“ mit Kerzen: auf der Detailseite jeder Position 15m, 1h, 4h oder 1D wählen – mit Volumen, vor- und nachbörslich, bei vielen Kerzen zum Wischen. 4-Stunden-Kerzen baut die App aus Stundenkerzen. Die Linie bleibt wählbar.", "🌙 Nasdaq handelt jetzt fast rund um die Uhr (23/5, Nachtsitzung 21–4 Uhr New Yorker Zeit). Bei US-Aktien zeigen 15m, 1h und 4h die Nachtsitzung als hohle Kerzen (Nasdaq-Minutenkurse, ohne Volumen). Jede einmal geladene Nacht merkt sich die App.", "🎲 Optionsmarkt im Detail von US-Aktien, US-ETFs, BTC und ETH (bei Turbos und Knock-outs der Basiswert): Calls gegen Puts nach offenen Kontrakten, Put/Call-Verhältnis, Max Pain, erwartete Bewegung bis zum nächsten Verfall und die Basispreise mit den meisten Calls und Puts – öffentliche Daten von Nasdaq bzw. Deribit, nur auf Knopfdruck."],
   "0.98": ["📈 Gewinn-Kalender: Tag antippen → bei jedem Verkauf „📈 Chart“ zeigt den ganzen Trade mit ▲ Einstieg und ▼ Ausstieg, Kerzen und Volumen. Mit Uhrzeit (Trade-Republic-Export) 1 Stunde davor bis 1 Stunde danach in 5-Minuten-Kerzen, Zeitfenster wählbar. Schon importierte Trades bekommen die Uhrzeit beim nächsten Einlesen des Exports.", "💜 Credits neu geordnet: Team, Inspiration, Nützliche Webseiten, Fremde Bausteine & Daten, Unterstützen.", "🧾 Steuer-Übersicht: deutlich als ungefähre Übersicht ohne Gewähr gekennzeichnet."],
@@ -3914,6 +4129,27 @@ function watchImportieren(text) {
   const l = S.watchlist ??= [];
   const da = new Set(l.flatMap((w) => [w.kennung, w.ticker, (w.name || "").toLowerCase()]).filter(Boolean));
   let neu = 0;
+  // 0.101 (Import-Test 09.12.): Tabelle mit Kopfzeile „Symbol/Ticker;Name;Gruppe;Typ“ (z. B. Export aus Chart-Tools) –
+  // Spalten nach Namen lesen. Vorher kam nur die erste Zeile an (leere Kennung galt danach als „schon da“).
+  const kopf = zeilen.length > 1 ? zeilen[0].split(/[;\t,]/).map((x) => x.replace(/^"|"$/g, "").trim().toLowerCase()) : [];
+  const sp = (...n) => kopf.findIndex((k) => n.includes(k));
+  const sSym = sp("symbol", "ticker", "kürzel", "kuerzel"), sName = sp("name", "bezeichnung", "wertpapier"), sGr = sp("gruppe", "kategorie", "liste"), sTyp = sp("typ", "art", "type");
+  if (sSym >= 0 && sName >= 0) {
+    for (const z of zeilen.slice(1)) {
+      const c = z.split(/[;\t]/).length > 1 ? z.split(/[;\t]/) : z.split(",");
+      const zelle = (i) => i >= 0 ? String(c[i] || "").replace(/^"|"$/g, "").trim() : "";
+      let sym = zelle(sSym).toUpperCase(); const name = zelle(sName) || sym, gr = zelle(sGr).toLowerCase(), typ = zelle(sTyp).toLowerCase();
+      if (!/^[A-Z0-9.^=-]{1,20}$/.test(sym)) sym = "";
+      const krypto = /krypto|crypto/.test(typ + " " + gr) || /^[A-Z0-9]{2,10}USDT?$/.test(sym) && /krypto|crypto/.test(gr);
+      if (krypto && sym) sym = sym.replace(/-?(USDT|USDC|USD|EUR)$/, "") + "-EUR";      // Boersen-Paar -> Yahoo in Euro (fehlt es, sucht die App beim Aktualisieren den richtigen Ticker)
+      const art = krypto ? "Krypto" : /etf/.test(gr + " " + typ) ? "ETF" : /rohstoff|commodit/.test(gr + " " + typ) ? "Rohstoff" : /index|indiz/.test(gr + " " + typ) ? "Index"
+        : /forex|devisen|währung|waehrung|fx/.test(gr + " " + typ) ? "Sonstiges" : "Aktie";
+      if (!name || (sym && da.has(sym)) || da.has(name.toLowerCase())) continue;
+      l.push({ id: neueId("w"), aufgenommen: heute(), name: name.slice(0, 80), kennung: sym, ...(sym ? { ticker: sym } : {}), art, notiz: "importiert" + (zelle(sGr) ? " · " + zelle(sGr).slice(0, 40) : "") });
+      if (sym) da.add(sym); da.add(name.toLowerCase()); neu++;
+    }
+    return neu;
+  }
   for (const z of zeilen) {
     const zellen = z.split(/[;\t,]|\s{2,}/).map((x) => x.replace(/^"|"$/g, "").trim()).filter(Boolean);
     if (!zellen.length) continue;
@@ -3925,10 +4161,10 @@ function watchImportieren(text) {
     if (isin || wkn) name = name.replace(isin || wkn, "").trim();
     const kennung = (isin || wkn || (zellen.length === 1 && /^[A-Z0-9.^=-]{1,12}$/i.test(zellen[0]) ? zellen[0] : "")).toUpperCase();
     if (!name) name = kennung;
-    if (!name || da.has(kennung) || da.has(name.toLowerCase())) continue;
+    if (!name || (kennung && da.has(kennung)) || da.has(name.toLowerCase())) continue;
     const krypto = /^(BTC|ETH|SOL|XRP|ADA|DOGE|DOT|LTC|LINK|AVAX|bitcoin|ethereum|solana)$/i.test(name) || /^(BTC|ETH|SOL|XRP)-/i.test(kennung);
     l.push({ id: neueId("w"), aufgenommen: heute(), name: name.slice(0, 80), kennung, art: krypto ? "Krypto" : "Aktie", notiz: "importiert" });
-    da.add(kennung); da.add(name.toLowerCase()); neu++;
+    if (kennung) da.add(kennung); da.add(name.toLowerCase()); neu++;
   }
   return neu;
 }

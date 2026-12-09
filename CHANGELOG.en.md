@@ -2,6 +2,11 @@
 
 All versions are **alpha** (test phase). Newest first.
 
+## 0.101 – 9 Dec 2026 – Alarm settings with your own sounds, quarterly results at a tap, watchlist import
+- 🔔 Alarm settings in Settings: volume, vibration (off, light, normal, strong), default sound and your own sounds – “🎵 Add MP3” (up to 5, max. 2 MB each, stay on the phone only). All alarms are there too: on/off, edit, delete, new.
+- 📊 Quarterly results are out: the notification opens the figures directly (earnings per share vs. estimate, revenue, profit). The overview shows a note for holdings whose results came out in the last few days.
+- 📥 Watchlist import: tables with columns like “Symbol;Name;Group;Type” now arrive completely – with ticker, name and type (stock, ETF, crypto, commodity). Before, only the first entry of such files was taken over.
+
 ## 0.100 – 7 Dec 2026 – Watchlist calendar with heatmap, AI “point of interest”, Nasdaq 23/5, fixes
 - 🛠️ “📍 My trade”: switching from line to candles now also works when loading fails once (e.g. briefly no connection) – with a note and “🔄 Reload”. If a single day lacks an opening price, it still shows candles.
 - 🇺🇸 Stocks from an ISIN import (e.g. Trade Republic, NVIDIA as NVD.DE) now also get the options market and overnight session: the app looks up the US symbol (NVDA) once and converts overnight prices to euro.

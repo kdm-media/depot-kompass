@@ -5,6 +5,11 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.media.AudioAttributes;
+import android.media.AudioManager;
+import android.media.MediaPlayer;
+import android.media.RingtoneManager;
+import android.os.Handler;
+import android.os.Looper;
 import android.app.job.JobInfo;
 import android.app.job.JobParameters;
 import android.app.job.JobScheduler;
@@ -89,6 +94,112 @@ public class Wachter extends JobService {
         }
         return id;
     }
+
+    // ------------------------------------------------------------ 0.101: Alarm-Einstellungen (Lautstaerke, Vibration, eigene Toene)
+    /** Eigene Toene (MP3 usw.): Nummern 101..105, Datei files/toene/eigen_<nr> - bleibt nur auf dem Handy. */
+    static final int EIGEN_VON = 101, EIGEN_BIS = 105;
+    static final long EIGEN_MAX_BYTES = 2L * 1024 * 1024;
+    static File eigeneDatei(Context c, int nr) {
+        if (nr < EIGEN_VON || nr > EIGEN_BIS) return null;
+        File f = new File(new File(c.getFilesDir(), "toene"), "eigen_" + nr);
+        return f.isFile() ? f : null;
+    }
+    static boolean tonGueltig(Context c, int nr) { return (nr >= 1 && nr <= TOENE) || eigeneDatei(c, nr) != null; }
+
+    static String vibrationArt(String v) { return "aus".equals(v) || "leicht".equals(v) || "stark".equals(v) ? v : "normal"; }
+    static long[] vibrationMuster(String v) {
+        switch (vibrationArt(v)) {
+            case "leicht": return new long[]{0, 120};
+            case "stark": return new long[]{0, 600, 150, 600, 150, 800};
+            case "aus": return null;
+            default: return new long[]{0, 300, 150, 300};
+        }
+    }
+    static int[] vibrationStaerke(String v) {
+        switch (vibrationArt(v)) {
+            case "leicht": return new int[]{0, 80};
+            case "stark": return new int[]{0, 255, 0, 255, 0, 255};
+            default: return new int[]{0, 170, 0, 170};
+        }
+    }
+
+    /** Stiller Kanal fuer Alarme - den Ton spielt die App selbst (Lautstaerke, eigene Toene); die Vibration haengt am Kanal
+     *  (je Staerke ein Kanal, weil Android Kanaele nach dem Anlegen nicht mehr aendern laesst). Alte Ton-Kanaele (0.80-0.100) weg. */
+    static String alarmKanal(NotificationManager nm, String kanalName, String vib) {
+        String v = vibrationArt(vib), id = KANAL + "-alarm-" + v;
+        if (nm.getNotificationChannel(id) == null) {
+            for (int i = 1; i <= TOENE; i++) {
+                if (nm.getNotificationChannel(KANAL + "-klang" + i) != null) nm.deleteNotificationChannel(KANAL + "-klang" + i);
+                if (nm.getNotificationChannel(KANAL + "-ton" + i) != null) nm.deleteNotificationChannel(KANAL + "-ton" + i);
+            }
+            String vt = "aus".equals(v) ? "ohne Vibration" : "leicht".equals(v) ? "Vibration leicht" : "stark".equals(v) ? "Vibration stark" : "Vibration normal";
+            NotificationChannel ch = new NotificationChannel(id, (kanalName == null || kanalName.isEmpty() ? "Depot-Kompass" : kanalName) + " · Alarme · " + vt,
+                    NotificationManager.IMPORTANCE_DEFAULT);
+            ch.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
+            ch.setSound(null, null);
+            long[] m = vibrationMuster(v);
+            ch.enableVibration(m != null);
+            if (m != null) ch.setVibrationPattern(m);
+            nm.createNotificationChannel(ch);
+        }
+        return id;
+    }
+
+    /** Alarm-Ton abspielen (hoechstens 10 s). laut 0..100 = Anteil der Benachrichtigungs-Lautstaerke des Handys.
+     *  pruefen=true: Lautlos-Modus, Vibrieren und "Nicht stoeren" gelten (kein Ton). */
+    private static MediaPlayer spieler;
+    static synchronized void abspielen(Context c, int ton, int laut, boolean pruefen) {
+        try {
+            if (laut <= 0) return;
+            if (pruefen) {
+                AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
+                if (am != null && am.getRingerMode() != AudioManager.RINGER_MODE_NORMAL) return;
+                NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+                int f = nm != null ? nm.getCurrentInterruptionFilter() : NotificationManager.INTERRUPTION_FILTER_ALL;
+                if (f != NotificationManager.INTERRUPTION_FILTER_ALL && f != NotificationManager.INTERRUPTION_FILTER_UNKNOWN) return;
+            }
+            if (spieler != null) { try { spieler.release(); } catch (Exception ignored) { } spieler = null; }
+            MediaPlayer mp = new MediaPlayer();
+            mp.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+            File eigen = eigeneDatei(c, ton);
+            if (eigen != null) mp.setDataSource(eigen.getAbsolutePath());
+            else {
+                Uri u = tonUri(c, ton);
+                if (u == null) u = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
+                if (u == null) { mp.release(); return; }
+                mp.setDataSource(c, u);
+            }
+            float v = Math.max(0, Math.min(100, laut)) / 100f;
+            mp.setVolume(v, v);
+            mp.prepare();
+            final MediaPlayer fest = mp;
+            mp.setOnCompletionListener(new MediaPlayer.OnCompletionListener() {
+                @Override public void onCompletion(MediaPlayer m) { freigeben(m); }
+            });
+            mp.start();
+            spieler = mp;
+            new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+                @Override public void run() { freigeben(fest); }
+            }, 10000);
+        } catch (Exception e) { Protokoll.fehler(c, "Alarm-Ton", e); }
+    }
+    static synchronized void freigeben(MediaPlayer m) {
+        try { m.release(); } catch (Exception ignored) { }
+        if (spieler == m) spieler = null;
+    }
+
+    /** Vibration zum Ausprobieren (App im Vordergrund). */
+    static void vibrationProbe(Context c, String vib) {
+        long[] m = vibrationMuster(vib);
+        if (m == null) return;
+        try {
+            android.os.Vibrator vb = (android.os.Vibrator) c.getSystemService(Context.VIBRATOR_SERVICE);
+            if (vb == null || !vb.hasVibrator()) return;
+            if (vb.hasAmplitudeControl()) vb.vibrate(android.os.VibrationEffect.createWaveform(m, vibrationStaerke(vib), -1));
+            else vb.vibrate(android.os.VibrationEffect.createWaveform(m, -1));
+        } catch (Exception e) { Protokoll.fehler(c, "Vibration", e); }
+    }
     private static final String ALIAS = "depotkompass-wachter";
     private volatile Thread lauf;
 
@@ -165,7 +276,10 @@ public class Wachter extends JobService {
     /** Beispiel-Hinweis sofort zeigen (Knopf "Test-Benachrichtigung"). */
     static void zeigen(Context c, String kanalName, String titel, String text, int nr) { zeigen(c, kanalName, titel, text, nr, 0, null); }
 
-    static void zeigen(Context c, String kanalName, String titel, String text, int nr, int ton, String tonName) {
+    static void zeigen(Context c, String kanalName, String titel, String text, int nr, int ton, String tonName) { zeigen(c, kanalName, titel, text, nr, ton, tonName, null, null); }
+
+    /** klang != null: Alarm - stiller Kanal mit Vibration, Ton spielt die App selbst. ziel: was die App beim Antippen oeffnet (0.101). */
+    static void zeigen(Context c, String kanalName, String titel, String text, int nr, int ton, String tonName, JSONObject klang, String ziel) {
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;
         if (Build.VERSION.SDK_INT >= 26) {
@@ -175,8 +289,10 @@ public class Wachter extends JobService {
             nm.createNotificationChannel(ch);
         }
         Intent oeffnen = new Intent(c, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        PendingIntent pi = PendingIntent.getActivity(c, 0, oeffnen, PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0));
-        String kanalId = Build.VERSION.SDK_INT >= 26 ? kanalFuer(c, nm, kanalName, tonName, ton) : KANAL;
+        if (ziel != null && !ziel.isEmpty()) oeffnen.putExtra("dk_ziel", ziel);
+        PendingIntent pi = PendingIntent.getActivity(c, ziel != null ? nr : 0, oeffnen, PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0));
+        String kanalId = klang != null ? alarmKanal(nm, kanalName, klang.optString("vibration", "normal"))
+                : Build.VERSION.SDK_INT >= 26 ? kanalFuer(c, nm, kanalName, tonName, ton) : KANAL;
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, kanalId) : new Notification.Builder(c);
         b.setSmallIcon(c.getApplicationInfo().icon).setContentTitle(titel).setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text)).setContentIntent(pi).setAutoCancel(true);
@@ -187,6 +303,10 @@ public class Wachter extends JobService {
             b.setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(offen.build());
         }
         nm.notify(nr, b.build());
+        if (klang != null) {
+            int t = tonGueltig(c, ton) ? ton : klang.optInt("standardTon", 0);
+            abspielen(c, tonGueltig(c, t) ? t : 0, klang.optInt("lautstaerke", 80), true);
+        }
     }
 
     // ------------------------------------------------------------ 0.64: Verlauf + Pruefprotokoll
@@ -234,17 +354,21 @@ public class Wachter extends JobService {
     private int gemeldetLauf = 0;
 
     /** Benachrichtigung zeigen und im Verlauf merken. */
-    private void melden(String art, String kanal, String titel, String text, int nr) { melden(art, kanal, titel, text, nr, 0, null); }
+    private void melden(String art, String kanal, String titel, String text, int nr) { melden(art, kanal, titel, text, nr, 0, null, null); }
+    private void melden(String art, String kanal, String titel, String text, int nr, int ton, String tonName) { melden(art, kanal, titel, text, nr, ton, tonName, null); }
+    /** 0.101: Klang-Einstellungen dieses Laufs (Lautstaerke, Vibration, Standard-Ton) - gelten fuer Alarme. */
+    private JSONObject klangLauf = new JSONObject();
 
     /** 0.80: Meldungen mit eigenem Ton nacheinander (ca. 2 s Abstand), damit jeder Ton hoerbar bleibt. */
     private long letzterTon = 0;
-    private void melden(String art, String kanal, String titel, String text, int nr, int ton, String tonName) {
-        if (ton > 0) {
+    private void melden(String art, String kanal, String titel, String text, int nr, int ton, String tonName, String ziel) {
+        boolean alarm = "alarm".equals(art);
+        if (ton > 0 || alarm) {
             long warten = letzterTon + 2000 - System.currentTimeMillis();
             if (warten > 0) { try { Thread.sleep(Math.min(warten, 2000)); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); } }
             letzterTon = System.currentTimeMillis();
         }
-        zeigen(this, kanal, titel, text, nr, ton, tonName);
+        zeigen(this, kanal, titel, text, nr, ton, tonName, alarm ? klangLauf : null, ziel);
         gemeldetLauf++;
         try { verlaufMerken(this, new JSONObject().put("t", System.currentTimeMillis()).put("art", art).put("titel", titel).put("text", text), null); }
         catch (Exception ignored) { }
@@ -293,6 +417,7 @@ public class Wachter extends JobService {
         long letzteNews = gemeldet.getLong("newsStand", System.currentTimeMillis() - 12 * 3600000L);
         long letzteAdhoc = gemeldet.getLong("adhocStand", System.currentTimeMillis() - 24 * 3600000L);
         String kanal = t.optString("kanal", "Depot-Kompass");
+        klangLauf = k.optJSONObject("klang") != null ? k.optJSONObject("klang") : new JSONObject();
         sperrText = t.optString("entsperren", sperrText);
         JSONArray werte = k.optJSONArray("werte");
         if (werte == null) return;
@@ -344,7 +469,9 @@ public class Wachter extends JobService {
                                             + " · " + (ist >= soll ? t.optString("beat", "über Erwartung") : t.optString("miss", "unter Erwartung"))
                                             + (Double.isNaN(ab) || Double.isInfinite(ab) ? "" : " (" + String.format(ort, "%+.1f %%", ab) + ")");
                                 }
-                                melden("ergebnis", kanal, "📊 " + name, text, nr++);
+                                text += " · " + t.optString("ansehen", "antippen zum Ansehen");
+                                melden("ergebnis", kanal, "📊 " + name + " – " + t.optString("quartalDa", "Quartalszahlen sind da"), text, nr++, 0, null,
+                                        "earnings|" + ticker + "|" + termin);   // 0.101 (Wunsch W1): Antippen oeffnet die Zahlen
                                 gemeldet.edit().putBoolean(schl, true).apply();
                             }
                         }
@@ -539,7 +666,7 @@ public class Wachter extends JobService {
     }
 
     /** 0.91: eigener Ton je Alarm (1..TOENE) vor dem Ton des Werts. */
-    static int mkTon(JSONObject mk, int ton) { int x = mk.optInt("ton", 0); return x >= 1 && x <= TOENE ? x : ton; }
+    static int mkTon(JSONObject mk, int ton) { int x = mk.optInt("ton", 0); return (x >= 1 && x <= TOENE) || (x >= EIGEN_VON && x <= EIGEN_BIS) ? x : ton; }
     static String mkTonName(JSONObject mk, int ton, String tonName, JSONArray namen) {
         int x = mkTon(mk, ton);
         if (x == ton) return tonName;

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="app.depotkompass"
-    android:versionCode="100"
-    android:versionName="0.100">
+    android:versionCode="101"
+    android:versionName="0.101">
 
     <!-- Nur fuer "Kurse aktualisieren" (Yahoo). Ohne Netz laeuft alles andere. -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -11,6 +11,8 @@
     <!-- 0.59: Pflicht fuer die Hintergrund-Pruefung "nur mit Internet" (JobScheduler) - ohne sie SecurityException beim Einrichten
          (gefunden ueber das Fehlerprotokoll, 17.11.). Normale Berechtigung, keine Rueckfrage, liest nur "Netz da ja/nein". -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- 0.101: Vibration beim Ausprobieren in den Alarm-Einstellungen (normale Berechtigung, keine Rueckfrage). -->
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <application
         android:label="Depot-Kompass"

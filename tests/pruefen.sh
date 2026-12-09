@@ -53,6 +53,8 @@ R=$(python3 cdp_lauf.py "http://127.0.0.1:$PORT/tests/testseite.html?modus=scree
 echo "Screenshot-Import (Texterkennung, Export ersetzt Screenshots): ${R:-keine Antwort}"; [[ "$R" == "TEST OK" ]] || FEHLER=1
 R=$(titel "http://127.0.0.1:$PORT/tests/testseite.html?modus=neu090" 60000)
 echo "0.90 (Aktiensplit, Sparplan, Chartmarken, Fehler-Hinweis, Ad-hoc DE+EN): ${R:-keine Antwort}"; [[ "$R" == "TEST OK" ]] || FEHLER=1
+R=$(titel "http://127.0.0.1:$PORT/tests/testseite.html?modus=neu0101&attrappe=1" 90000)
+echo "0.101 (Alarm-Einstellungen: Lautstärke, Vibration, eigene Töne, alle Alarme verwalten; Quartalszahlen sind da → direkt ansehen; Watchlist-Import mit Spalten Symbol/Name/Gruppe/Typ): ${R:-keine Antwort}"; [[ "$R" == "TEST OK" ]] || FEHLER=1
 R=$(titel "http://127.0.0.1:$PORT/tests/testseite.html?modus=neu0100&attrappe=1" 90000)
 echo "0.100 (Kerzen laden robust, US-Kürzel zu ISIN, Gewinn-Kalender, Nasdaq 23/5 Abschnitte + Nachtkurs, Watchlist-Kalender Heatmap/Termine/Insights, KI Point of Interest – echte Daten 07.12.2026, Sollwerte Python): ${R:-keine Antwort}"; [[ "$R" == "TEST OK" ]] || FEHLER=1
 R=$(titel "http://127.0.0.1:$PORT/tests/testseite.html?modus=neu099&attrappe=1" 90000)
@@ -70,7 +72,7 @@ echo "Englisch (jede Seite, kein deutscher Rest): ${R:-keine Antwort}"; [[ "$R" 
 [[ -n "${NUR_RECHNEN:-}" ]] && { [[ $FEHLER == 0 ]] && echo "ALLES OK" || echo "FEHLER GEFUNDEN"; exit $FEHLER; }
 for g in "360 780" "412 915" "440 960"; do set -- $g
   for z in 100 160; do
-    for s in uebersicht positionen "positionen&heat=1" watchlist kalender news notizen "kalender&kal=1" mehr feedback depots ki news sicherheit daten datenschutz sachwerte einstellungen "notizen&rechner=1" "notizen&nachkauf=1" "notizen&rechner3=1&gebuehr=1" "notizen&betrag=1&gebuehr=1" "positionen&bedetail=minus" "positionen&bedetail=plus" "notizen&rechner3=1&dollar=1" "notizen&nachkauf=1&dollar=1" "schluessel&ampel=1" "notizen&plannotiz=1" "uebersicht&dunkel=1" "uebersicht&einzeln=1" "uebersicht&plus=depot" "uebersicht&bearbeiten=1" steuer einstellungen "ki&kichat=1" "ki&ki=1&kireiter=beispiele" "ki&kichat=1&kireiter=verlauf" hinweise "positionen&analysten=1" "uebersicht&teilen=1" "uebersicht&empfang=1" unterstuetzen fehlerprotokoll broker; do
+    for s in uebersicht positionen "positionen&heat=1" watchlist kalender news notizen "kalender&kal=1" mehr feedback depots ki news sicherheit daten datenschutz sachwerte einstellungen "notizen&rechner=1" "notizen&nachkauf=1" "notizen&rechner3=1&gebuehr=1" "notizen&betrag=1&gebuehr=1" "positionen&bedetail=minus" "positionen&bedetail=plus" "notizen&rechner3=1&dollar=1" "notizen&nachkauf=1&dollar=1" "schluessel&ampel=1" "notizen&plannotiz=1" "uebersicht&dunkel=1" "uebersicht&einzeln=1" "uebersicht&plus=depot" "uebersicht&bearbeiten=1" steuer einstellungen "ki&kichat=1" "ki&ki=1&kireiter=beispiele" "ki&kichat=1&kireiter=verlauf" hinweise alarmeinst "positionen&analysten=1" "uebersicht&teilen=1" "uebersicht&empfang=1" unterstuetzen fehlerprotokoll broker; do
       R=$(titel "http://127.0.0.1:$PORT/tests/rahmen.html?w=$1&h=$2&p=seite%3D${s//&/%26}%26schrift%3D$z")
       if [[ "$R" != "TEST OK" ]]; then echo "  $1px $z% ${s}: ${R:-keine Antwort}"; FEHLER=1; fi
     done
@@ -83,7 +85,7 @@ for g in "1024 768" "1400 900" "915 412" "780 360"; do set -- $g
     if [[ "$R" != "TEST OK" ]]; then echo "  $1x$2 ${s}: ${R:-keine Antwort}"; FEHLER=1; fi
   done
 done
-for s in uebersicht positionen kalender mehr einstellungen ki daten sicherheit "notizen&nachkauf=1" "notizen&rechner3=1&gebuehr=1" "notizen&betrag=1&gebuehr=1" "positionen&bedetail=minus" "positionen&bedetail=plus" "notizen&rechner3=1&dollar=1" "notizen&nachkauf=1&dollar=1" "schluessel&ampel=1" "notizen&plannotiz=1" "ki&kichat=1" "ki&ki=1&kireiter=beispiele" "ki&kichat=1&kireiter=verlauf" hinweise "positionen&analysten=1" "uebersicht&teilen=1" "uebersicht&empfang=1" unterstuetzen broker; do
+for s in uebersicht positionen kalender mehr einstellungen ki daten sicherheit "notizen&nachkauf=1" "notizen&rechner3=1&gebuehr=1" "notizen&betrag=1&gebuehr=1" "positionen&bedetail=minus" "positionen&bedetail=plus" "notizen&rechner3=1&dollar=1" "notizen&nachkauf=1&dollar=1" "schluessel&ampel=1" "notizen&plannotiz=1" "ki&kichat=1" "ki&ki=1&kireiter=beispiele" "ki&kichat=1&kireiter=verlauf" hinweise alarmeinst "positionen&analysten=1" "uebersicht&teilen=1" "uebersicht&empfang=1" unterstuetzen broker; do
   R=$(titel "http://127.0.0.1:$PORT/tests/rahmen.html?w=360&h=780&p=seite%3D${s}%26schrift%3D160%26sprache%3Den")
   if [[ "$R" != "TEST OK" ]]; then echo "  Englisch 360px 160% ${s}: ${R:-keine Antwort}"; FEHLER=1; fi
 done
