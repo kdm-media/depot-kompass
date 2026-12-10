@@ -1601,6 +1601,71 @@ const SPRACHE_ORIGINAL = window.sprache;
 //        Hebel: r = 0,1/1,1 · bei 160: G/V 139 · KO bei 95 · Alarm Stop 120 USD = 109,0909 €
 /** 0.100: Fehler 1-6 (BUGLISTE_0.100) + Watchlist-Kalender (Heatmap, Termine, Insights) + KI „Point of Interest“.
  *  ECHTE Marktdaten vom 07.12.2026 (tests/beispieldaten/echt_20261207b + echt_20261207, Quelle QUELLE.md), Sollwerte: sollwerte_0100.py (Python, Decimal, zoneinfo). */
+// 0.102: Pruef-Takt 1 Min. bis 24 Std. mit Daten-Hinweis, eigener News-Takt (auch unter News), Reihenfolge „Mehr“, Ton-Texte
+async function neu0102Test() {
+  const f = [], txt = () => document.getElementById("inhalt").textContent;
+  const pruefe = (ok, t) => { if (!ok) f.push(t); };
+  await beispielStand(); ui.einfuehrung = null;
+  let wachterJson = "";
+  Object.assign(APP, { wachterSetzen: (j) => { wachterJson = j; return true; } });
+  // (A) alte Einstellung „stunden“ gilt weiter
+  S.einstellungen.hinweise = { an: true, stunden: 3 };
+  pruefe(pruefMinuten() === 180, "alte Stunden-Einstellung: " + pruefMinuten());
+  zeige("hinweise");
+  const sel = document.getElementById("hinweis-minuten");
+  pruefe(!!sel && [...sel.options].map((o) => +o.value).join(",") === "1,5,15,30,45,60,180,360,720,1440", "Auswahl Prüf-Takt: " + (sel ? [...sel.options].map((o) => o.value) : "fehlt"));
+  pruefe(sel?.value === "180", "3 Std. nicht vorgewählt: " + sel?.value);
+  // (B) 1 Minute -> gespeichert, Hinweis Datenvolumen + API-Schlüssel, an den Hintergrund
+  sel.value = "1"; sel.dispatchEvent(new Event("change", { bubbles: true }));
+  pruefe(hinweise().minuten === 1, "1 Min. nicht gespeichert");
+  pruefe(/sehr viel Datenvolumen/.test(txt()) && /API-Schlüssel/.test(txt()) && /kostenpflichtig/.test(txt()), "Warnhinweis bei 1 Min. fehlt");
+  const j = JSON.parse(wachterJson || "{}");
+  pruefe(j.minuten === 1 && j.newsMinuten === 60, "Hintergrund bekommt nicht minuten=1/newsMinuten=60: " + wachterJson.slice(0, 120));
+  // Schätzung: Werte x 2 KB x 1440 Prüfungen (Sollwert im Test aus denselben Zahlen, kein Kopfrechnen)
+  const d = datenSchaetzung();
+  pruefe(Math.abs(d.kurse - d.n * 2 * 1440 / 1024) < 1e-9, "Daten-Schätzung falsch: " + JSON.stringify(d));
+  // (C) 15 Min. -> kein Warnhinweis
+  const sel2 = document.getElementById("hinweis-minuten"); sel2.value = "15"; sel2.dispatchEvent(new Event("change", { bubbles: true }));
+  pruefe(!/sehr viel Datenvolumen/.test(txt()), "Warnhinweis bei 15 Min.");
+  // (D) News-Takt auf der News-Seite
+  S.einstellungen.hinweise.news = true; zeige("news");
+  const ns = document.getElementById("hinweis-newsminuten");
+  pruefe(!!ns, "News-Seite ohne News-Takt");
+  if (ns) { ns.value = "180"; ns.dispatchEvent(new Event("change", { bubbles: true })); }
+  pruefe(hinweise().newsMinuten === 180 && JSON.parse(wachterJson).newsMinuten === 180, "News-Takt nicht übernommen");
+  // (E) Reihenfolge „Mehr“
+  zeige("mehr");
+  const ziele = [...document.querySelectorAll("#inhalt section.liste [data-ziel]")].map((b) => b.dataset.ziel);
+  pruefe(ziele.slice(0, 7).join(",") === "depots,buchungen,steuer,sachwerte,hinweise,schluessel,broker", "Mehr oben: " + ziele.slice(0, 7));
+  pruefe(ziele.slice(-2).join(",") === "feedback,unterstuetzen", "Mehr unten: " + ziele.slice(-2));
+  // (F) Ton-Texte
+  zeige("alarmeinst");
+  pruefe(/WAV/.test(txt()) && /8 MB/.test(txt()), "Alarm-Einstellungen: WAV/8 MB fehlt");
+  // (G) Ton in Schleife: ab Werk an, an den Hintergrund, abschaltbar
+  pruefe(alarmKlang().wiederholen === true && JSON.parse(wachterJson).klang?.wiederholen === true, "Schleife nicht ab Werk an: " + JSON.stringify(JSON.parse(wachterJson).klang));
+  const sw = document.getElementById("klang-wiederholen");
+  pruefe(!!sw, "Schalter „Ton wiederholen“ fehlt");
+  if (sw) { sw.checked = false; sw.dispatchEvent(new Event("change", { bubbles: true })); }
+  pruefe(alarmKlang().wiederholen === false && JSON.parse(wachterJson).klang?.wiederholen === false, "Schleife lässt sich nicht ausschalten");
+  // (H) Alarm-Benachrichtigung antippen -> Chart des Werts
+  let kurseGeholt = 0; const altKurse = window.kurseAktualisieren; window.kurseAktualisieren = () => { kurseGeholt++; };
+  S.watchlist = [{ id: "w9", name: "Chartwert", kennung: "CHW", ticker: "CHW", art: "Aktie", kurs: 10, aufgenommen: "2026-01-01" }];
+  S.alarme = [{ id: "a9", name: "Stop", bezug: "w:w9", art: "unter", wert: 9, an: true }];
+  APP.zielHolen = () => { const z = window.__ziel || ""; window.__ziel = ""; return z; };
+  window.__ziel = "alarm|a9"; zeige("uebersicht"); zielVerarbeiten();
+  pruefe(ui.seite === "watchlist" && ui.watch === "w9" && kurseGeholt === 1, "Alarm → Watchlist-Chart: " + ui.seite + " " + ui.watch + " " + kurseGeholt);
+  const did = Object.keys(S.depots)[0], iid = Object.keys(S.depots[did].instrumente || {})[0];
+  if (iid) {
+    S.alarme.push({ id: "a10", name: "Ziel", bezug: `p:${did}:${iid}`, art: "ueber", wert: 1, an: true });
+    window.__ziel = "alarm|a10"; zeige("uebersicht"); zielVerarbeiten();
+    pruefe(ui.seite === "positionen" && ui.detail === iid, "Alarm → Positions-Chart: " + ui.seite + " " + ui.detail);
+  } else f.push("Beispielstand ohne Position");
+  window.__ziel = "alarm|gibtsnicht"; zeige("uebersicht"); zielVerarbeiten();
+  pruefe(ui.seite === "uebersicht", "unbekannter Alarm öffnet etwas");
+  window.kurseAktualisieren = altKurse;
+  return f;
+}
+
 // 0.101: Alarm-Einstellungen (Lautstaerke, Vibration, eigene Toene, alle Alarme), „Quartalszahlen sind da“ direkt ansehen, Watchlist-Import mit Spalten
 async function neu0101Test() {
   const f = [], warte = (ms) => new Promise((r) => setTimeout(r, ms)), txt = () => document.getElementById("inhalt").textContent;
@@ -1665,7 +1730,7 @@ async function neu0101Test() {
   pruefe(tw.ton === 3 && tw.marken?.find((m) => m.id === "a2")?.ton === 101, "Ton je Wert/Alarm an den Hintergrund: " + JSON.stringify(tw));
   pruefe(/Quartalszahlen sind da/.test(wachterJson) && /antippen zum Ansehen/.test(wachterJson), "Texte für „Quartalszahlen sind da“ fehlen");
   window.__tonAntwort = { fehler: "zu groß" }; document.querySelector("#inhalt [data-ton-eigen-neu]")?.click(); await warte(30); window.__tonAntwort = null;
-  pruefe(eigeneToene().length === 1 && /2 MB/.test(document.getElementById("meldung")?.textContent || "2 MB"), "zu große Datei wurde übernommen");
+  pruefe(eigeneToene().length === 1 && /8 MB/.test(document.getElementById("meldung")?.textContent || "8 MB"), "zu große Datei wurde übernommen");
   document.querySelector('#inhalt [data-ton-eigen-weg="101"]')?.click();
   pruefe(geloescht.includes(101) && !eigeneToene().length && !alarme().find((a) => a.id === "a2").ton && alarmKlang().standardTon === 0, "Löschen räumt nicht auf");
   for (let k = 0; k < 5; k++) { document.querySelector("#inhalt [data-ton-eigen-neu]")?.click(); await warte(20); }
@@ -3009,6 +3074,9 @@ async function seitePruefen(q) {
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "screenshot") {
       const f = await screenshotTest();
+      text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
+    } else if (q.get("modus") === "neu0102") {
+      const f = await neu0102Test();
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "neu0101") {
       const f = await neu0101Test();

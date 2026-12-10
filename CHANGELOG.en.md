@@ -2,6 +2,15 @@
 
 All versions are **alpha** (test phase). Newest first.
 
+## 0.102 – 10 Dec 2026 – Checks from every minute, own headline interval, WAV sounds, sharing from Signal, “More” reordered
+- ⏱️ Notifications: prices and alarms can now be checked every 1, 5, 15, 30 or 45 minutes (previously hourly at most). At 1 and 5 minutes the app shows a note about data and battery.
+- 📰 Headlines have their own interval – set it right under News. They need much more data than prices.
+- 🎵 Your own alarm sounds: besides MP3 also WAV, M4A, OGG – up to 8 MB.
+- 📤 Sharing from Signal and other apps: Depot-Kompass now shows up in the share list for all files.
+- 🔁 Alarm sound on loop: short sounds (e.g. a 1-second siren) repeat until you press “Alarm off”, swipe the notification away or open it – 5 minutes at most. Can be switched off in the alarm settings.
+- 📈 Tapping an alarm opens the asset’s chart right away and fetches current prices.
+- 🗂️ “More” reordered: portfolios, transactions, tax, assets, notifications, API keys, brokers at the top – report a bug and credits at the bottom.
+
 ## 0.101 – 9 Dec 2026 – Alarm settings with your own sounds, quarterly results at a tap, watchlist import
 - 🔔 Alarm settings in Settings: volume, vibration (off, light, normal, strong), default sound and your own sounds – “🎵 Add MP3” (up to 5, max. 2 MB each, stay on the phone only). All alarms are there too: on/off, edit, delete, new.
 - 📊 Quarterly results are out: the notification opens the figures directly (earnings per share vs. estimate, revenue, profit). The overview shows a note for holdings whose results came out in the last few days.

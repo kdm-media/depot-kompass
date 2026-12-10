@@ -159,7 +159,8 @@ public class MainActivity extends Activity {
         String z = i.getStringExtra("dk_ziel");
         if (z == null) return;
         i.removeExtra("dk_ziel");
-        if (!z.matches("earnings\\|[A-Za-z0-9.^=-]{1,20}\\|\\d{4}-\\d{2}-\\d{2}")) return;
+        if (z.startsWith("alarm|")) Wachter.stille();   // 0.102: Alarm geoeffnet -> Schleifen-Ton aus
+        if (!z.matches("earnings\\|[A-Za-z0-9.^=-]{1,20}\\|\\d{4}-\\d{2}-\\d{2}") && !z.matches("alarm\\|[A-Za-z0-9_-]{1,40}")) return;
         ziel = z;
         if (web != null) web.evaluateJavascript("window.zielBereit && window.zielBereit()", null);
     }
@@ -258,6 +259,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        Wachter.stille();   // 0.102: App offen -> Alarm-Schleife aus
         // Eigene Dialoge (Datei waehlen, Ordner, Speichern) bis 10 Min. nicht als Verlassen zaehlen
         boolean dialog = eigenerDialog && System.currentTimeMillis() - imHintergrundSeit < 600000;
         eigenerDialog = false;
@@ -790,7 +792,9 @@ public class MainActivity extends Activity {
                 @Override
                 public void run() {
                     tonNr = nr;
-                    Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*");
+                    // 0.102: nicht nur "audio/*" - WAV & Co. liegen oft als "application/octet-stream" oder "application/ogg" (Abspiel-Pruefung danach)
+                    Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                            .putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"audio/*", "application/ogg", "application/x-ogg", "video/mp4", "application/octet-stream"});
                     eigenerDialog = true; startActivityForResult(i, TON);
                 }
             });

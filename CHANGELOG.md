@@ -2,6 +2,15 @@
 
 Alle Versionen sind **Alpha** (Testphase). Neueste oben.
 
+## 0.102 – 10.12.2026 – Prüfen ab 1 Minute, eigener News-Takt, WAV-Töne, Teilen aus Signal, „Mehr“ neu sortiert
+- ⏱️ Benachrichtigungen: Kurse und Alarme jetzt auf Wunsch alle 1, 5, 15, 30 oder 45 Minuten prüfen (bisher frühestens stündlich). Bei 1 und 5 Minuten zeigt die App einen Hinweis zu Datenvolumen und Akku.
+- 📰 Schlagzeilen haben einen eigenen Takt – direkt unter News einstellbar. Sie brauchen viel mehr Daten als Kurse.
+- 🎵 Eigene Alarm-Töne: neben MP3 auch WAV, M4A, OGG – bis 8 MB.
+- 📤 Teilen aus Signal und anderen Apps: Depot-Kompass taucht jetzt bei allen Dateien in der Teilen-Liste auf.
+- 🔁 Alarm-Ton in Schleife: Kurze Töne (z. B. 1 Sekunde Sirene) wiederholen sich, bis du „Alarm aus“ drückst, die Meldung wegwischst oder öffnest – höchstens 5 Minuten. Abschaltbar in den Alarm-Einstellungen.
+- 📈 Alarm antippen öffnet direkt den Chart des Werts und holt die aktuellen Kurse.
+- 🗂️ „Mehr“ neu sortiert: oben Depots, Buchungen, Steuer, Sachwerte, Benachrichtigungen, API-Schlüssel, Broker – unten Fehler melden und Credits.
+
 ## 0.101 – 09.12.2026 – Alarm-Einstellungen mit eigenen Tönen, Quartalszahlen direkt ansehen, Watchlist-Import
 - 🔔 Alarm-Einstellungen in den Einstellungen: Lautstärke, Vibration (aus, leicht, normal, stark), Standard-Ton und eigene Töne – „🎵 MP3 hinzufügen“ (bis zu 5, je höchstens 2 MB, bleiben nur auf dem Handy). Dort stehen auch alle Alarme: an/aus, bearbeiten, löschen, neu.
 - 📊 Quartalszahlen sind da: Die Benachrichtigung öffnet die Zahlen direkt (Ergebnis je Aktie gegen Erwartung, Umsatz, Gewinn). In der Übersicht steht ein Hinweis für Werte im Bestand, deren Zahlen in den letzten Tagen kamen.

@@ -63,6 +63,33 @@ import javax.crypto.spec.GCMParameterSpec;
  */
 public class Wachter extends JobService {
     static final int JOB_ID = 4711;
+    static final int JOB_KURZ = 4712;   // 0.102: zweite ID fuer Einzel-Laeufe unter 15 Min.
+
+    /** 0.102: einzelner Lauf in ms (fuer 1/5 Min.). Spaetestens nach dem doppelten Abstand startet er auch ohne Netz-Bestaetigung. */
+    static JobInfo einzeln(Context c, int id, long ms) {
+        return new JobInfo.Builder(id, new ComponentName(c, Wachter.class))
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                .setMinimumLatency(ms)
+                .setOverrideDeadline(ms * 2)
+                .build();
+    }
+
+    private static final java.util.concurrent.atomic.AtomicBoolean PRUEFT = new java.util.concurrent.atomic.AtomicBoolean(false);
+
+    /** 0.102: beim Start eines Laufs den naechsten planen (andere ID als der gerade laufende Job, der dabei nicht abgebrochen wird).
+     *  Zwei Ketten heilen sich selbst: geplant wird nur, wenn die andere ID noch frei ist. */
+    private void naechsterKurz(int jetzt) {
+        try {
+            SharedPreferences e = getSharedPreferences("einstellungen", MODE_PRIVATE);
+            int minuten = e.getInt("wachterMinuten", 60);
+            if (minuten >= 15 || e.getBoolean("netzAus", false) || !datei(this).isFile()) return;
+            JobScheduler js = (JobScheduler) getSystemService(Context.JOB_SCHEDULER_SERVICE);
+            if (js == null) return;
+            int naechste = jetzt == JOB_ID ? JOB_KURZ : JOB_ID;
+            for (JobInfo j : js.getAllPendingJobs()) if (j.getId() == naechste) return;   // schon geplant (z. B. von setzen())
+            js.schedule(einzeln(this, naechste, minuten * 60000L));
+        } catch (Exception ex) { Protokoll.fehler(this, "Wächter: nächste Prüfung planen", ex); }
+    }
     static final String KANAL = "depotkompass-hinweise";
     /** 0.80: eigene Alarm-Toene res/raw/ton_1..8 - je Ton ein eigener Kanal (unter Android haengt der Ton am Kanal). */
     static final int TOENE = 8;
@@ -98,7 +125,7 @@ public class Wachter extends JobService {
     // ------------------------------------------------------------ 0.101: Alarm-Einstellungen (Lautstaerke, Vibration, eigene Toene)
     /** Eigene Toene (MP3 usw.): Nummern 101..105, Datei files/toene/eigen_<nr> - bleibt nur auf dem Handy. */
     static final int EIGEN_VON = 101, EIGEN_BIS = 105;
-    static final long EIGEN_MAX_BYTES = 2L * 1024 * 1024;
+    static final long EIGEN_MAX_BYTES = 8L * 1024 * 1024;   // 0.102: 8 MB (WAV, ca. 45 s in CD-Qualitaet)
     static File eigeneDatei(Context c, int nr) {
         if (nr < EIGEN_VON || nr > EIGEN_BIS) return null;
         File f = new File(new File(c.getFilesDir(), "toene"), "eigen_" + nr);
@@ -148,7 +175,17 @@ public class Wachter extends JobService {
     /** Alarm-Ton abspielen (hoechstens 10 s). laut 0..100 = Anteil der Benachrichtigungs-Lautstaerke des Handys.
      *  pruefen=true: Lautlos-Modus, Vibrieren und "Nicht stoeren" gelten (kein Ton). */
     private static MediaPlayer spieler;
-    static synchronized void abspielen(Context c, int ton, int laut, boolean pruefen) {
+    static void abspielen(Context c, int ton, int laut, boolean pruefen) { abspielen(c, ton, laut, pruefen, false); }
+
+    /** 0.102 (Wunsch 10.12.): Alarm-Ton in Schleife, bis der Alarm weggeklickt/geoeffnet wird - hoechstens 5 Minuten. */
+    static final long SCHLEIFE_MAX_MS = 5 * 60000L;
+    static synchronized boolean schleifeLaeuft() { return spieler != null && spieler.isLooping(); }
+    /** Ton sofort aus (Knopf „Alarm aus“, Wegwischen, App geoeffnet). */
+    static synchronized void stille() {
+        if (spieler != null) { try { spieler.release(); } catch (Exception ignored) { } spieler = null; }
+    }
+
+    static synchronized void abspielen(Context c, int ton, int laut, boolean pruefen, boolean schleife) {
         try {
             if (laut <= 0) return;
             if (pruefen) {
@@ -174,14 +211,15 @@ public class Wachter extends JobService {
             mp.setVolume(v, v);
             mp.prepare();
             final MediaPlayer fest = mp;
-            mp.setOnCompletionListener(new MediaPlayer.OnCompletionListener() {
+            if (schleife) mp.setLooping(true);
+            else mp.setOnCompletionListener(new MediaPlayer.OnCompletionListener() {
                 @Override public void onCompletion(MediaPlayer m) { freigeben(m); }
             });
             mp.start();
             spieler = mp;
             new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
                 @Override public void run() { freigeben(fest); }
-            }, 10000);
+            }, schleife ? SCHLEIFE_MAX_MS : 10000);
         } catch (Exception e) { Protokoll.fehler(c, "Alarm-Ton", e); }
     }
     static synchronized void freigeben(MediaPlayer m) {
@@ -210,7 +248,7 @@ public class Wachter extends JobService {
     static boolean setzen(Context c, String json) {
         JobScheduler js = (JobScheduler) c.getSystemService(Context.JOB_SCHEDULER_SERVICE);
         if (json == null || json.trim().isEmpty()) {
-            if (js != null) js.cancel(JOB_ID);
+            if (js != null) { js.cancel(JOB_ID); js.cancel(JOB_KURZ); }
             datei(c).delete();
             return true;
         }
@@ -227,19 +265,25 @@ public class Wachter extends JobService {
                 ks.deleteEntry(ALIAS);
                 schreiben(datei(c), json);
             }
-            long stunden = Math.max(1, Math.min(24, k.optInt("stunden", 12)));   // 0.64: ab 1 Std. (Android-Minimum 15 Min.)
+            // 0.102 (Wunsch 10.12.): Abstand in Minuten (1 .. 1440). Ab 15 Min. wiederholt Android den Job selbst;
+            // darunter (1 oder 5 Min.) plant jeder Lauf den naechsten einzeln - abwechselnd JOB_ID/JOB_KURZ, damit der
+            // laufende Job beim Einplanen nicht abgebrochen wird.
+            int minuten = Math.max(1, Math.min(1440, k.optInt("minuten", Math.max(1, Math.min(24, k.optInt("stunden", 12))) * 60)));
+            c.getSharedPreferences("einstellungen", Context.MODE_PRIVATE).edit().putInt("wachterMinuten", minuten).apply();
             if (js != null) {
                 // 0.59: nur neu einplanen, wenn noch nicht (oder mit anderem Abstand) geplant - Android begrenzt,
                 // wie oft eine App schedule() aufrufen darf; nach "Aktualisieren" wurde bei jedem Speichern neu geplant.
-                long ms = stunden * 3600000L;
+                long ms = minuten * 60000L;
                 JobInfo da = null;
-                for (JobInfo j : js.getAllPendingJobs()) if (j.getId() == JOB_ID) da = j;
-                if (da == null || da.getIntervalMillis() != ms) {
-                    JobInfo info = new JobInfo.Builder(JOB_ID, new ComponentName(c, Wachter.class))
+                for (JobInfo j : js.getAllPendingJobs()) if (j.getId() == JOB_ID || j.getId() == JOB_KURZ) da = j;
+                boolean kurz = minuten < 15;
+                boolean passt = da != null && (kurz ? !da.isPeriodic() && da.getMinLatencyMillis() == ms : da.isPeriodic() && da.getIntervalMillis() == ms && da.getId() == JOB_ID);
+                if (!passt) {
+                    js.cancel(JOB_KURZ);
+                    int r = js.schedule(kurz ? einzeln(c, JOB_ID, ms) : new JobInfo.Builder(JOB_ID, new ComponentName(c, Wachter.class))
                             .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                             .setPeriodic(ms)
-                            .build();
-                    int r = js.schedule(info);
+                            .build());
                     if (r != JobScheduler.RESULT_SUCCESS) {
                         letzterFehler = "JobScheduler hat die Hintergrund-Prüfung abgelehnt (RESULT_FAILURE)";
                         Protokoll.schreiben(c, "Wächter", letzterFehler + " · " + Protokoll.geraet());
@@ -261,7 +305,7 @@ public class Wachter extends JobService {
     static boolean geplant(Context c) {
         JobScheduler js = (JobScheduler) c.getSystemService(Context.JOB_SCHEDULER_SERVICE);
         if (js == null) return false;
-        for (JobInfo j : js.getAllPendingJobs()) if (j.getId() == JOB_ID) return true;
+        for (JobInfo j : js.getAllPendingJobs()) if (j.getId() == JOB_ID || j.getId() == JOB_KURZ) return true;
         return false;
     }
 
@@ -302,10 +346,19 @@ public class Wachter extends JobService {
             offen.setSmallIcon(c.getApplicationInfo().icon).setContentTitle("Depot-Kompass").setContentText(sperrText);
             b.setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(offen.build());
         }
+        boolean schleife = klang != null && klang.optBoolean("wiederholen", false);
+        if (schleife) {
+            // 0.102: Wegwischen oder „Alarm aus“ stoppt die Schleife (AlarmAus), Antippen oeffnet die App (stoppt dort)
+            Intent aus = new Intent(c, AlarmAus.class).putExtra("nr", nr);
+            int fl = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
+            PendingIntent piAus = PendingIntent.getBroadcast(c, nr, aus, fl);
+            b.setDeleteIntent(piAus);
+            b.addAction(c.getApplicationInfo().icon, klang.optString("ausText", "Alarm aus"), piAus);
+        }
         nm.notify(nr, b.build());
         if (klang != null) {
             int t = tonGueltig(c, ton) ? ton : klang.optInt("standardTon", 0);
-            abspielen(c, tonGueltig(c, t) ? t : 0, klang.optInt("lautstaerke", 80), true);
+            abspielen(c, tonGueltig(c, t) ? t : 0, klang.optInt("lautstaerke", 80), true, schleife);
         }
     }
 
@@ -377,10 +430,18 @@ public class Wachter extends JobService {
     // ------------------------------------------------------------ Hintergrund-Pruefung
     @Override
     public boolean onStartJob(final JobParameters p) {
+        naechsterKurz(p.getJobId());   // 0.102: bei 1/5 Min. den naechsten Lauf gleich einplanen (andere ID, fester Takt)
         lauf = new Thread(new Runnable() {
             @Override
             public void run() {
+                if (!PRUEFT.compareAndSet(false, true)) { jobFinished(p, false); return; }   // 0.102: vorige Pruefung laeuft noch
                 try { pruefen(); } catch (Exception e) { Protokoll.fehler(Wachter.this, "Wächter: Hintergrund-Prüfung", e); }
+                finally { PRUEFT.set(false); }
+                // 0.102: Job offen halten, solange der Alarm-Ton in Schleife laeuft (sonst kann Android den Prozess beenden)
+                long bis = System.currentTimeMillis() + SCHLEIFE_MAX_MS;
+                while (schleifeLaeuft() && System.currentTimeMillis() < bis && !Thread.currentThread().isInterrupted()) {
+                    try { Thread.sleep(500); } catch (InterruptedException ie) { break; }
+                }
                 jobFinished(p, false);
             }
         });
@@ -390,6 +451,7 @@ public class Wachter extends JobService {
 
     @Override
     public boolean onStopJob(JobParameters p) {
+        stille();   // 0.102
         if (lauf != null) lauf.interrupt();
         return true;
     }
@@ -408,13 +470,16 @@ public class Wachter extends JobService {
         boolean kurse = k.optBoolean("kurse", true), earnings = k.optBoolean("earnings", true), news = k.optBoolean("news", false),
                 markenAn = k.optBoolean("marken", true);
         int newsMax = Math.max(1, k.optInt("newsMax", 3)), newsGezeigt = 0, newsWeitere = 0;   // 0.85: kein Spam - Rest als eine Sammel-Meldung
-        boolean adhocAn = k.optBoolean("adhoc", true), adhocGeprueft = false, adhocFehler = false;   // 0.87 Z2
+        boolean adhocAn = k.optBoolean("adhoc", true) && System.currentTimeMillis() - gemeldet.getLong("newsGeprueft", 0) >= Math.max(15, k.optInt("newsMinuten", 60)) * 60000L - 60000L, adhocGeprueft = false, adhocFehler = false;   // 0.87 Z2
         int adhocGezeigt = 0, adhocWeitere = 0;   // 0.89 (F2): hoechstens newsMax Ad-hoc-Meldungen je Pruefung, Rest als Sammel-Meldung
         java.util.Set<String> adhocGesehen = new java.util.HashSet<>();   // 0.89 (F2): gleiche Meldung aus zwei Quellen nur einmal
         java.util.HashMap<String, Double> fx = new java.util.HashMap<>();   // 0.61: Euro-Umrechnung je Waehrung, einmal pro Lauf
         fx.put("EUR", 1.0);
         Locale ort = "en".equals(k.optString("sprache")) ? Locale.US : Locale.GERMANY;
         long letzteNews = gemeldet.getLong("newsStand", System.currentTimeMillis() - 12 * 3600000L);
+        // 0.102: Schlagzeilen/Ad-hoc mit eigenem Takt (ca. 130 KB je Wert) - nicht bei jeder 1-Minuten-Pruefung
+        long newsMs = Math.max(15, k.optInt("newsMinuten", 60)) * 60000L;
+        boolean newsFaellig = System.currentTimeMillis() - gemeldet.getLong("newsGeprueft", 0) >= newsMs - 60000L;
         long letzteAdhoc = gemeldet.getLong("adhocStand", System.currentTimeMillis() - 24 * 3600000L);
         String kanal = t.optString("kanal", "Depot-Kompass");
         klangLauf = k.optJSONObject("klang") != null ? k.optJSONObject("klang") : new JSONObject();
@@ -542,9 +607,11 @@ public class Wachter extends JobService {
                                 String mschl = "m:" + mk.optString("id") + ":" + art + ":" + mk.optString("wert") + ":" + mk.optString("von") + ":" + mk.optString("bis") + ":" + mk.optString("prozent");
                                 if (erreicht && !gemeldet.getBoolean(mschl, false)) {
                                     String alarmName = mk.optString("name", "");
+                                    String aid = mk.optString("id");
                                     melden("alarm", kanal, "🔔 " + name + (alarmName.isEmpty() ? "" : " – " + alarmName),
                                             mk.optString("text", art) + " · " + t.optString("kursJetzt", "Kurs jetzt") + " " + kursText(ort, eur), nr++,
-                                            mkTon(mk, ton), mkTonName(mk, ton, tonName, tonNamen));
+                                            mkTon(mk, ton), mkTonName(mk, ton, tonName, tonNamen),
+                                            aid.matches("[A-Za-z0-9_-]{1,40}") ? "alarm|" + aid : null);   // 0.102: Antippen -> Chart des Werts
                                     gemeldet.edit().putBoolean(mschl, true).apply();
                                 } else if (!erreicht && gemeldet.getBoolean(mschl, false)) {
                                     gemeldet.edit().remove(mschl).apply();   // wieder scharf, sobald der Kurs Marke/Zone verlassen hat
@@ -555,7 +622,7 @@ public class Wachter extends JobService {
                 } catch (Exception ex) { fehler++; }
             }
             // 3) Neue Schlagzeilen seit der letzten Pruefung (Google News, Suche nach dem Namen)
-            if (news && w.optBoolean("news", true) && !name.isEmpty()) {
+            if (news && newsFaellig && w.optBoolean("news", true) && !name.isEmpty()) {
                 try {
                     String rss = holen("https://news.google.com/rss/search?hl=" + (ort == Locale.US ? "en-US&gl=US&ceid=US:en" : "de&gl=DE&ceid=DE:de")
                             + "&q=" + Uri.encode("\"" + w.optString("suche", name) + "\""));
@@ -610,7 +677,8 @@ public class Wachter extends JobService {
         if (newsWeitere > 0) melden("news", kanal, "📰 Depot-Kompass", String.format(ort, t.optString("weitereNews", "Neue Schlagzeilen zu %d weiteren Werten – in der App unter News"), newsWeitere), nr++);
         if (adhocWeitere > 0) melden("adhoc", kanal, "⚡ Depot-Kompass", String.format(ort, t.optString("weitereAdhoc", "Ad-hoc-Meldungen zu %d weiteren Werten – in der App unter News"), adhocWeitere), nr++);
         if (adhocGeprueft && !adhocFehler) gemeldet.edit().putLong("adhocStand", System.currentTimeMillis()).apply();   // 0.87 Z2: nach Netzfehler nicht weitersetzen
-        if (news) gemeldet.edit().putLong("newsStand", System.currentTimeMillis()).apply();
+        if (news && newsFaellig) gemeldet.edit().putLong("newsStand", System.currentTimeMillis()).apply();
+        if (newsFaellig && (news || adhocAn)) gemeldet.edit().putLong("newsGeprueft", System.currentTimeMillis()).apply();   // 0.102
         try { verlaufMerken(this, null, new JSONObject().put("t", System.currentTimeMillis()).put("werte", geprueft).put("meldungen", gemeldetLauf).put("fehler", fehler)); }
         catch (Exception ignored) { }
         // alte Merker (aelter als ~2 Wochen) aufraeumen

@@ -53,6 +53,8 @@ R=$(python3 cdp_lauf.py "http://127.0.0.1:$PORT/tests/testseite.html?modus=scree
 echo "Screenshot-Import (Texterkennung, Export ersetzt Screenshots): ${R:-keine Antwort}"; [[ "$R" == "TEST OK" ]] || FEHLER=1
 R=$(titel "http://127.0.0.1:$PORT/tests/testseite.html?modus=neu090" 60000)
 echo "0.90 (Aktiensplit, Sparplan, Chartmarken, Fehler-Hinweis, Ad-hoc DE+EN): ${R:-keine Antwort}"; [[ "$R" == "TEST OK" ]] || FEHLER=1
+R=$(titel "http://127.0.0.1:$PORT/tests/testseite.html?modus=neu0102&attrappe=1" 90000)
+echo "0.102 (Prüf-Takt 1 Min. bis 24 Std. mit Daten-Hinweis, eigener News-Takt auch unter News, Reihenfolge Mehr, Töne WAV bis 8 MB, Ton in Schleife, Alarm → Chart): ${R:-keine Antwort}"; [[ "$R" == "TEST OK" ]] || FEHLER=1
 R=$(titel "http://127.0.0.1:$PORT/tests/testseite.html?modus=neu0101&attrappe=1" 90000)
 echo "0.101 (Alarm-Einstellungen: Lautstärke, Vibration, eigene Töne, alle Alarme verwalten; Quartalszahlen sind da → direkt ansehen; Watchlist-Import mit Spalten Symbol/Name/Gruppe/Typ): ${R:-keine Antwort}"; [[ "$R" == "TEST OK" ]] || FEHLER=1
 R=$(titel "http://127.0.0.1:$PORT/tests/testseite.html?modus=neu0100&attrappe=1" 90000)

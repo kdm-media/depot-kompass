@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="app.depotkompass"
-    android:versionCode="101"
-    android:versionName="0.101">
+    android:versionCode="102"
+    android:versionName="0.102">
 
     <!-- Nur fuer "Kurse aktualisieren" (Yahoo). Ohne Netz laeuft alles andere. -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -45,6 +45,9 @@
                 <data android:mimeType="text/*" />
                 <data android:mimeType="application/zip" />
                 <data android:mimeType="application/vnd.ms-excel" />
+                <!-- 0.102: Signal schickt Dateien mit ihrem genauen Typ (z. B. .dksafe ohne bekannten Typ, JSON, XLSX) - deshalb alle Typen;
+                     was die App nicht lesen kann, meldet sie beim Einlesen. -->
+                <data android:mimeType="*/*" />
             </intent-filter>
         </activity>
         <!-- Teilen aus der App: gibt nur die gerade erzeugte Datei frei, nur lesend -->
@@ -54,6 +57,10 @@
             android:exported="false"
             android:grantUriPermissions="true" />
         <!-- Hintergrund-Pruefung fuer Benachrichtigungen: startet nur Android selbst (JobScheduler), nicht von aussen erreichbar. -->
+        <!-- 0.102: „Alarm aus“ / Wegwischen stoppt den Schleifen-Ton - nur aus der eigenen Benachrichtigung -->
+        <receiver
+            android:name=".AlarmAus"
+            android:exported="false" />
         <service
             android:name=".Wachter"
             android:permission="android.permission.BIND_JOB_SERVICE"

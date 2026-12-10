@@ -1102,6 +1102,8 @@ function newsHinweisKarte() {
     ${app ? `<section class="karte liste" style="margin-top:10px">
       ${zeile(`<span class="titel">🔔 Benachrichtigung bei neuen Schlagzeilen</span><span class="unter">ab Werk aus · Sammel-Meldung statt Spam</span>`,
         `<input type="checkbox" id="hinweis-news" ${h.news ? "checked" : ""} style="width:26px;height:26px">`)}
+      ${h.news ? `<div class="formular" style="padding:8px"><label>Schlagzeilen prüfen etwa alle<select id="hinweis-newsminuten">${minutenOptionen(NEWS_MINUTEN, h.newsMinuten)}</select></label>
+        <p class="klein" style="margin:0">Kurse und Alarme: alle ${minutenText(pruefMinuten(h))} (⚙️ Benachrichtigungen). Schlagzeilen nie öfter als die Kurse.</p></div>` : ""}
       ${!h.an ? `<p class="klein warn-t" style="margin:8px">Benachrichtigungen sind insgesamt aus.</p><button class="knopf" data-ziel="hinweise" style="width:100%">🔔 Benachrichtigungen einrichten</button>` : ""}
     </section>` : ""}
     <details class="karte" style="margin-top:10px" ${abo.size ? "open" : ""}><summary><b>⚡ Ad-hoc-Meldungen abonnieren</b></summary>
@@ -1294,6 +1296,7 @@ function einfuehrungPin() {
 }
 
 // ------------------------------------------------------------ Mehr
+// 0.102 (Wunsch 10.12.): Reihenfolge – oben Depots, Buchungen, Steuer, Sachwerte, Benachrichtigungen, API-Schlüssel, Broker; unten Fehler melden und Credits
 function mehrSeite() {
   const k = (ziel, symbol, titel, text) => `
     <button class="zeile" data-ziel="${ziel}"><span class="mono">${symbol}</span>
@@ -1301,23 +1304,23 @@ function mehrSeite() {
   return `
     <h2>Mehr</h2>
     <section class="karte liste">
+      ${k("depots", "🗂️", "Depots verwalten", "alle Depots als Liste, Cash je Depot, anlegen")}
       ${k("buchungen", "📄", "Buchungen", `${D.buchungen.length} im Depot ${esc(D.name)}`)}
       ${k("steuer", "🧾", "Steuer-Übersicht", "Gewinne je Jahr, Aktien-Topf, Krypto-Haltefrist, Freibeträge")}
       ${k("sachwerte", "📦", "Sachwerte", `${anzahl((S.sachwerte || []).length, "Eintrag", "Einträge")} · Kamera, Laptop, Auto, Gold …`)}
-      ${k("daten", "⬆️", "Import, Kurse &amp; Sichern", "Dateien einlesen, Daten aus dem Internet, Sicherung")}
-      ${EIN().ki ? k("ki", "✨", "KI-Fragen zum Portfolio", "Chat mit Rückfragen, Earnings, Beispiele · nur Name, Einstieg, Long/Short an deinen KI-Anbieter") : ""}
-      ${k("einstellungen", "⚙️", "Einstellungen", "Alarme, Sprache, Design hell/dunkel, Verstecken, Kalender, Startseite")}
       ${k("hinweise", "🔔", "Benachrichtigungen", EIN().hinweise?.an ? "an · Kurse, Earnings, Schlagzeilen" : "aus · nur mit Internet")}
-      ${k("fehlerprotokoll", "🐞", "Fehlerprotokoll", "technische Fehler sammeln, auswerten und teilen – ohne Beträge")}
-      ${k("sicherheit", "🔒", "Sicherheit &amp; Sicherung", "App-Sperre, Bildschirmschutz, verschlüsselte Sicherung")}
-      ${k("broker", "🔌", "Broker-Verbindungen", "Bestand beim Broker mit der App abgleichen – nur lesen")}
       ${k("schluessel", "🔑", "API-Schlüssel", EIN().ki ? "KI (OpenRouter, Claude, ChatGPT, Gemini) und weitere Dienste – eigene Schlüssel eintragen" : "eigene Schlüssel für Dienste eintragen")}
+      ${k("broker", "🔌", "Broker-Verbindungen", "Bestand beim Broker mit der App abgleichen – nur lesen")}
+      ${k("daten", "⬆️", "Import, Kurse &amp; Sichern", "Dateien einlesen, Daten aus dem Internet, Sicherung")}
+      ${k("einstellungen", "⚙️", "Einstellungen", "Alarme, Sprache, Design hell/dunkel, Verstecken, Kalender, Startseite")}
+      ${EIN().ki ? k("ki", "✨", "KI-Fragen zum Portfolio", "Chat mit Rückfragen, Earnings, Beispiele · nur Name, Einstieg, Long/Short an deinen KI-Anbieter") : ""}
+      ${k("sicherheit", "🔒", "Sicherheit &amp; Sicherung", "App-Sperre, Bildschirmschutz, verschlüsselte Sicherung")}
       ${k("datenschutz", "🛡️", "Datenschutz", "was die App wann sendet")}
       <button class="zeile" data-einf="1"><span class="mono">ℹ️</span>
         <span style="min-width:0"><span class="titel">Hinweis &amp; Anleitung</span><span class="unter">keine Anlageberatung · so funktioniert die App</span></span><span class="rechts">›</span></button>
-      ${k("depots", "🗂️", "Depots verwalten", "alle Depots als Liste, Cash je Depot, anlegen")}
-      ${k("feedback", "🐞", "Fehler melden (Alpha)", "Discord-Ticket – was du schicken sollst und was nicht")}
       ${k("webseiten", "🔎", "Nützliche Webseiten", "Heatmaps, Marktstimmung, Kurse, Termine, ETFs – Links für die Recherche")}
+      ${k("fehlerprotokoll", "🐞", "Fehlerprotokoll", "technische Fehler sammeln, auswerten und teilen – ohne Beträge")}
+      ${k("feedback", "🐞", "Fehler melden (Alpha)", "Discord-Ticket – was du schicken sollst und was nicht")}
       ${k("unterstuetzen", "💜", "Credits & Unterstützen", "Wer und was dahintersteckt – und wie du das Projekt unterstützen kannst")}
     </section>
     <h2>Über die App</h2>
@@ -1714,7 +1717,7 @@ function einstellungenSeite() {
       <p class="klein">Weitere Sprachen folgen. Zahlen und Daten bleiben vorerst im deutschen Format.</p></section>
     <h2>🔔 Alarme</h2>
     <section class="karte"><button class="knopf haupt" data-ziel="alarmeinst" style="width:100%">🔔 Alarm-Einstellungen</button>
-      <p class="klein">Lautstärke, Vibration, eigene Töne (MP3) und alle ${alarme().length} Alarme an einem Ort verwalten.</p></section>
+      <p class="klein">Lautstärke, Vibration, eigene Töne (MP3, WAV …) und alle ${alarme().length} Alarme an einem Ort verwalten.</p></section>
     <h2>Design</h2>
     <section class="karte">${wahl("design", e.design || "system", { system: "wie Handy", hell: "☀️ hell", dunkel: "🌙 dunkel", schwarz: "⚫ schwarz (OLED)" })}
 </section>
@@ -2825,7 +2828,7 @@ document.addEventListener("input", (ev) => { if (ev.target.id === "ki-rueck") ui
 // Android prueft alle paar Stunden im Hintergrund (Java: Wachter). Uebergeben werden nur Namen, Ticker und Termine -
 // verschluesselt im App-Speicher. Keine Betraege, Stueckzahlen oder Konten.
 const HINWEIS_STD = { an: false, kurse: true, schwelle: 5, earnings: true, ergebnisse: true, news: false, marken: true, stunden: 12, schwelleLauf: 0,
-  newsMax: 3, newsUmfang: "portfolio", adhoc: true };   // 0.85: Schlagzeilen hoechstens newsMax je Pruefung, Rest als Sammel-Meldung
+  newsMax: 3, newsUmfang: "portfolio", adhoc: true, newsMinuten: 60 };   // 0.85: Schlagzeilen hoechstens newsMax je Pruefung, Rest als Sammel-Meldung
 // 0.85 (Verbesserungs-Loop 4.4): Ad-hoc-Meldungen je Wert abonnieren (Namen in S.einstellungen.adhocAbo)
 const ADHOC_RE = /ad[- ]?hoc|insiderinformation|inside information/i;
 /** 0.90 (F6): Ad-hoc-Suchen je Sprache - Deutsch immer, bei Englisch zusaetzlich englische Quellen. */
@@ -2836,6 +2839,25 @@ function adhocSuchen(begriff) {
 }
 const adhocAbo = () => new Set(EIN().adhocAbo || []);
 const hinweise = () => ({ ...HINWEIS_STD, ...(EIN().hinweise || {}) });
+// 0.102 (Wunsch 10.12.): Pruefen ab 1 Minute statt ab 1 Stunde. Alte Einstellung "stunden" gilt weiter, bis man neu waehlt.
+// Unter 15 Min. plant die App jede Pruefung einzeln (Android-Minimum fuer Wiederholungen = 15 Min.).
+const PRUEF_MINUTEN = [1, 5, 15, 30, 45, 60, 180, 360, 720, 1440];
+const NEWS_MINUTEN = [15, 30, 60, 180, 360, 720];
+const pruefMinuten = (h = hinweise()) => Math.max(1, Math.min(1440, +h.minuten || (+h.stunden || 12) * 60));
+const minutenText = (m) => m < 60 ? `${m} Min.` : m === 60 ? "1 Std." : `${m / 60} Std.`;
+const minutenOptionen = (werte, wahl) => werte.map((w) => `<option value="${w}" ${+wahl === w ? "selected" : ""}>${minutenText(w)}</option>`).join("");
+// Grobe Datenmenge je Pruefung (gemessen 10.12.2026): Kurs-Abfrage ca. 2 KB je Wert, Schlagzeilen-Suche ca. 130 KB je Wert.
+function datenSchaetzung(h = hinweise()) {
+  const n = Math.max(1, wachterWerte().length), m = pruefMinuten(h), nm = Math.max(m, +h.newsMinuten || 60);
+  const kurse = n * 2 * (1440 / m) / 1024, news = h.news ? n * 130 * (1440 / nm) / 1024 : 0;
+  return { n, kurse, news };
+}
+function pruefHinweis(h = hinweise()) {
+  const m = pruefMinuten(h);
+  if (m > 5) return m < 60 ? `<p class="klein" style="margin:0">Häufiges Prüfen braucht etwas mehr Akku und Daten.</p>` : "";
+  const d = datenSchaetzung(h), mb = (x) => fZahl.format(rund(x, x < 10 ? 1 : 0));
+  return `<p class="klein warn-t" style="margin:0">⚠️ Alle ${minutenText(m)} prüfen kann <b>sehr viel Datenvolumen</b> und Akku verbrauchen – grob ${mb(d.kurse)} MB am Tag für ${d.n} Werte${d.news ? `, dazu ${mb(d.news)} MB für Schlagzeilen` : ""}. Die kostenlosen Datenquellen können bei so häufigem Abruf zeitweise sperren; API-Schlüssel müssten dafür eventuell auf einen kostenpflichtigen Tarif umgestellt werden. Android kann einzelne Prüfungen im Stromsparmodus verschieben.</p>`;
+}
 
 /** Alle Werte aus allen Depots (mit Bestand) und der Watchlist - Name, Ticker, kommende Earnings - plus (0.62) alle
  *  eingeschalteten Alarme mit Yahoo-Ticker oder (0.91) ISIN als "marken": { id, name, art: unter|ueber|zone|prozent, wert, von, bis, prozent, basis, text }. */
@@ -2889,8 +2911,8 @@ function wachterAbgleich() {
   if (!APP || !APP.wachterSetzen) return;
   const h = hinweise();
   if (!h.an || sicherheitStatus().netzAus) { APP.wachterSetzen(""); return; }
-  const ok = APP.wachterSetzen(JSON.stringify({ boerse: kursBoerseCodes(), stunden: h.stunden, schwelle: h.schwelle, schwelleLauf: h.schwelleLauf, kurse: h.kurse, earnings: h.earnings, ergebnisse: h.ergebnisse, news: h.news, newsMax: h.newsMax, adhoc: h.adhoc, marken: h.marken, sprache: sprache(),
-    klang: { lautstaerke: alarmKlang().lautstaerke, vibration: alarmKlang().vibration, standardTon: tonGueltig(alarmKlang().standardTon) },
+  const ok = APP.wachterSetzen(JSON.stringify({ boerse: kursBoerseCodes(), stunden: Math.max(1, Math.round(pruefMinuten(h) / 60)), minuten: pruefMinuten(h), newsMinuten: +h.newsMinuten || 60, schwelle: h.schwelle, schwelleLauf: h.schwelleLauf, kurse: h.kurse, earnings: h.earnings, ergebnisse: h.ergebnisse, news: h.news, newsMax: h.newsMax, adhoc: h.adhoc, marken: h.marken, sprache: sprache(),
+    klang: { lautstaerke: alarmKlang().lautstaerke, vibration: alarmKlang().vibration, standardTon: tonGueltig(alarmKlang().standardTon), wiederholen: !!alarmKlang().wiederholen, ausText: tr("Alarm aus") },
     texte: { kanal: tr("Depot-Kompass – Hinweise"), toene: ALARM_TOENE.map((t) => tr(t)), earningsHeute: tr("Earnings heute"), earningsMorgen: tr("Earnings morgen"), seitGestern: tr("seit dem letzten Schlusskurs"),
       eineSchlagzeile: tr("1 neue Schlagzeile"), schlagzeilen: tr("%d neue Schlagzeilen"), weitereNews: tr("Neue Schlagzeilen zu %d weiteren Werten – in der App unter News"), adhoc: tr("Ad-hoc-Meldung"), weitereAdhoc: tr("Ad-hoc-Meldungen zu %d weiteren Werten – in der App unter News"),
       kursJetzt: tr("Kurs jetzt"), entsperren: tr("Neuer Hinweis – zum Ansehen entsperren"),
@@ -2917,7 +2939,7 @@ function hinweiseSeite() {
     <h2><button class="knopf klein" data-ziel="mehr">‹ Mehr</button><span>🔔 Benachrichtigungen</span></h2>
     <section class="karte">
       <p style="margin-top:0">Die App kann dich auf dem Handy erinnern: an deine Kurs-Marken, an Earnings-Termine, an starke Kursbewegungen und an neue Schlagzeilen zu deinen Werten.</p>
-      <p class="klein">Ehrlich gesagt: Android prüft im Hintergrund nur etwa so oft, wie du unten einstellst – frühestens stündlich, manchmal später (Akku). Das ist kein Sekunden-Alarm wie in einer Trading-App – für schnelle Stops nutze die Order beim Broker.</p>
+      <p class="klein">Ehrlich gesagt: Android prüft im Hintergrund nur etwa so oft, wie du unten einstellst (1 Minute bis 24 Stunden) – manchmal später (Akku). Das ist kein Sekunden-Alarm wie in einer Trading-App – für schnelle Stops nutze die Order beim Broker.</p>
       <p class="klein">Das geht nur mit Internet: Android startet die Prüfung alle paar Stunden im Hintergrund. Abgefragt werden nur öffentliche Kurse und Schlagzeilen zu den Namen deiner Werte – nie Beträge, Stückzahlen oder Konten. Die Liste der Werte liegt verschlüsselt auf dem Handy.</p>
       ${aus ? `<p class="klein warn-t">Internet ist in der App aus – im Offline-Modus gibt es keine Benachrichtigungen.</p>
         <button class="knopf" data-ziel="datenschutz" style="width:100%">🌐 Internet erlauben</button>` : ""}
@@ -2937,8 +2959,10 @@ function hinweiseSeite() {
       <label>Schlagzeilen für<select id="hinweis-newsumfang" ${aus ? "disabled" : ""}><option value="portfolio" ${h.newsUmfang !== "alle" ? "selected" : ""}>Mein Portfolio</option><option value="alle" ${h.newsUmfang === "alle" ? "selected" : ""}>Portfolio und Watchlist</option></select></label>
       <label>Schlagzeilen-Meldungen je Prüfung höchstens<select id="hinweis-newsmax" ${aus ? "disabled" : ""}>${[1, 3, 5, 10].map((w) => `<option value="${w}" ${+h.newsMax === w ? "selected" : ""}>${w}</option>`).join("")}</select></label>
       <p class="klein" style="margin:0">Gibt es zu mehr Werten neue Schlagzeilen, kommt dafür nur eine Sammel-Meldung.</p>
-      <label>Prüfen etwa alle<select id="hinweis-stunden" ${aus ? "disabled" : ""}>${opt([1, 3, 6, 12, 24], h.stunden, "Std.")}</select></label>
-      ${h.stunden <= 3 ? `<p class="klein" style="margin:0">Häufiges Prüfen braucht etwas mehr Akku und Daten.</p>` : ""}
+      <label>Kurse und Alarme prüfen etwa alle<select id="hinweis-minuten" ${aus ? "disabled" : ""}>${minutenOptionen(PRUEF_MINUTEN, pruefMinuten(h))}</select></label>
+      ${pruefHinweis(h)}
+      <label>Schlagzeilen prüfen etwa alle<select id="hinweis-newsminuten" ${aus ? "disabled" : ""}>${minutenOptionen(NEWS_MINUTEN, h.newsMinuten)}</select></label>
+      <p class="klein" style="margin:0">Schlagzeilen brauchen viel mehr Daten als Kurse – deshalb ein eigener Takt (nie öfter als die Kurse).</p>
       <p class="klein" style="margin:0">Android legt den genauen Zeitpunkt selbst fest (Akku sparen). Es werden höchstens 60 Werte geprüft.</p>
     </section>
     ${h.an && !aus ? `<section class="karte">
@@ -2963,7 +2987,11 @@ document.addEventListener("change", (e) => {
   if (id === "hinweis-newsmax") h.newsMax = +e.target.value || 3;
   if (id === "hinweis-marken") h.marken = e.target.checked;
   if (id === "hinweis-schwelle") h.schwelle = +e.target.value;
-  if (id === "hinweis-stunden") h.stunden = +e.target.value;
+  if (id === "hinweis-minuten") {
+    h.minuten = +e.target.value || 60;
+    if (h.minuten <= 5) meldung(`⚠️ Alle ${minutenText(h.minuten)} prüfen: braucht viel Datenvolumen und Akku – Hinweis unten beachten.`);
+  }
+  if (id === "hinweis-newsminuten") h.newsMinuten = +e.target.value || 60;
   if (id === "hinweis-ergebnisse") h.ergebnisse = e.target.checked;
   if (id === "hinweis-schwellelauf") h.schwelleLauf = +e.target.value;
   sichern(); wachterAbgleich();
@@ -3478,7 +3506,7 @@ document.addEventListener("click", (ev) => {
 // Lautstaerke, Vibration, Standard-Ton, eigene Toene (MP3 usw., nur auf dem Handy) und alle Alarme an einem Ort.
 // Den Ton spielt die App selbst (Android: stiller Kanal + MediaPlayer), damit Lautstaerke und eigene Toene gehen.
 const EIGEN_VON = 101, EIGEN_MAX = 5;
-const KLANG_STD = { lautstaerke: 80, vibration: "normal", standardTon: 0 };
+const KLANG_STD = { lautstaerke: 80, vibration: "normal", standardTon: 0, wiederholen: true };   // 0.102: Ton in Schleife bis „Alarm aus“
 const KLANG_VIB = { aus: "aus", leicht: "leicht", normal: "normal", stark: "stark" };
 const alarmKlang = () => ({ ...KLANG_STD, ...(EIN().alarmKlang || {}) });
 const eigeneToene = () => (EIN().eigeneToene || []).filter((t) => t && t.nr >= EIGEN_VON && t.nr < EIGEN_VON + EIGEN_MAX);
@@ -3532,6 +3560,9 @@ function alarmEinstellungenSeite() {
           `<button type="button" data-klang-vib="${w}" class="${k.vibration === w ? "aktiv" : ""}" ${handy ? "" : "disabled"}>${t}</button>`).join("")}</div></div>
       <label>Standard-Ton für Alarme<select id="klang-standard" ${handy ? "" : "disabled"}>${tonOptionen(tonGueltig(k.standardTon), tr("Handy-Ton"))}</select></label>
       <p class="klein" style="margin:0">Gilt, wenn weder der Alarm noch der Wert einen eigenen Ton hat.</p>
+      <label class="zeile" style="grid-template-columns:minmax(0,1fr) auto;cursor:pointer;padding:0">
+        <span style="min-width:0"><span class="titel">🔁 Ton wiederholen, bis du den Alarm wegklickst</span><span class="unter">Kurze Töne (z. B. 1 Sekunde Sirene) laufen in Schleife – bis „Alarm aus“, Wegwischen oder Öffnen, höchstens 5 Minuten. Aus = Ton einmal, höchstens 10 Sekunden.</span></span>
+        <input type="checkbox" id="klang-wiederholen" ${k.wiederholen ? "checked" : ""} ${handy ? "" : "disabled"} style="width:26px;height:26px"></label>
       ${handy ? `<button class="knopf" type="button" data-klang-probe="1" style="width:100%">▶ Probe: Ton und Vibration</button>` : ""}
       <p class="klein" style="margin:0">Lautlos-Modus und „Nicht stören“ gelten weiter: dann kein Ton (bei „Vibrieren“ nur Vibration).</p>
     </section>
@@ -3542,8 +3573,8 @@ function alarmEinstellungenSeite() {
         <button class="knopf klein" type="button" data-ton-eigen-hoeren="${t.nr}" aria-label="Anhören">▶</button>
         <button class="knopf klein" type="button" data-ton-eigen-name="${t.nr}" aria-label="Umbenennen">✏️</button>
         <button class="knopf klein gefahr" type="button" data-ton-eigen-weg="${t.nr}" aria-label="Löschen">🗑</button></div>`).join("")}
-      <div style="padding:8px"><button class="knopf haupt" type="button" data-ton-eigen-neu="1" style="width:100%" ${handy && eig.length < EIGEN_MAX ? "" : "disabled"}>🎵 MP3 hinzufügen</button></div>
-      <p class="klein" style="margin:8px">MP3, M4A, OGG oder WAV, höchstens 2 MB, bis zu ${EIGEN_MAX} Töne. Gespielt werden höchstens 10 Sekunden. Die Dateien bleiben nur auf diesem Handy – sie sind nicht in der Sicherung.</p>
+      <div style="padding:8px"><button class="knopf haupt" type="button" data-ton-eigen-neu="1" style="width:100%" ${handy && eig.length < EIGEN_MAX ? "" : "disabled"}>🎵 Ton hinzufügen (MP3, WAV …)</button></div>
+      <p class="klein" style="margin:8px">MP3, WAV, M4A oder OGG, höchstens 8 MB, bis zu ${EIGEN_MAX} Töne. Gespielt werden höchstens 10 Sekunden. Die Dateien bleiben nur auf diesem Handy – sie sind nicht in der Sicherung.</p>
     </section>
     <h2>🔔 Alle Alarme <span>${alle.length}${zahl.erreicht ? ` · <span class="warn-t">${zahl.erreicht} erreicht</span>` : ""}</span></h2>
     <div class="reiter" style="flex-wrap:wrap;margin:0 0 8px">${Object.entries({ alle: "alle", an: "an", aus: "aus", erreicht: "erreicht" }).map(([w, t]) =>
@@ -3557,7 +3588,7 @@ function alarmEinstellungenSeite() {
     ${alarmToeneKarte(alle)}
     <h2>📲 Benachrichtigungen</h2>
     <section class="karte">
-      <p class="klein" style="margin-top:0">${aus ? "Internet ist in der App aus – Alarme prüft dann nur die App selbst." : !h.an ? "Benachrichtigungen sind aus – Alarme siehst du nur in der App." : !h.marken ? "Benachrichtigungen sind an, Alarme aber ausgeschaltet." : `✓ Das Handy meldet Alarme – Prüfung etwa alle ${h.stunden} Std.`}</p>
+      <p class="klein" style="margin-top:0">${aus ? "Internet ist in der App aus – Alarme prüft dann nur die App selbst." : !h.an ? "Benachrichtigungen sind aus – Alarme siehst du nur in der App." : !h.marken ? "Benachrichtigungen sind an, Alarme aber ausgeschaltet." : `✓ Das Handy meldet Alarme – Prüfung etwa alle ${minutenText(pruefMinuten(h))}`}</p>
       <button class="knopf" data-ziel="hinweise" style="width:100%">🔔 Benachrichtigungen einrichten</button></section>`;
 }
 
@@ -3577,6 +3608,7 @@ document.addEventListener("change", (ev) => {
   const id = ev.target.id;
   if (id === "klang-lautstaerke") return klangSetzen({ lautstaerke: Math.max(0, Math.min(100, Math.round(+ev.target.value || 0))) });
   if (id === "klang-standard") return klangSetzen({ standardTon: tonGueltig(ev.target.value) });
+  if (id === "klang-wiederholen") return klangSetzen({ wiederholen: ev.target.checked }, false);
   const an = ev.target.dataset?.alarmAn;
   if (an) {
     const a = alarme().find((x) => x.id === an); if (!a) return;
@@ -3624,7 +3656,7 @@ document.addEventListener("click", (ev) => {
 /** Antwort der App auf „MP3 hinzufügen“. */
 window.tonGewaehlt = (roh) => {
   let r = {}; try { r = JSON.parse(roh); } catch { return; }
-  const grund = { "zu groß": "Die Datei ist größer als 2 MB.", "kein Ton": "Die Datei lässt sich nicht als Ton abspielen.", "kein Platz": "Kein Platz mehr für eigene Töne." }[r.fehler];
+  const grund = { "zu groß": "Die Datei ist größer als 8 MB.", "kein Ton": "Die Datei lässt sich nicht als Ton abspielen.", "kein Platz": "Kein Platz mehr für eigene Töne." }[r.fehler];
   if (r.fehler) { if (r.fehler !== "abgebrochen") meldung(grund || "Ton konnte nicht gespeichert werden."); return; }
   const e = S.einstellungen ||= {};
   e.eigeneToene = [...eigeneToene().filter((y) => y.nr !== +r.nr), { nr: +r.nr, name: String(r.name || "Eigener Ton").slice(0, 40) }].sort((a, b) => a.nr - b.nr);
@@ -3674,13 +3706,31 @@ document.addEventListener("click", (ev) => {
 window.zielBereit = () => zielVerarbeiten();
 function zielVerarbeiten() {
   if (!APP || !APP.zielHolen || ui.gesperrt || ui.einfuehrung) return;
-  const m = String(APP.zielHolen() || "").match(/^earnings\|([A-Za-z0-9.^=-]{1,20})\|(\d{4}-\d{2}-\d{2})$/);
+  const z = String(APP.zielHolen() || "");
+  const al = z.match(/^alarm\|([A-Za-z0-9_-]{1,40})$/);
+  if (al) return alarmChartZeigen(al[1]);
+  const m = z.match(/^earnings\|([A-Za-z0-9.^=-]{1,20})\|(\d{4}-\d{2}-\d{2})$/);
   if (!m) return;
   const [, ticker, datum] = m;
   for (const [did, d] of Object.entries(S.depots || {}))
     for (const [iid, i] of Object.entries(d.instrumente || {})) if (i.ticker === ticker) return zahlenZeigen(did, iid, datum);
   if ((S.watchlist || []).some((w) => w.ticker === ticker)) return zahlenZeigen("w", ticker, datum);
   meldung("Diesen Wert gibt es in der App nicht mehr.");
+}
+
+/** 0.102 (Wunsch 10.12.): Alarm-Benachrichtigung angetippt -> direkt zum Chart des Werts (Position: „Mein Trade“, Watchlist: Detail),
+ *  Kurse gleich frisch holen. */
+function alarmChartZeigen(id) {
+  const a = alarme().find((x) => x.id === id);
+  if (!a) return meldung("Diesen Alarm gibt es in der App nicht mehr.");
+  const [typ, x, y] = String(a.bezug || "").split(":");
+  if ((typ === "p" || typ === "b") && S.depots?.[x]?.instrumente?.[y]) {
+    zeige("positionen"); oeffnen(x); ui.detail = y; zeichnen(); scrollTo(0, 0);
+  } else if (typ === "w" && (S.watchlist || []).some((w) => w.id === x)) {
+    zeige("watchlist"); ui.watch = x; zeichnen(); scrollTo(0, 0);
+  } else return meldung("Diesen Wert gibt es in der App nicht mehr.");
+  meldung(`🔔 ${a.name || "Alarm"} – Kurs wird aktualisiert …`);
+  if (typeof kurseAktualisieren === "function" && APP) kurseAktualisieren();
 }
 
 /** Kleine Liste der Alarme eines Werts (Watchlist-Eintrag oder Position) mit "+ Alarm". */
@@ -4012,6 +4062,7 @@ const WAS_NEU = {
            "👁️ Beträge aus gilt jetzt auch im Chart (graue Punkte statt Euro) und für die Stückzahl. Unter dem Chart: Zeitachse und wann Hoch und Tief waren.",
            "🕯️ Chart mit Kerzen und Volumen, neue Wochenansicht 1W, 5J zeigt Jahre, 1J Monate. Preisskala links, Einstieg lässt sich wie SL und TP mit dem Finger ziehen.",
            "💱 Neu in den Einstellungen: „Währung der Rechner“ (EUR, USD, CAD, CHF, GBP, USDT) – damit starten alle Rechner. Bei „Beträge aus + Kurse“ verbirgt der Hebel-Chart auch die Kurse."],
+  "0.102": ["⏱️ Benachrichtigungen: Kurse und Alarme jetzt auf Wunsch alle 1, 5, 15, 30 oder 45 Minuten prüfen (bisher frühestens stündlich). Bei 1 und 5 Minuten zeigt die App einen Hinweis zu Datenvolumen und Akku.", "📰 Schlagzeilen haben einen eigenen Takt – direkt unter News einstellbar. Sie brauchen viel mehr Daten als Kurse.", "🎵 Eigene Alarm-Töne: neben MP3 auch WAV, M4A, OGG – bis 8 MB.", "📤 Teilen aus Signal und anderen Apps: Depot-Kompass taucht jetzt bei allen Dateien in der Teilen-Liste auf.", "🔁 Alarm-Ton in Schleife: Kurze Töne (z. B. 1 Sekunde Sirene) wiederholen sich, bis du „Alarm aus“ drückst, die Meldung wegwischst oder öffnest – höchstens 5 Minuten. Abschaltbar in den Alarm-Einstellungen.", "📈 Alarm antippen öffnet direkt den Chart des Werts und holt die aktuellen Kurse.", "🗂️ „Mehr“ neu sortiert: oben Depots, Buchungen, Steuer, Sachwerte, Benachrichtigungen, API-Schlüssel, Broker – unten Fehler melden und Credits."],
   "0.101": ["🔔 Alarm-Einstellungen in den Einstellungen: Lautstärke, Vibration (aus, leicht, normal, stark), Standard-Ton und eigene Töne – „🎵 MP3 hinzufügen“ (bis zu 5, je höchstens 2 MB, bleiben nur auf dem Handy). Dort stehen auch alle Alarme: an/aus, bearbeiten, löschen, neu.", "📊 Quartalszahlen sind da: Die Benachrichtigung öffnet die Zahlen direkt (Ergebnis je Aktie gegen Erwartung, Umsatz, Gewinn). In der Übersicht steht ein Hinweis für Werte im Bestand, deren Zahlen in den letzten Tagen kamen.", "📥 Watchlist-Import: Tabellen mit Spalten wie „Symbol;Name;Gruppe;Typ“ kommen jetzt vollständig an – mit Ticker, Name und Art (Aktie, ETF, Krypto, Rohstoff). Vorher wurde bei solchen Dateien nur der erste Wert übernommen."],
   "0.100": ["🛠️ „📍 Mein Trade“: Der Wechsel von Linie auf Kerzen klappt jetzt auch, wenn das Laden einmal scheitert (z. B. kurz kein Netz) – mit Hinweis und „🔄 Neu laden“. Fehlt an einzelnen Tagen ein Eröffnungskurs, bleiben es trotzdem Kerzen.", "🇺🇸 Aktien aus einem ISIN-Import (z. B. Trade Republic, NVIDIA als NVD.DE) bekommen Optionsmarkt und Nachtsitzung jetzt auch: Die App sucht einmal das US-Kürzel (NVDA) und rechnet Nachtkurse in Euro um.", "🌃 Nasdaq 23/5 richtig: Nachtsitzung 21–4 Uhr New York (bei uns 3–10 Uhr), 20–21 Uhr ist Pause. „Nasdaq jetzt“ zeigt den laufenden Abschnitt und die Zeiten bei uns. Bei Hebelprodukten zeigt die Box nachts den letzten Nasdaq-Nachtkurs statt „kein Kurs“.", "📅 Neuer Watchlist-Kalender: Heatmap mit gleich großen Kacheln (grün/rot nach Tagesverlauf, aktueller Kurs und % zum Vortag, nachts 🌃 Nachtkurs), Monatskalender mit Quartalszahlen, Ex-Dividende und Zahltag und Insights je Wert (nächste Zahlen, letzte Überraschung, Analysten-Kursziel, KGV).", "🔎 KI-Frage „Point of Interest“: Was steht gerade im Fokus? Aus Schlagzeilen, Watchlist und Terminen schlägt die KI Werte und Themen zum Recherchieren vor – mit Quelle und Risiken, ohne Kaufempfehlung.", "🗓️ Gewinn-Kalender: „Bester Tag“ nur noch bei einem Gewinntag; die Tageszahl auf farbigen Feldern ist besser lesbar."],
   "0.99": ["🕯️ „📍 Mein Trade“ mit Kerzen: auf der Detailseite jeder Position 15m, 1h, 4h oder 1D wählen – mit Volumen, vor- und nachbörslich, bei vielen Kerzen zum Wischen. 4-Stunden-Kerzen baut die App aus Stundenkerzen. Die Linie bleibt wählbar.", "🌙 Nasdaq handelt jetzt fast rund um die Uhr (23/5, Nachtsitzung 21–4 Uhr New Yorker Zeit). Bei US-Aktien zeigen 15m, 1h und 4h die Nachtsitzung als hohle Kerzen (Nasdaq-Minutenkurse, ohne Volumen). Jede einmal geladene Nacht merkt sich die App.", "🎲 Optionsmarkt im Detail von US-Aktien, US-ETFs, BTC und ETH (bei Turbos und Knock-outs der Basiswert): Calls gegen Puts nach offenen Kontrakten, Put/Call-Verhältnis, Max Pain, erwartete Bewegung bis zum nächsten Verfall und die Basispreise mit den meisten Calls und Puts – öffentliche Daten von Nasdaq bzw. Deribit, nur auf Knopfdruck."],
