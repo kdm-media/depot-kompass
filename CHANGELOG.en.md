@@ -2,6 +2,16 @@
 
 All versions are **alpha** (test phase). Newest first.
 
+## 0.104 – 12 Dec 2026 – Cleaned-up package, privacy check at build time
+- 🧹 Smaller app file: old internal backup copies are no longer inside the app package.
+- 🔒 Every new version is automatically checked for private data before it is released.
+- ✅ Everything from 0.103 stays: percentages for every amount, stocknear as main source.
+
+## 0.103 – 11 Dec 2026 – Percentages for every amount, stocknear as main source
+- 📊 Percentages everywhere: every amount now also shows its percentage – in the overview, the account, the calendar and profit calendar, tax, the detail page and all calculators and notes (e.g. buying more, taking profits, tranches, leverage).
+- 🔢 Good to know: with “Hide numbers” the percentages stay hidden as before.
+- ⭐ Useful websites: stocknear is now at the top as the main source for US stocks and funds.
+
 ## 0.102 – 10 Dec 2026 – Checks from every minute, own headline interval, WAV sounds, sharing from Signal, “More” reordered
 - ⏱️ Notifications: prices and alarms can now be checked every 1, 5, 15, 30 or 45 minutes (previously hourly at most). At 1 and 5 minutes the app shows a note about data and battery.
 - 📰 Headlines have their own interval – set it right under News. They need much more data than prices.

@@ -2,6 +2,16 @@
 
 Alle Versionen sind **Alpha** (Testphase). Neueste oben.
 
+## 0.104 – 12.12.2026 – Aufgeräumtes Paket, Sicherheits-Prüfung beim Bau
+- 🧹 Kleinere App-Datei: Alte interne Sicherungskopien sind nicht mehr im App-Paket.
+- 🔒 Jede neue Version wird vor der Veröffentlichung automatisch auf private Daten geprüft.
+- ✅ Alles aus 0.103 bleibt: Prozente zu jedem Betrag, stocknear als Haupt-Quelle.
+
+## 0.103 – 11.12.2026 – Prozente zu jedem Betrag, stocknear als Haupt-Quelle
+- 📊 Prozente überall: Zu jedem Betrag steht jetzt auch, wie viel Prozent das ist – in der Übersicht, im Konto, in Kalender und Gewinn-Kalender, bei der Steuer, auf der Detailseite und in allen Rechnern und Notizen (z. B. Nachkauf, Gewinnmitnahme, Tranchen, Hebel).
+- 🔢 Gut zu wissen: Bei „Zahlen verstecken“ werden die Prozente wie bisher mit versteckt.
+- ⭐ Nützliche Webseiten: stocknear steht jetzt ganz oben als Haupt-Quelle für US-Aktien und Fonds.
+
 ## 0.102 – 10.12.2026 – Prüfen ab 1 Minute, eigener News-Takt, WAV-Töne, Teilen aus Signal, „Mehr“ neu sortiert
 - ⏱️ Benachrichtigungen: Kurse und Alarme jetzt auf Wunsch alle 1, 5, 15, 30 oder 45 Minuten prüfen (bisher frühestens stündlich). Bei 1 und 5 Minuten zeigt die App einen Hinweis zu Datenvolumen und Akku.
 - 📰 Schlagzeilen haben einen eigenen Takt – direkt unter News einstellbar. Sie brauchen viel mehr Daten als Kurse.

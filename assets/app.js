@@ -124,7 +124,7 @@ function bestand() {
     if (KONTO_TYPEN.has(b.typ)) continue;
     const key = b.instrument + "|" + (b.konto || "");
     const p = pos[key] ??= { instrument: b.instrument, konto: b.konto || "", stueck: 0, einstand: 0,
-                             realisiert: 0, dividenden: 0, kosten: 0 };
+                             realisiert: 0, dividenden: 0, kosten: 0, realEin: 0 };
     const st = +b.stueck || 0, gebuehr = +b.gebuehr || 0, steuer = +b.steuer || 0;
     if (b.typ === "kauf") {
       p.stueck += st; p.einstand += st * (+b.kurs || 0) + gebuehr; p.kosten += gebuehr;
@@ -136,7 +136,7 @@ function bestand() {
       const menge = Math.min(st, Math.max(0, p.stueck));
       const anteil = p.stueck > 0 ? menge / p.stueck : 0;
       const abgang = p.einstand * anteil;
-      if (b.typ === "verkauf") p.realisiert += menge * (+b.kurs || 0) - gebuehr - steuer - abgang;
+      if (b.typ === "verkauf") { p.realisiert += menge * (+b.kurs || 0) - gebuehr - steuer - abgang; p.realEin += abgang; }   // 0.103: Bezug fuer Realisiert in %
       if (st - menge > 1e-9) (p.ueber ??= []).push({ datum: b.datum, stueck: st - menge });
       p.einstand -= abgang; p.stueck -= menge; p.kosten += gebuehr;
       if (Math.abs(p.stueck) < 1e-9) { p.stueck = 0; p.einstand = 0; }
@@ -209,21 +209,21 @@ function kontoKarte() {
       <div class="label">Kontostand (laut Buchungen)</div>
       <div class="zahl">${eur(k.stand)}</div>
       <div class="kennzahlen">
-        <div><small>Eingezahlt</small><b class="plus-t">${eur(k.ein, true)}</b></div>
-        <div><small>Ausgezahlt</small><b class="minus-t">${eur(k.aus, true)}</b></div>
-        <div><small>Karte</small><b class="minus-t">${eur(k.karte, true)}</b></div>
-        <div><small>Gekauft</small><b>${eur(k.kaeufe, true)}</b></div>
-        <div><small>Verkauft</small><b>${eur(k.verkaeufe, true)}</b></div>
-        <div><small>Zinsen + Div.</small><b class="plus-t">${eur(k.zinsen + k.dividenden, true)}</b></div>
+        <div><small>Eingezahlt</small><b class="plus-t">${eur(k.ein, true)}</b>${pzK(k.ein > 0 ? ant(100) : "")}</div>
+        <div><small>Ausgezahlt</small><b class="minus-t">${eur(k.aus, true)}</b>${pzK(antVon(k.aus, k.ein))}</div>
+        <div><small>Karte</small><b class="minus-t">${eur(k.karte, true)}</b>${pzK(antVon(k.karte, k.ein))}</div>
+        <div><small>Gekauft</small><b>${eur(k.kaeufe, true)}</b>${pzK(antVon(k.kaeufe, k.ein))}</div>
+        <div><small>Verkauft</small><b>${eur(k.verkaeufe, true)}</b>${pzK(antVon(k.verkaeufe, k.ein))}</div>
+        <div><small>Zinsen + Div.</small><b class="plus-t">${eur(k.zinsen + k.dividenden, true)}</b>${pzK(antVon(k.zinsen + k.dividenden, k.ein))}</div>
       </div>
-      ${k.gebuehren || k.bonus || k.verluste ? `<div class="klein">${k.verluste ? `<span class="minus-t">Verluste (z. B. Challenges) ${eur(k.verluste)}</span> · ` : ""}Kontogebühren ${eur(k.gebuehren)} · Gutschriften ${eur(k.bonus)}</div>` : ""}
+      ${k.gebuehren || k.bonus || k.verluste ? `<div class="klein">${k.verluste ? `<span class="minus-t">Verluste (z. B. Challenges) ${eur(k.verluste)} (${antVon(k.verluste, k.ein)})</span> · ` : ""}Kontogebühren ${eur(k.gebuehren)} (${antVon(k.gebuehren, k.ein)}) · Gutschriften ${eur(k.bonus)} (${antVon(k.bonus, k.ein)})</div>` : ""}
     </section>
     ${monate.length ? `
     <h2>Karte</h2>
     <section class="karte">
-      <table class="tabelle">${monate.map(([m, w]) => `<tr><td>${mon(m)}</td><td>${eur(w)}</td></tr>`).join("")}</table>
+      <table class="tabelle">${monate.map(([m, w]) => `<tr><td>${mon(m)}</td><td>${eur(w)}</td><td>${antVon(w, k.karte)}</td></tr>`).join("")}</table>
       <p class="klein" style="margin:14px 0 4px">Wo am meisten:</p>
-      <table class="tabelle">${haendler.map(([h, w]) => `<tr><td>${esc(h)}</td><td>${eur(w)}</td></tr>`).join("")}</table>
+      <table class="tabelle">${haendler.map(([h, w]) => `<tr><td>${esc(h)}</td><td>${eur(w)}</td><td>${antVon(w, k.karte)}</td></tr>`).join("")}</table>
     </section>` : ""}`;
 }
 
@@ -287,9 +287,10 @@ function kalenderEreignisse(depotIds) {
                    eur: netto, info: `erhalten · brutto ${eur(+b.betrag || 0)}${p.ein > 0 ? ` · ${ant(netto / p.ein * 100)} auf deinen Einsatz` : ""}`, sicher: true });
       }
     }
+    const dGes = Object.keys(handel).length ? depotWerte(id).gesamt : 0;   // 0.103: Bezug fuer Kauf/Verkauf in %
     for (const k of Object.values(handel)) {
       const kauf = k.typ === "kauf", wort = kauf ? (k.n === 1 ? "Kauf" : "Käufe") : (k.n === 1 ? "Verkauf" : "Verkäufe");
-      aus.push({ datum: k.datum, art: kauf ? "Kauf" : "Verkauf", titel: (d.instrumente[k.iid] || {}).name || k.iid, id: k.iid, depot: dn, eur: k.geld, klasse: "",
+      aus.push({ datum: k.datum, art: kauf ? "Kauf" : "Verkauf", titel: (d.instrumente[k.iid] || {}).name || k.iid, id: k.iid, depot: dn, eur: k.geld, klasse: "", bezug: dGes,
                  info: `${k.n > 1 ? k.n + " " + wort + " · " : ""}${stk(rund(k.st, 8))} Stück · Ø ${kursE(k.st ? k.geld / k.st : null)}${kauf ? " (inkl. Gebühr)" : " (nach Kosten)"}` });
     }
     // 2. Ex-Tage (vergangene aus dem Kursverlauf, kommende laut Yahoo) mit Berechtigung
@@ -495,6 +496,7 @@ function monatsKalender() {
   for (const x of imMonat) (jeTag[x.datum] ??= []).push(x);
   const erhalten = imMonat.filter((x) => x.sicher), summe = erhalten.reduce((a, x) => a + x.eur, 0);
   const jahrSumme = ev.filter((x) => x.sicher && x.datum.startsWith(String(j))).reduce((a, x) => a + x.eur, 0);
+  const kalEinstand = (alle ? sichtDepots() : [S.aktiv]).reduce((s, id) => s + depotWerte(id).einstand, 0);   // 0.103: Bezug fuer die Rendite
   const zellen = [];
   for (let k = 0; k < versatz; k++) zellen.push(`<div class="gvtag leer"></div>`);
   for (let t = 1; t <= anzahl; t++) {
@@ -513,8 +515,8 @@ function monatsKalender() {
       <div class="gvkopf">${["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"].map((x) => `<small>${x}</small>`).join("")}</div>
       <div class="gvraster">${zellen.join("")}</div>
       <div class="kennzahlen">
-        <div><small>Dividenden ${mon.split(" ")[0]}</small><b class="plus-t">${eur(summe)}</b><small>${erhalten.length} erhalten</small></div>
-        <div><small>Dividenden ${j}</small><b class="plus-t">${eur(jahrSumme)}</b><small>netto, gebucht</small></div>
+        <div><small>Dividenden ${mon.split(" ")[0]}</small><b class="plus-t">${eur(summe)}</b><small>${erhalten.length} erhalten · ${antVon(summe, kalEinstand)} auf den Einstand</small></div>
+        <div><small>Dividenden ${j}</small><b class="plus-t">${eur(jahrSumme)}</b><small>netto, gebucht · ${antVon(jahrSumme, kalEinstand)} auf den Einstand</small></div>
       </div>
     </section>
     <h2>${ui.kalTag && ui.kalTag.startsWith(m) ? datum(ui.kalTag) : mon}<span>${liste.length}</span></h2>
@@ -523,7 +525,7 @@ function monatsKalender() {
         <span class="mono">${x.eigen ? "📌" : KAL_SYMBOL[x.art] || "•"}</span>
         <span style="min-width:0"><span class="titel">${esc(x.titel)}</span>
           <span class="unter">${esc(x.art)}${x.depot ? " · " + esc(x.depot) : ""}${x.info ? "<br>" + (ui.verdeckt ? x.info.replace(/[\d.,]+\s?Stück/g, "••• Stück") : x.info) : ""}</span></span>
-        <span class="rechts"><b>${kurzDatum(x.datum)}</b>${x.eur != null ? `<span class="${x.klasse ?? "plus-t"}">${eur(x.eur)}</span>` : ""}</span>
+        <span class="rechts"><b>${kurzDatum(x.datum)}</b>${x.eur != null ? `<span class="${x.klasse ?? "plus-t"}">${eur(x.eur)}</span>${x.bezug > 0 ? `<span class="klein">${antVon(x.eur, x.bezug)} vom Depot</span>` : ""}` : ""}</span>
       </button>`).join("") : `<p class="klein" style="margin:8px">Nichts in diesem ${ui.kalTag ? "Tag" : "Monat"}.</p>`}</section>
     <button class="fab" data-termin="neu" aria-label="Eigenen Termin eintragen">+</button>`;
 }
@@ -595,9 +597,9 @@ function gvJeTag(depotIds) {
           const menge = Math.min(st, Math.max(0, p.stueck));
           const anteil = p.stueck > 0 ? menge / p.stueck : 0, abgang = p.einstand * anteil;
           if (b.typ === "verkauf" && b.datum) {
-            const t = tage[b.datum] ??= { gv: 0, trades: 0, liste: [] };
+            const t = tage[b.datum] ??= { gv: 0, trades: 0, liste: [], ein: 0 };
             const gv = menge * (+b.kurs || 0) - geb - steu - abgang;
-            t.gv += gv; t.trades++;
+            t.gv += gv; t.trades++; t.ein += abgang;   // 0.103: Einstand der verkauften Stuecke = Bezug fuer %
             // 0.92: welcher Verkauf den Tag ausmacht (Tag antippen) - offene Kaeufe zaehlen nie
             t.liste.push({ name: (D.instrumente[b.instrument] || {}).name || b.name || b.instrument, stueck: menge, kurs: +b.kurs || 0,
                            einstand: abgang, kosten: geb + steu, gv, depot: D.name, did: id, inst: b.instrument, nr: b.nr });   // 0.98: Bezug fuer den Trade-Chart
@@ -620,14 +622,14 @@ function gvKalender() {
   const erster = new Date(Date.UTC(j, mo - 1, 1)), anzahl = new Date(Date.UTC(j, mo, 0)).getUTCDate();
   const versatz = (erster.getUTCDay() + 6) % 7;                    // Montag = 0
   const imMonat = Object.entries(tage).filter(([d]) => d.startsWith(m));
-  const summe = imMonat.reduce((s, [, x]) => s + x.gv, 0);
+  const summe = imMonat.reduce((s, [, x]) => s + x.gv, 0), summeEin = imMonat.reduce((s, [, x]) => s + x.ein, 0);
   const plus = imMonat.filter(([, x]) => x.gv > 0), minus = imMonat.filter(([, x]) => x.gv < 0);
   const bester = imMonat.reduce((a, b) => (!a || b[1].gv > a[1].gv ? b : a), null);
   const schlechtester = imMonat.reduce((a, b) => (!a || b[1].gv < a[1].gv ? b : a), null);
   const kurz = (x) => ui.verdeckt ? "•••" : (x > 0 ? "+" : "") + (Math.abs(x) >= 1000 ? fZahl.format(Math.round(x)) : fPct.format(x));
   // 0.92: Trefferquote ueber den ganzen Verlauf, nicht nur den Monat
   const alleTage = Object.values(tage), gPlus = alleTage.filter((x) => x.gv > 0).length, gMinus = alleTage.filter((x) => x.gv < 0).length;
-  const gSumme = alleTage.reduce((s, x) => s + x.gv, 0), gTrades = alleTage.reduce((s, x) => s + x.trades, 0);
+  const gSumme = alleTage.reduce((s, x) => s + x.gv, 0), gEin = alleTage.reduce((s, x) => s + x.ein, 0), gTrades = alleTage.reduce((s, x) => s + x.trades, 0);
   const gewaehlt = ui.gvTag && ui.gvTag.startsWith(m) && tage[ui.gvTag] ? ui.gvTag : null;
   const zellen = [];
   for (let k = 0; k < versatz; k++) zellen.push(`<div class="gvtag leer"></div>`);
@@ -646,19 +648,19 @@ function gvKalender() {
       <div class="gvkopf">${["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"].map((x) => `<small>${x}</small>`).join("")}</div>
       <div class="gvraster">${zellen.join("")}</div>
       <div class="kennzahlen">
-        <div><small>Monat</small><b class="${vz(summe)}-t">${eurVz(summe)}</b></div>
+        <div><small>Monat</small><b class="${vz(summe)}-t">${eurVz(summe)}</b>${pzK(pctVon(summe, summeEin))}</div>
         <div><small>Gewinntage</small><b class="plus-t">${plus.length}</b></div>
         <div><small>Verlusttage</small><b class="minus-t">${minus.length}</b></div>
-        <div><small>Bester Tag</small><b class="plus-t">${bester && bester[1].gv > 0 ? kurzDatum(bester[0]) + " " + eurVz(bester[1].gv) : "–"}</b></div>
-        <div><small>Schlechtester</small><b class="minus-t">${schlechtester && schlechtester[1].gv < 0 ? kurzDatum(schlechtester[0]) + " " + eurVz(schlechtester[1].gv) : "–"}</b></div>
+        <div><small>Bester Tag</small><b class="plus-t">${bester && bester[1].gv > 0 ? kurzDatum(bester[0]) + " " + eurVz(bester[1].gv) : "–"}</b>${bester && bester[1].gv > 0 ? pzK(pctVon(bester[1].gv, bester[1].ein)) : ""}</div>
+        <div><small>Schlechtester</small><b class="minus-t">${schlechtester && schlechtester[1].gv < 0 ? kurzDatum(schlechtester[0]) + " " + eurVz(schlechtester[1].gv) : "–"}</b>${schlechtester && schlechtester[1].gv < 0 ? pzK(pctVon(schlechtester[1].gv, schlechtester[1].ein)) : ""}</div>
         <div><small>Trefferquote</small><b>${imMonat.length ? ant(plus.length / imMonat.length * 100) : "–"}</b></div>
       </div>
       ${gewaehlt ? `<div class="gvdetail"><b>${datum(gewaehlt)}</b> – Verkäufe an diesem Tag:
         <table class="tabelle">${tage[gewaehlt].liste.map((v) => `<tr><td>${esc(v.name)}${alle ? ` <small>${esc(v.depot || "")}</small>` : ""}<br><small>${ui.verdeckt ? "•••" : `${fZahl.format(v.stueck)} Stk. × ${fZahl.format(v.kurs)} € · Einstand ${eur(v.einstand)} · Kosten ${eur(v.kosten)}`}</small></td>
-          <td class="${vz(v.gv)}-t">${eurVz(v.gv)}<br><button class="knopf klein" type="button" data-gvchart="${esc(v.did + "|" + v.inst + "|" + v.nr)}" aria-label="Trade als Chart">📈 Chart</button></td></tr>`).join("")}</table></div>
+          <td class="${vz(v.gv)}-t">${eurVz(v.gv)}<br><small>${pctVon(v.gv, v.einstand)}</small><br><button class="knopf klein" type="button" data-gvchart="${esc(v.did + "|" + v.inst + "|" + v.nr)}" aria-label="Trade als Chart">📈 Chart</button></td></tr>`).join("")}</table></div>
         ${typeof gvTradeKarte === "function" ? gvTradeKarte(gewaehlt, tage[gewaehlt].liste) : ""}` : ""}
       <div class="kennzahlen">
-        <div><small>Gesamt</small><b class="${vz(gSumme)}-t">${eurVz(gSumme)}</b></div>
+        <div><small>Gesamt</small><b class="${vz(gSumme)}-t">${eurVz(gSumme)}</b>${pzK(pctVon(gSumme, gEin))}</div>
         <div><small>Gewinntage ges.</small><b class="plus-t">${gPlus}</b></div>
         <div><small>Verlusttage ges.</small><b class="minus-t">${gMinus}</b></div>
         <div><small>Verkäufe ges.</small><b>${gTrades}</b></div>
@@ -722,21 +724,23 @@ function steuerSeite() {
   const j = steuerJahre(eigeneDepots()), jahre = Object.keys(j).sort().reverse();
   const y = ui.steuerJahr && j[ui.steuerJahr] ? ui.steuerJahr : jahre[0];
   const x = j[y];
-  const zeile = (t, w, hinweis = "") => `<tr><td>${t}${hinweis ? `<br><span class="klein">${hinweis}</span>` : ""}</td><td class="${vz(w)}-t">${eurVz(w)}</td></tr>`;
+  // 0.103: zu jeder Zeile der Anteil (Kapitalertraege: an der Summe; Krypto: am Krypto-Gewinn; Steuer: Steuerquote)
+  const zeile = (t, w, hinweis = "", bezug) => `<tr><td>${t}${hinweis ? `<br><span class="klein">${hinweis}</span>` : ""}</td><td class="${vz(w)}-t">${eurVz(w)}${bezug !== undefined ? `<br><small>${antVon(Math.abs(w), bezug)}</small>` : ""}</td></tr>`;
   const kap = x ? x.aktienPlus + x.aktienMinus + x.sonstige + x.ertraege : 0;
+  const kapPlus = x ? x.aktienPlus + x.sonstige + x.ertraege : 0, krypto = x ? x.kryptoPflichtig + x.kryptoFrei : 0;
   return `
     <h2><button class="knopf klein" data-ziel="mehr">‹ Mehr</button><span>Steuer-Übersicht</span></h2>
     ${jahre.length ? `<div class="reiter">${jahre.map((k) => `<button data-steuerjahr="${k}" class="${k === y ? "aktiv" : ""}">${k}</button>`).join("")}</div>
     <section class="karte">
       <table class="tabelle">
-        ${zeile("Aktien – Gewinne", x.aktienPlus)}
-        ${zeile("Aktien – Verluste", x.aktienMinus, "nur mit Aktiengewinnen verrechenbar")}
-        ${zeile("ETF, ETC, Fonds …", x.sonstige, "ohne Teilfreistellung gerechnet")}
-        ${zeile("Dividenden + Zinsen (brutto)", x.ertraege)}
-        <tr><td><b>Kapitalerträge zusammen</b><br><span class="klein">Sparer-Pauschbetrag 1.000 € (Paare 2.000 €) per Freistellungsauftrag</span></td><td class="${vz(kap)}-t"><b>${eurVz(kap)}</b></td></tr>
-        ${zeile("Krypto – unter 1 Jahr gehalten", x.kryptoPflichtig, x.kryptoPflichtig > 1000 ? "über der Freigrenze von 1.000 € → ganz steuerpflichtig" : "unter der Freigrenze von 1.000 € → steuerfrei")}
-        ${zeile("Krypto – über 1 Jahr gehalten", x.kryptoFrei, "steuerfrei")}
-        ${zeile("Bereits einbehaltene Steuer", -x.steuer)}
+        ${zeile("Aktien – Gewinne", x.aktienPlus, "", kapPlus)}
+        ${zeile("Aktien – Verluste", x.aktienMinus, "nur mit Aktiengewinnen verrechenbar", x.aktienPlus)}
+        ${zeile("ETF, ETC, Fonds …", x.sonstige, "ohne Teilfreistellung gerechnet", kapPlus)}
+        ${zeile("Dividenden + Zinsen (brutto)", x.ertraege, "", kapPlus)}
+        <tr><td><b>Kapitalerträge zusammen</b><br><span class="klein">Sparer-Pauschbetrag 1.000 € (Paare 2.000 €) per Freistellungsauftrag</span></td><td class="${vz(kap)}-t"><b>${eurVz(kap)}</b>${kap > 0 ? `<br><small>${antVon(kap, 1000)} von 1.000 € · ${antVon(kap, 2000)} von 2.000 €</small>` : ""}</td></tr>
+        ${zeile("Krypto – unter 1 Jahr gehalten", x.kryptoPflichtig, x.kryptoPflichtig > 1000 ? "über der Freigrenze von 1.000 € → ganz steuerpflichtig" : "unter der Freigrenze von 1.000 € → steuerfrei", krypto)}
+        ${zeile("Krypto – über 1 Jahr gehalten", x.kryptoFrei, "steuerfrei", krypto)}
+        ${zeile("Bereits einbehaltene Steuer", -x.steuer, kap > 0 ? "Anteil an den Kapitalerträgen" : "", kap)}
       </table>
       <p class="klein">Aus deinen Buchungen: Wertpapiere mit Durchschnittseinstand, Krypto nach FIFO (älteste zuerst). Staking-Erträge, Teilfreistellung und Verlusttöpfe der Banken sind nicht berücksichtigt. <b>Ungefähre Übersicht – alle Angaben ohne Gewähr. Keine Steuerberatung.</b></p>
     </section>` : `<section class="karte"><p class="klein" style="margin:0">Noch keine Verkäufe, Dividenden oder Zinsen.</p></section>`}`;
@@ -984,8 +988,8 @@ function stichtagChart(depotIds) {
         <polyline points="${pkt}" fill="none" stroke="var(--akzent)" stroke-width="2" vector-effect="non-scaling-stroke"/>
       </svg>
       <div class="kennzahlen">
-        <div><small>${datum(new Date(b.raster[ab] * 1000).toISOString())}</small><b>${eur(w[0], true)}</b></div>
-        <div><small>heute</small><b>${eur(w.at(-1), true)}</b></div>
+        <div><small>${datum(new Date(b.raster[ab] * 1000).toISOString())}</small><b>${eur(w[0], true)}</b>${pzK(w[0] > 0 ? ant(100) : "")}</div>
+        <div><small>heute</small><b>${eur(w.at(-1), true)}</b>${pzK(w[0] > 0 ? ant(w.at(-1) / w[0] * 100) : "")}</div>
         <div><small>Veränderung</small><b class="${vz(veraenderung)}-t">${pct(veraenderung)}</b></div>
       </div>
       <p class="klein" style="margin:4px 0 0">So hätte sich dein <b>heutiger Bestand</b> entwickelt (${b.n} Werte mit Kursverlauf). Frühere Käufe und Verkäufe kennt die App nicht – dafür die Transaktionen des Brokers importieren.</p>
@@ -1005,8 +1009,8 @@ function einfachChart(depotIds) {
         <polyline points="0,${y(ein)} ${B},${y(jetzt)}" fill="none" stroke="var(--akzent)" stroke-width="2" vector-effect="non-scaling-stroke"/>
       </svg>
       <div class="kennzahlen">
-        <div><small>Einstand + Cash</small><b>${eur(ein, true)}</b></div>
-        <div><small>heute</small><b>${eur(jetzt, true)}</b></div>
+        <div><small>Einstand + Cash</small><b>${eur(ein, true)}</b>${pzK(ein > 0 ? ant(100) : "")}</div>
+        <div><small>heute</small><b>${eur(jetzt, true)}</b>${pzK(antVon(jetzt, ein))}</div>
         <div><small>Gewinn</small><b class="${vz(g)}-t">${eurVz0(g)}</b><small>${pct(ein ? g / ein * 100 : null)}</small></div>
       </div>
       <p class="klein" style="margin:4px 0 0">Noch keine Historie – nur Einstand und heutiger Wert. Den Verlauf bringen Transaktionen des Brokers oder ⚙️ → Import → „Kurse &amp; Daten aktualisieren“.</p>
@@ -1041,7 +1045,7 @@ function einsatzChart(depotIds) {
       </svg>
       <div class="kennzahlen">
         <div><small>Eingesetzt</small><b>${eur(e.einsatz.at(-1), true)}</b><small>seit ${datum(e.tage[0])}</small></div>
-        <div><small>Wert heute</small><b>${eur(jetzt, true)}</b></div>
+        <div><small>Wert heute</small><b>${eur(jetzt, true)}</b>${pzK(antVon(jetzt, e.einsatz.at(-1)), "vom Einsatz")}</div>
         <div><small>Gewinn</small><b class="${vz(gewinn)}-t">${eurVz0(gewinn)}</b><small>${pct(e.einsatz.at(-1) ? gewinn / e.einsatz.at(-1) * 100 : null)}</small></div>
       </div>
       <p class="klein" style="margin:4px 0 0">Eingesetztes Geld laut deinen Buchungen. Den Wertverlauf zeigt der Chart, sobald Kurse da sind: ⚙️ → Import → „Kurse &amp; Daten aktualisieren“ (Internet) oder eine Kursliste.</p>
@@ -1081,7 +1085,7 @@ function verlaufWertChart(v, ersterIndex) {
       <div class="reiter zeitraum" style="margin:4px 0 0">${Object.entries(ZEITRAEUME).map(([k, [t]]) =>
         `<button data-wertzeitraum="${k}" class="${z === k ? "aktiv" : ""}">${t}</button>`).join("")}</div>
       <div class="kennzahlen">
-        <div><small>Eingesetzt</small><b>${eur(r.einsatz.at(-1), true)}</b></div>
+        <div><small>Eingesetzt</small><b>${eur(r.einsatz.at(-1), true)}</b>${pzK(r.einsatz.at(-1) > 0 ? ant(100) : "")}</div>
         <div><small>Gewinn gesamt</small><b class="${vz(gesamtGewinn)}-t">${eurVz0(gesamtGewinn)}</b><small>${pct(r.einsatz.at(-1) ? gesamtGewinn / r.einsatz.at(-1) * 100 : null)}</small></div>
         <div><small>Im Zeitraum</small><b class="${vz(gewinn)}-t">${eurVz0(gewinn)}</b><small>${pct(rendite)}</small></div>
       </div>
@@ -1112,8 +1116,8 @@ function verlaufChart(v, nurTabelle = false) {
           <td class="${vz(r.rendite)}-t">${pct(r.rendite * 100)}</td><td class="minus-t">${r.drawdown ? "−" + ant(r.drawdown * 100) : "0,00 %"}</td></tr>`).join("")}
       </table>
       ${g.hoch ? `<div class="kennzahlen" style="margin-top:10px">
-        <div><small>Hoch (Wert)</small><b>${eur(g.hoch.wert, true)}</b><small>${datum(g.hoch.datum)}</small></div>
-        <div><small>Tief (Wert)</small><b>${eur(g.tief.wert, true)}</b><small>${datum(g.tief.datum)}</small></div>
+        <div><small>Hoch (Wert)</small><b>${eur(g.hoch.wert, true)}</b><small>${datum(g.hoch.datum)} · heute ${pctAbst(g.wert.at(-1), g.hoch.wert)}</small></div>
+        <div><small>Tief (Wert)</small><b>${eur(g.tief.wert, true)}</b><small>${datum(g.tief.datum)} · heute ${pctAbst(g.wert.at(-1), g.tief.wert)}</small></div>
         <div><small>Abstand zum Hoch</small><b class="${g.abstandHoch < -0.0001 ? "minus" : "plus"}-t">${pct(g.abstandHoch * 100)}</b><small>Index ${fPct.format(g.indexTief)}–${fPct.format(g.indexHoch)}</small></div>
       </div>` : ""}
       <p class="klein">Start = 100. Ein- und Auszahlungen sind herausgerechnet, nur die Entwicklung zählt.</p>
@@ -1301,6 +1305,12 @@ const verstecktAuch = (was) => ui.verdeckt && (EIN().verstecken || "betraege") !
   (was === "kurse" || EIN().verstecken === "alles");
 const pct = (x) => verstecktAuch("prozente") ? "•• %" : x == null ? "–" : Math.abs(x) < 0.005 ? fPct.format(0) + " %" : (x > 0 ? "+" : "") + fPct.format(x) + " %";
 const ant = (x) => verstecktAuch("prozente") ? "•• %" : x == null ? "–" : fPct.format(x) + " %";
+// 0.103 (Wunsch 11.12.): zu jedem Betrag ein Prozentwert. Ohne Bezugsgroesse (0/unbekannt) -> "–".
+const antVon = (t, g) => t == null || !isFinite(t) || !(g > 0) ? "–" : ant(t / g * 100);
+const pctVon = (t, g) => t == null || !isFinite(t) || !(g > 0) ? "–" : pct(t / g * 100);
+const pctAbst = (k, b) => k > 0 && b > 0 ? pct((k / b - 1) * 100) : "–";
+/** kleine Prozentzeile unter einer Kennzahl */
+const pzK = (s, zusatz = "") => s && s !== "–" ? `<small>${s}${zusatz ? " " + zusatz : ""}</small>` : "";
 /** Kurs je Stueck (Ø Kaufkurs, aktueller Kurs) - verraet keine Positionsgroesse. */
 const kursE = (x) => verstecktAuch("kurse") ? ZU : x == null || isNaN(x) ? "–" : fGeld(x);
 const EIN = () => S.einstellungen || {};
@@ -1430,13 +1440,13 @@ document.addEventListener("touchend", (e) => {
 
 function gesamtDaten() {
   const ids = eigeneDepots(), je = {}, proDepot = [], ueber = [], vorher = D;
-  let cashSumme = 0, real = 0, div = 0;
+  let cashSumme = 0, real = 0, div = 0, realEin = 0;
   try {
     for (const id of ids) {
       D = S.depots[id];
       const { liste, summe } = positionen(), c = cash();
       const b = Object.values(bestand());
-      real += b.reduce((a, x) => a + x.realisiert, 0); div += b.reduce((a, x) => a + x.dividenden, 0);
+      real += b.reduce((a, x) => a + x.realisiert, 0); div += b.reduce((a, x) => a + x.dividenden, 0); realEin += b.reduce((a, x) => a + (x.realEin || 0), 0);
       for (const x of b.filter((y) => y.ueber)) ueber.push(`${(D.instrumente[x.instrument] || {}).name || x.instrument} (${D.name})`);
       cashSumme += c ? c.betrag : 0;
       proDepot.push({ id, name: D.name, wert: summe + (c ? c.betrag : 0), summe, einstand: liste.reduce((a, x) => a + x.einstand, 0) });
@@ -1449,7 +1459,7 @@ function gesamtDaten() {
   const liste = Object.values(je), summe = liste.reduce((a, x) => a + x.wert, 0);
   for (const x of liste) { x.gewicht = summe ? x.wert / summe * 100 : 0; x.gv = x.wert - x.einstand; x.gvPct = x.einstand ? (x.wert / x.einstand - 1) * 100 : null; }
   const sach = !ui.person && typeof sachwerteSumme === "function" ? sachwerteSumme() : 0;   // Sachwerte = Haushalt
-  return { ids, liste, summe, cash: cashSumme, sach, real, div, proDepot, ueber, einstand: liste.reduce((a, x) => a + x.einstand, 0),
+  return { ids, liste, summe, cash: cashSumme, sach, real, realEin, div, proDepot, ueber, einstand: liste.reduce((a, x) => a + x.einstand, 0),
            gesamt: summe + cashSumme + sach };
 }
 
@@ -1474,12 +1484,12 @@ function gesamtUebersicht() {
       <span class="chip ${vz(gv)}">Wertpapiere ${eurVz(gv)} · ${pct(g.einstand ? (g.summe / g.einstand - 1) * 100 : null)}</span>
       ${wertChart(verlauf, g.ids)}
       <div class="kennzahlen">
-        <div><small>Wertpapiere</small><b>${eur(g.summe, true)}</b></div>
+        <div><small>Wertpapiere</small><b>${eur(g.summe, true)}</b>${pzK(antVon(g.summe, g.gesamt))}</div>
         <div><small>Cash${g.gesamt ? " · " + ant(g.cash / g.gesamt * 100) : ""}</small><b>${eur(g.cash, true)}</b></div>
-        <div><small>Sachwerte</small><b>${g.sach ? eur(g.sach, true) : "–"}</b></div>
-        <div><small>Einstand</small><b>${eur(g.einstand, true)}</b></div>
-        <div><small>Realisiert</small><b class="${vz(g.real)}-t">${eur(g.real, true)}</b></div>
-        <div><small>Dividenden</small><b>${eur(g.div, true)}</b></div>
+        <div><small>Sachwerte</small><b>${g.sach ? eur(g.sach, true) : "–"}</b>${g.sach ? pzK(antVon(g.sach, g.gesamt)) : ""}</div>
+        <div><small>Einstand</small><b>${eur(g.einstand, true)}</b>${pzK(antVon(g.einstand, g.gesamt), "vom Vermögen")}</div>
+        <div><small>Realisiert</small><b class="${vz(g.real)}-t">${eur(g.real, true)}</b>${pzK(pctVon(g.real, g.realEin))}</div>
+        <div><small>Dividenden</small><b>${eur(g.div, true)}</b>${pzK(antVon(g.div, g.einstand), "auf den Einstand")}</div>
       </div>
       <div class="klein">${standText()}</div>
       ${sicherungsHinweis()}
@@ -1572,7 +1582,7 @@ function uebersicht() {
     </section>`;
   const einstand = liste.reduce((s, p) => s + p.einstand, 0);
   const gv = summe - einstand;
-  const real = Object.values(bestand()).reduce((s, p) => s + p.realisiert, 0);
+  const real = Object.values(bestand()).reduce((s, p) => s + p.realisiert, 0), realEin = Object.values(bestand()).reduce((s, p) => s + (p.realEin || 0), 0);
   const div = Object.values(bestand()).reduce((s, p) => s + p.dividenden, 0);
   const ohneKurs = liste.filter((p) => p.ohneKurs).length;
   const ueber = Object.values(bestand()).filter((p) => p.ueber);
@@ -1586,11 +1596,11 @@ function uebersicht() {
       <span class="chip ${vz(gv)}">Depot ${eurVz(gv)} · ${pct(einstand ? (summe / einstand - 1) * 100 : null)}</span>
       ${wertChart(wertverlauf([S.aktiv]), [S.aktiv])}
       <div class="kennzahlen">
-        <div><small>Depotwert</small><b>${eur(summe, true)}</b></div>
+        <div><small>Depotwert</small><b>${eur(summe, true)}</b>${pzK(antVon(summe, v.gesamt))}</div>
         <div><small>Cash${v.cash && v.gesamt ? " · " + ant(v.cash.betrag / v.gesamt * 100) : ""}</small><b>${v.cash ? eur(v.cash.betrag, true) : "–"}</b></div>
-        <div><small>Einstand</small><b>${eur(einstand, true)}</b></div>
-        <div><small>Realisiert</small><b class="${vz(real)}-t">${eur(real, true)}</b></div>
-        <div><small>Dividenden</small><b>${eur(div, true)}</b></div>
+        <div><small>Einstand</small><b>${eur(einstand, true)}</b>${pzK(antVon(einstand, v.gesamt), "vom Vermögen")}</div>
+        <div><small>Realisiert</small><b class="${vz(real)}-t">${eur(real, true)}</b>${pzK(pctVon(real, realEin))}</div>
+        <div><small>Dividenden</small><b>${eur(div, true)}</b>${pzK(antVon(div, einstand), "auf den Einstand")}</div>
         <div><small>Positionen</small><b>${liste.length}</b></div>
       </div>
       <div class="klein">${standText()}</div>
@@ -1709,7 +1719,7 @@ function kursHinweis(anzahl) {
 
 function detailSeite(id) {
   const i = D.instrumente[id] || { name: id };
-  const p = positionen().liste.find((x) => x.id === id);
+  const pl = positionen().liste, p = pl.find((x) => x.id === id), einGes = pl.reduce((s, x) => s + x.einstand, 0);   // 0.103: Bezug Einstand-Anteil
   const buch = D.buchungen.filter((b) => b.instrument === id).sort((a, b) => (b.datum || "").localeCompare(a.datum || ""));
   return `
     <h2><button class="knopf klein" data-los="zurueck">‹ Zurück</button></h2>
@@ -1720,11 +1730,11 @@ function detailSeite(id) {
         <div><small>Stück</small><b>${i.ohneStueck ? "unbekannt" : stk(p.stueck)}</b></div>
         <div><small>Wert</small><b>${eur(p.wert)}</b></div>
         <div><small>Gewicht</small><b>${ant(p.gewicht)}</b></div>
-        <div><small>Einstand</small><b>${eur(p.einstand)}</b></div>
+        <div><small>Einstand</small><b>${eur(p.einstand)}</b>${pzK(antVon(p.einstand, einGes), "vom Einstand")}</div>
         <div><small>G/V</small><b class="${vz(p.gv)}-t">${eurVz(p.gv)}</b></div>
         <div><small>G/V %</small><b class="${vz(p.gvPct)}-t">${pct(p.gvPct)}</b></div>
         ${(() => { const be = breakEven(p); return be ? `<div><small>${be.noetig > 0.005 ? "Bis Break-even" : "Puffer bis Break-even"}</small><b class="${be.noetig > 0.005 ? "minus" : "plus"}-t">${be.noetig > 0.005 ? pct(be.noetig) : pct(-be.puffer)}</b><small>nach Gebühren</small></div>` : ""; })()}
-        <div><small>Ø Kaufkurs</small><b>${i.ohneStueck || !p.stueck ? "–" : kursE(p.einstand / p.stueck)}</b></div>
+        <div><small>Ø Kaufkurs</small><b>${i.ohneStueck || !p.stueck ? "–" : kursE(p.einstand / p.stueck)}</b>${!i.ohneStueck && p.stueck && i.kurs > 0 ? pzK("Kurs " + pctAbst(i.kurs, p.einstand / p.stueck)) : ""}</div>
         <div><small>Kurs jetzt</small><b>${i.kurs != null ? kursE(i.kurs) : "–"}</b>${i.kursQuelle ? `<small style="display:block"><span>${esc(i.kursQuelle)}</span>${i.kursZeit ? " · " + esc(new Date(i.kursZeit).toLocaleString(LOC_DATUM(), { dateStyle: "short", timeStyle: "short" })) : ""}</small>` : ""}</div>
         ${i.derivat?.kaufHebel > 0 ? `<div><small>Hebel beim Kauf</small><b>${fPct.format(rund(i.derivat.kaufHebel, 2))}×</b>${i.derivat.kaufHebelInfo?.tag ? `<small style="display:block">am ${esc(datum(i.derivat.kaufHebelInfo.tag))}</small>` : ""}</div>` : ""}
         ${i.derivat?.hebel > 0 ? `<div><small>Hebel heute</small><b>${fPct.format(rund(i.derivat.hebel, 2))}×</b></div>` : ""}
@@ -2005,7 +2015,7 @@ function depotsSeite() {
       <button class="zeile" data-depot="${esc(id)}">
         <span class="mono">${d.rolle === "beobachtet" ? "👁" : esc(kuerzel(d.name))}</span>
         <span style="min-width:0"><span class="titel">${esc(d.name)}${id === S.aktiv ? '<span class="marke-status st-ok">offen</span>' : ""}</span>
-          ${d.depotArt ? `<span class="unter">${DEPOT_ARTEN[d.depotArt]}</span>` : ""}<span class="unter">${d.rolle === "beobachtet" ? "beobachtet" : "zählt zum Vermögen"} · ${anzahl(w.n, "Position", "Positionen")}${w.cash ? " · Cash " + eur(w.cash, true) : ""}</span></span>
+          ${d.depotArt ? `<span class="unter">${DEPOT_ARTEN[d.depotArt]}</span>` : ""}<span class="unter">${d.rolle === "beobachtet" ? "beobachtet" : "zählt zum Vermögen"} · ${anzahl(w.n, "Position", "Positionen")}${w.cash ? " · Cash " + eur(w.cash, true) + " (" + antVon(w.cash, w.gesamt) + ")" : ""}</span></span>
         <span class="rechts"><b>${eur(w.gesamt)}</b><span class="${vz(gv)}-t">${pct(w.einstand ? (w.summe / w.einstand - 1) * 100 : null)}</span></span>
       </button>`;
   }).join("");
@@ -2036,7 +2046,7 @@ function depotsSeite() {
     <section class="karte gesamt">
       <div class="label">${sach ? "Gesamtvermögen (Depots + Cash + Sachwerte)" : "Eigene Depots zusammen (inkl. Cash)"}</div>
       <div class="zahl">${eur(gesamtAlles)}</div>
-      ${sach ? `<div class="klein">Depots + Cash ${eur(depotsZusammen)} · <button class="knopf klein" data-ziel="sachwerte">Sachwerte ${eur(sach)}</button></div>` : ""}
+      ${sach ? `<div class="klein">Depots + Cash ${eur(depotsZusammen)} (${antVon(depotsZusammen, gesamtAlles)}) · <button class="knopf klein" data-ziel="sachwerte">Sachwerte ${eur(sach)} (${antVon(sach, gesamtAlles)})</button></div>` : ""}
       ${eigeneIds.length > 1 ? `<p class="klein" style="margin:10px 0 0">Nach Depot:</p>${balken(eigeneIds.map((id, k) => [S.depots[id].name, eigene[k].gesamt]))}` : ""}
       ${arten.length ? `<p class="klein" style="margin:14px 0 0">Nach Anlageart:</p>${balken(arten, gesamtAlles)}` : ""}
     </section>

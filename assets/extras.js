@@ -158,6 +158,7 @@ function watchZeile(w) {
           !w.ticker && !w.kursHand ? ' · <span class="warn-t">Ticker wählen</span>' : ""}</span>
       </span>
       <span class="rechts">${minichart(w)}<b>${w.kurs != null ? kursE(w.kurs) : "kein Kurs"}</b>
+        ${(() => { const tp = watchTagPct(w); return tp != null ? `<span class="${vz(tp)}-t klein">${pct(tp)} heute</span>` : ""; })()}
         <span class="${vz(seit)}-t">${seit != null ? pct(seit) + " seit Aufnahme" : ""}</span></span>
     </button>`;
 }
@@ -1661,7 +1662,7 @@ function sachwerteSeite() {
           <span class="mono">${{ Technik: "💻", Fahrzeug: "🚗", "Edelmetall (physisch)": "🪙", "Uhren & Schmuck": "⌚", Immobilie: "🏠", Sammlung: "🗃️" }[y.art] || "📦"}</span>
           <span style="min-width:0"><span class="titel">${esc(y.name)}</span>
             <span class="unter">${esc(y.art)}${y.kaufdatum ? " · seit " + datum(y.kaufdatum) : ""}${y.wert == null && y.verlust ? ` · −${fPct.format(y.verlust)} %/Jahr` : y.wert != null ? " · Wert von Hand" : ""}</span></span>
-          <span class="rechts"><b>${eur(sachwertWert(y))}</b>${y.kaufpreis ? `<span class="klein">Kauf ${eur(y.kaufpreis, true)}</span>` : ""}</span>
+          <span class="rechts"><b>${eur(sachwertWert(y))}</b>${y.kaufpreis ? `<span class="klein">Kauf ${eur(y.kaufpreis, true)} · <span class="${vz(sachwertWert(y) - y.kaufpreis)}-t">${pctAbst(sachwertWert(y), +y.kaufpreis)}</span></span>` : ""}</span>
         </button>`).join("") : `<p class="klein" style="margin:8px">Noch nichts eingetragen. Unten rechts auf <b>+</b>.</p>`}
     </section>
     <button class="fab" data-sachwert="neu" aria-label="Sachwert eintragen">+</button>`;
@@ -2195,7 +2196,7 @@ function optionKacheln(x) {
     ["Basiswert jetzt", z(x.E), x.call ? "Call – gewinnt, wenn er steigt" : "Put – gewinnt, wenn er fällt", ""],
     ["Basispreis", z(x.B), `${pct(x.bpAbstand)} · ${x.imGeld ? "im Geld" : "aus dem Geld"}`, ""],
     ["Break-even am Verfall", z(x.be), `${pct(x.beAbstand)} Basiswert nötig`, "warn-t"],
-    [x.istOption ? "Prämie je Kontrakt" : "Preis je Schein", hGeld(x.U), x.istOption ? `${fZahl.format(x.mul)} × ${hFmt(x.P)}` : `Bezugsverhältnis ${fZahl.format(x.mul)}`, ""],
+    [x.istOption ? "Prämie je Kontrakt" : "Preis je Schein", hGeld(x.U), (x.istOption ? `${fZahl.format(x.mul)} × ${hFmt(x.P)}` : `Bezugsverhältnis ${fZahl.format(x.mul)}`) + (x.E > 0 && x.mul > 0 ? ` · ${antVon(x.U, x.E * x.mul)} vom Basiswert` : ""), ""],
     ["Take-Profit", x.Z ? z(x.Z) : "–", x.Z ? `${pct(x.zielAbstand)} Basiswert` : "Ziel eintragen", x.Z ? "plus-t" : ""],
     ["Ergebnis am Take-Profit", x.gewinn != null ? `${x.gewinnEur != null ? hGeldVz(x.gewinnEur) + " · " : ""}${pct(x.gewinn)}` : "–", "am Verfall", x.gewinn > 0 ? "plus-t" : x.gewinn < 0 ? "minus-t" : ""],
     ["Höchster Verlust", x.maxVerlust != null ? hGeldVz(-x.maxVerlust) + " · −100 %" : "−100 %", "Prämie + Gebühren – mehr nicht", "minus-t"],
@@ -2223,8 +2224,8 @@ function hebelKacheln(x) {
     ["Chance : Risiko", x.crv ? fPct.format(x.crv) + " : 1" : "–", "", ""],
   ];
   if (x.stueck != null) k.push(["Stückzahl", hStk(x.stueck, " Stück"), `je ${verstecktAuch("kurse") ? "•••" : hFmt(x.kauf)} = ${hGeld(x.investiert)}${x.bvAbgeleitet ? " · Bezugsverhältnis aus dem Preis" : ""}`, ""]);
-  if (x.kostenEur) k.push(["Kosten", hGeld(x.kostenEur), "Spread + Ordergebühren (Kauf und Verkauf)", ""]);
-  if (x.einsatzFuerMax != null && !x.ohneStop && !x.stopAuto) k.push(["Einsatz für deinen Max.-Verlust", hGeld(x.einsatzFuerMax), x.stueckFuerMax != null && !ui.verdeckt ? "= " + fZahl.format(x.stueckFuerMax) + " Stück" : "", ""]);
+  if (x.kostenEur) k.push(["Kosten", hGeld(x.kostenEur), `Spread + Ordergebühren (Kauf und Verkauf)${x.investiert > 0 ? " · " + antVon(x.kostenEur, x.investiert) + " vom Einsatz" : ""}`, ""]);
+  if (x.einsatzFuerMax != null && !x.ohneStop && !x.stopAuto) k.push(["Einsatz für deinen Max.-Verlust", hGeld(x.einsatzFuerMax), (x.stueckFuerMax != null && !ui.verdeckt ? "= " + fZahl.format(x.stueckFuerMax) + " Stück" : "") + (x.investiert > 0 ? " · " + antVon(x.einsatzFuerMax, x.investiert) + " deines Einsatzes" : ""), ""]);
   return k;
 }
 
@@ -2515,11 +2516,11 @@ document.addEventListener("click", (ev) => {
 function hebelNotizText(r, x) {
   const z = (v) => v ? fZahl.format(rund(v, 4)) : "–";
   if (x.discount) return `Discount-Zertifikat${r.produkt ? " · " + r.produkt : ""}${x.verfall ? " · Verfall " + x.verfall : ""}\n` +
-    `Basiswert ${z(x.E)} · Cap ${z(x.B)} · Abschlag ${fPct.format(rund(x.rabatt, 2))} % · Break-even ${z(x.be)} (${pct(x.puffer)})\n` +
+    `Basiswert ${z(x.E)} · Cap ${z(x.B)} (${pct(x.bpAbstand)}) · Abschlag ${fPct.format(rund(x.rabatt, 2))} % · Break-even ${z(x.be)} (${pct(x.puffer)})\n` +
     `höchster Ertrag ${pct(x.maxErtrag)}${x.Z ? ` · Take-Profit ${z(x.Z)} → ${pct(x.gewinn)}` : ""}`;
   if (x.option) return `${x.istOption ? "Option" : "Optionsschein"} · ${x.call ? "Call" : "Put"}${r.produkt ? " · " + r.produkt : ""}${x.verfall ? " · Verfall " + x.verfall : ""}\n` +
     `Basiswert ${z(x.E)} · Basispreis ${z(x.B)} (${pct(x.bpAbstand)}) · Break-even am Verfall ${z(x.be)} (${pct(x.beAbstand)})\n` +
-    `${x.istOption ? "Prämie je Kontrakt" : "Preis je Schein"} ${z(x.U)} · höchster Verlust 100 %\n` +
+    `${x.istOption ? "Prämie je Kontrakt" : "Preis je Schein"} ${z(x.U)}${x.E > 0 && x.mul > 0 ? " (" + antVon(x.U, x.E * x.mul) + " vom Basiswert)" : ""} · höchster Verlust 100 %\n` +
     `${x.Z ? `Take-Profit ${z(x.Z)} → ${pct(x.gewinn)} am Verfall` : "kein Take-Profit"}`;
   return `${x.long ? "Long" : "Short"} · Hebel ${fPct.format(rund(x.H, 2))}×${r.produkt ? " · " + r.produkt : ""}\n` +
     `Einstieg ${z(x.E)} · Knock-out ${z(x.ko)} (${pct(x.koAbstand)})\n` +
@@ -3198,6 +3199,9 @@ function unterstuetzenSeite() {
 // ------------------------------------------------------------ Nützliche Webseiten (0.96, Wunsch Team 05.12.: Liste für Recherche in Einstellungen + Credits, Shoutout stocknest.app)
 // Nur Links, nichts wird abgerufen – öffnen im Browser. Geprüft erreichbar am 06.12.2026.
 const WEBSEITEN = [
+  // 0.103 (Wunsch 11.12.2026): stocknear als Haupt-Quelle ganz oben - nur als Link
+  ["⭐ Haupt-Quelle", [
+    ["stocknear", "https://stocknear.com/de", "US-Aktien und Fonds: Kurse, Bilanzen, Kennzahlen, Analysten, Earnings, Screener, Optionsdaten"]]],
   ["🗺️ Heatmaps &amp; Charts", [
     ["Finviz", "https://finviz.com/map.ashx", "Heatmap des US-Aktienmarkts (S&amp;P 500) nach Branchen"],
     ["TradingView", "https://www.tradingview.com", "Charts mit Indikatoren für Aktien, ETFs, Krypto"],
@@ -4062,6 +4066,8 @@ const WAS_NEU = {
            "👁️ Beträge aus gilt jetzt auch im Chart (graue Punkte statt Euro) und für die Stückzahl. Unter dem Chart: Zeitachse und wann Hoch und Tief waren.",
            "🕯️ Chart mit Kerzen und Volumen, neue Wochenansicht 1W, 5J zeigt Jahre, 1J Monate. Preisskala links, Einstieg lässt sich wie SL und TP mit dem Finger ziehen.",
            "💱 Neu in den Einstellungen: „Währung der Rechner“ (EUR, USD, CAD, CHF, GBP, USDT) – damit starten alle Rechner. Bei „Beträge aus + Kurse“ verbirgt der Hebel-Chart auch die Kurse."],
+  "0.104": ["🧹 Kleinere App-Datei: Alte interne Sicherungskopien sind nicht mehr im App-Paket.", "🔒 Jede neue Version wird vor der Veröffentlichung automatisch auf private Daten geprüft."],
+  "0.103": ["📊 Prozente überall: Zu jedem Betrag steht jetzt auch, wie viel Prozent das ist – in der Übersicht, im Konto, in Kalender und Gewinn-Kalender, bei der Steuer, auf der Detailseite und in allen Rechnern und Notizen (z. B. Nachkauf, Gewinnmitnahme, Tranchen, Hebel).", "🔢 Gut zu wissen: Bei „Zahlen verstecken“ werden die Prozente wie bisher mit versteckt.", "⭐ Nützliche Webseiten: stocknear steht jetzt ganz oben als Haupt-Quelle für US-Aktien und Fonds."],
   "0.102": ["⏱️ Benachrichtigungen: Kurse und Alarme jetzt auf Wunsch alle 1, 5, 15, 30 oder 45 Minuten prüfen (bisher frühestens stündlich). Bei 1 und 5 Minuten zeigt die App einen Hinweis zu Datenvolumen und Akku.", "📰 Schlagzeilen haben einen eigenen Takt – direkt unter News einstellbar. Sie brauchen viel mehr Daten als Kurse.", "🎵 Eigene Alarm-Töne: neben MP3 auch WAV, M4A, OGG – bis 8 MB.", "📤 Teilen aus Signal und anderen Apps: Depot-Kompass taucht jetzt bei allen Dateien in der Teilen-Liste auf.", "🔁 Alarm-Ton in Schleife: Kurze Töne (z. B. 1 Sekunde Sirene) wiederholen sich, bis du „Alarm aus“ drückst, die Meldung wegwischst oder öffnest – höchstens 5 Minuten. Abschaltbar in den Alarm-Einstellungen.", "📈 Alarm antippen öffnet direkt den Chart des Werts und holt die aktuellen Kurse.", "🗂️ „Mehr“ neu sortiert: oben Depots, Buchungen, Steuer, Sachwerte, Benachrichtigungen, API-Schlüssel, Broker – unten Fehler melden und Credits."],
   "0.101": ["🔔 Alarm-Einstellungen in den Einstellungen: Lautstärke, Vibration (aus, leicht, normal, stark), Standard-Ton und eigene Töne – „🎵 MP3 hinzufügen“ (bis zu 5, je höchstens 2 MB, bleiben nur auf dem Handy). Dort stehen auch alle Alarme: an/aus, bearbeiten, löschen, neu.", "📊 Quartalszahlen sind da: Die Benachrichtigung öffnet die Zahlen direkt (Ergebnis je Aktie gegen Erwartung, Umsatz, Gewinn). In der Übersicht steht ein Hinweis für Werte im Bestand, deren Zahlen in den letzten Tagen kamen.", "📥 Watchlist-Import: Tabellen mit Spalten wie „Symbol;Name;Gruppe;Typ“ kommen jetzt vollständig an – mit Ticker, Name und Art (Aktie, ETF, Krypto, Rohstoff). Vorher wurde bei solchen Dateien nur der erste Wert übernommen."],
   "0.100": ["🛠️ „📍 Mein Trade“: Der Wechsel von Linie auf Kerzen klappt jetzt auch, wenn das Laden einmal scheitert (z. B. kurz kein Netz) – mit Hinweis und „🔄 Neu laden“. Fehlt an einzelnen Tagen ein Eröffnungskurs, bleiben es trotzdem Kerzen.", "🇺🇸 Aktien aus einem ISIN-Import (z. B. Trade Republic, NVIDIA als NVD.DE) bekommen Optionsmarkt und Nachtsitzung jetzt auch: Die App sucht einmal das US-Kürzel (NVDA) und rechnet Nachtkurse in Euro um.", "🌃 Nasdaq 23/5 richtig: Nachtsitzung 21–4 Uhr New York (bei uns 3–10 Uhr), 20–21 Uhr ist Pause. „Nasdaq jetzt“ zeigt den laufenden Abschnitt und die Zeiten bei uns. Bei Hebelprodukten zeigt die Box nachts den letzten Nasdaq-Nachtkurs statt „kein Kurs“.", "📅 Neuer Watchlist-Kalender: Heatmap mit gleich großen Kacheln (grün/rot nach Tagesverlauf, aktueller Kurs und % zum Vortag, nachts 🌃 Nachtkurs), Monatskalender mit Quartalszahlen, Ex-Dividende und Zahltag und Insights je Wert (nächste Zahlen, letzte Überraschung, Analysten-Kursziel, KGV).", "🔎 KI-Frage „Point of Interest“: Was steht gerade im Fokus? Aus Schlagzeilen, Watchlist und Terminen schlägt die KI Werte und Themen zum Recherchieren vor – mit Quelle und Risiken, ohne Kaufempfehlung.", "🗓️ Gewinn-Kalender: „Bester Tag“ nur noch bei einem Gewinntag; die Tageszahl auf farbigen Feldern ist besser lesbar."],
@@ -4465,6 +4471,7 @@ function sparplanKarte() {
   const namen = Object.entries(D.instrumente).sort((a, c) => (a[1].name || a[0]).localeCompare(c[1].name || c[0], "de"));
   const konten = [...new Set(D.buchungen.map((x) => x.konto).filter(Boolean))];
   const nm = (iid) => (D.instrumente[iid] || {}).name || iid;
+  const sparSumme = plaene.reduce((s, p) => s + (+p.betrag || 0), 0);   // 0.103: Anteil je Plan
   return `<h2>🔁 Sparpläne <span class="klein">${esc(D.name)}</span></h2>
     <section class="karte liste">
       ${faellig.map((x) => { const i = D.instrumente[x.plan.instrument] || {}; return `
@@ -4479,7 +4486,7 @@ function sparplanKarte() {
       ${plaene.map((p) => `
       <div class="zeile" style="grid-template-columns:minmax(0,1fr) auto">
         <span style="min-width:0"><span class="titel">${esc(nm(p.instrument))}</span>
-          <span class="unter"><b>${eur(+p.betrag)}</b> · Tag <b>${+p.tag}</b> im Monat · ab <b>${datum(p.ab)}</b>${p.konto ? ` · <span>${esc(p.konto)}</span>` : ""}${+p.gebuehr ? ` · Gebühr <b>${eur(+p.gebuehr)}</b>` : ""}</span></span>
+          <span class="unter"><b>${eur(+p.betrag)}</b>${plaene.length > 1 ? ` (${antVon(+p.betrag, sparSumme)} aller Sparpläne)` : ""} · Tag <b>${+p.tag}</b> im Monat · ab <b>${datum(p.ab)}</b>${p.konto ? ` · <span>${esc(p.konto)}</span>` : ""}${+p.gebuehr ? ` · Gebühr <b>${eur(+p.gebuehr)}</b> (${antVon(+p.gebuehr, +p.betrag)})` : ""}</span></span>
         <button class="knopf klein" data-spar-weg="${esc(p.id)}" aria-label="Sparplan löschen">🗑️</button>
       </div>`).join("")}
       ${!plaene.length ? `<p class="klein" style="margin:8px">Noch kein Sparplan. Die App merkt jede Ausführung als Vorschlag vor – gebucht wird erst, wenn du bestätigst.</p>` : ""}
@@ -4784,8 +4791,8 @@ function derivatKarte(p, i) {
         ${zelle("Abstand zum Knock-out", x.koAbst != null ? pct(x.koAbst).replace("+", "") : "–", x.koAbst != null && x.koAbst < 5 ? "minus-t" : "")}
         ${zelle("Basiswert (Schluss)", bk(x.U))}
         ${zelle("Bezugsverhältnis", x.bv ? fZahl.format(x.bv) + (x.bvErmittelt ? " *" : "") : "–")}
-        ${zelle("Rechnerischer Wert", x.fair != null ? kursE(x.fair) : "–")}
-        ${d.geld > 0 ? zelle("Geld / Brief", kursE(d.geld) + " / " + (d.brief > 0 ? kursE(d.brief) : "–")) : ""}
+        ${zelle("Rechnerischer Wert", x.fair != null ? kursE(x.fair) + (i.kurs > 0 && x.fair > 0 ? `<small style="display:block">Kurs ${pctAbst(i.kurs, x.fair)} dazu</small>` : "") : "–")}
+        ${d.geld > 0 ? zelle("Geld / Brief", kursE(d.geld) + " / " + (d.brief > 0 ? kursE(d.brief) : "–") + (d.brief > 0 ? `<small style="display:block">Spread ${antVon(d.brief - d.geld, d.brief)}</small>` : "")) : ""}
       </div>
       ${x.ko ? `<p class="minus-t" style="margin:6px 0 0"><b>💥 Der Basiswert liegt jenseits der Knock-out-Schwelle.</b></p>` : ""}
       ${x.uBE != null ? `<div class="be-karte" style="margin-top:8px"><p style="margin:0"><b>🧮 Break-even mit Gebühren</b></p>
@@ -5282,7 +5289,7 @@ function tradeChartKarte(p, i, id) {
   const hoch = x.pk.length ? Math.max(...x.pk.map((p) => p[3] > 0 ? p[3] : p[1])) : null, tief = x.pk.length ? Math.min(...x.pk.map((p) => p[4] > 0 ? p[4] : p[1])) : null;
   const zeile = (a) => { const k = TRADE_ARTEN[a.art], g = bei(a.kurs);
     return `<tr><td>${k[0]} <span>${k[1]}</span></td><td>${kz(a.kurs)}<br><small>${abst(a.kurs)}</small></td>
-      <td class="${vz(g?.gv)}-t">${g ? eurVz(g.gv) : "–"}${g?.ko ? '<br><small class="minus-t">💥 Knock-out</small>' : ""}</td>
+      <td class="${vz(g?.gv)}-t">${g ? eurVz(g.gv) + "<br><small>" + pct(g.gvPct) + "</small>" : "–"}${g?.ko ? '<br><small class="minus-t">💥 Knock-out</small>' : ""}</td>
       <td>${a.alarm && alarme().some((al) => al.id === a.alarm) ? `<span title="Alarm gesetzt">🔔</span>` : `<button class="knopf klein" type="button" data-trade-alarm="${esc(a.id)}" data-trade-id="${esc(id)}">🔔</button>`}
       <button class="knopf klein" type="button" data-trade-weg="${esc(a.id)}" data-trade-id="${esc(id)}" aria-label="Linie löschen">✕</button></td></tr>`; };
   const st = plan.find((a) => a.art === "stop"), zi = plan.find((a) => a.art === "ziel");

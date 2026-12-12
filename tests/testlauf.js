@@ -1602,6 +1602,62 @@ const SPRACHE_ORIGINAL = window.sprache;
 /** 0.100: Fehler 1-6 (BUGLISTE_0.100) + Watchlist-Kalender (Heatmap, Termine, Insights) + KI „Point of Interest“.
  *  ECHTE Marktdaten vom 07.12.2026 (tests/beispieldaten/echt_20261207b + echt_20261207, Quelle QUELLE.md), Sollwerte: sollwerte_0100.py (Python, Decimal, zoneinfo). */
 // 0.102: Pruef-Takt 1 Min. bis 24 Std. mit Daten-Hinweis, eigener News-Takt (auch unter News), Reihenfolge „Mehr“, Ton-Texte
+// 0.103 (Wunsch 11.12.2026): zu jedem Betrag ein Prozentwert - Uebersicht, Steuer, Konto, G/V-Kalender, Rechner, Notiz-Text.
+// Sollwerte: aus den Testdateien (tr_beispiel.csv, kraken_ledger.csv) ueber dieselben Buchungen nachgerechnet, keine erfundenen Zahlen.
+async function neu0103Test() {
+  const f = [], pruefe = (ok, t) => { if (!ok) f.push(t); };
+  const kachel = (titel) => [...document.querySelectorAll("#inhalt .kennzahlen > div")].find((d) => d.querySelector("small")?.textContent.trim().startsWith(titel));
+  await beispielStand(); ui.einfuehrung = null; ui.verdeckt = false;
+  // (A) Depot-Kopf: Depotwert, Einstand, Realisiert, Dividenden mit %
+  zeige("uebersicht");
+  const gesamtSicht = !!kachel("Wertpapiere");   // mehrere eigene Depots -> Gesamt-Kopf, sonst Depot-Kopf
+  for (const t of [gesamtSicht ? "Wertpapiere" : "Depotwert", "Einstand", "Dividenden"]) { const k = kachel(t); pruefe(k && /%/.test(k.textContent), `Übersicht „${t}“ ohne %: ${k?.textContent}`); }
+  const b = Object.values(bestand()), gd = gesamtSicht ? gesamtDaten() : null;
+  const real = gd ? gd.real : b.reduce((s, p) => s + p.realisiert, 0), realEin = gd ? gd.realEin : b.reduce((s, p) => s + (p.realEin || 0), 0);
+  const realEinD = b.reduce((s, p) => s + (p.realEin || 0), 0);
+  const kr = kachel("Realisiert");
+  if (realEin > 0) pruefe(kr && kr.textContent.includes(pct(real / realEin * 100)), `Realisiert %: ${kr?.textContent} soll ${pct(real / realEin * 100)}`);
+  // Einstand der Verkaeufe unabhaengig aus den Buchungen (Durchschnittseinstand je Instrument+Konto)
+  { const pos = {}; let ein = 0;
+    for (const x of [...D.buchungen].sort((a, c) => (a.datum || "").localeCompare(c.datum || "") || a.nr - c.nr)) {
+      if (KONTO_TYPEN.has(x.typ)) continue;
+      const p = pos[x.instrument + "|" + (x.konto || "")] ??= { st: 0, ein: 0 }, st = +x.stueck || 0;
+      if (x.typ === "kauf") { p.st += st; p.ein += st * (+x.kurs || 0) + (+x.gebuehr || 0); }
+      else if (x.typ === "einbuchung") { p.st += st; p.ein += x.einstand != null ? +x.einstand : st * (+x.kurs || 0); }
+      else if (x.typ === "verkauf" || x.typ === "ausbuchung") { const m = Math.min(st, Math.max(0, p.st)), ab = p.st > 0 ? p.ein * m / p.st : 0; if (x.typ === "verkauf") ein += ab; p.ein -= ab; p.st -= m; if (Math.abs(p.st) < 1e-9) { p.st = 0; p.ein = 0; } }
+    }
+    pruefe(Math.abs(ein - realEinD) < 0.01, `Einstand der Verkäufe ${realEinD} ≠ nachgerechnet ${ein}`); }
+  // (B) Steuer: jede Zeile mit Betrag hat einen Anteil
+  zeige("steuer");
+  const zeilen = [...document.querySelectorAll("#inhalt table.tabelle tr")];
+  pruefe(zeilen.length >= 8, "Steuer: zu wenig Zeilen " + zeilen.length);
+  for (const z of zeilen) { const td = z.children[1]; if (td && /€/.test(td.textContent) && !/%|–/.test(td.textContent)) f.push("Steuer ohne %: " + z.textContent.trim().slice(0, 60)); }
+  // (C) G/V-Kalender: Monat und Gesamt mit %
+  const tage = gvJeTag([S.aktiv]), mit = Object.keys(tage).sort().at(-1);
+  if (mit) { ui.kalArt = "gv"; ui.gvMonat = mit.slice(0, 7); ui.gvTag = mit; zeige("kalender");
+    for (const t of ["Monat", "Gesamt"]) { const k = kachel(t); pruefe(k && /%/.test(k.textContent), `G/V-Kalender „${t}“ ohne %: ${k?.textContent}`); }
+    const tr = document.querySelector("#inhalt .gvdetail table tr");
+    pruefe(tr && /%/.test(tr.textContent), "Verkauf im Tagesdetail ohne %");
+    ui.kalArt = null; ui.gvTag = null; }
+  // (D) Rechner + Notiz-Text (Eingaben wie im 0.79-Test: echte BTC-Werte vom 16.11.2026)
+  const d = { name: "Bitcoin", bestand: "0,005062", einstand: "98.972,23", kurs: "59.000", art: "krypto", budget: "500", ausstieg: "85000", trigger: "80000" };
+  ui.notizReiter = "nachkauf"; ui.nachkaufOffen = true; ui.nachkauf = { ...d }; zeige("notizen");
+  const nk = nachkaufErgebnis(d);
+  pruefe(/vom bisherigen Einsatz/.test(nk) && /vom Kurs jetzt/.test(nk) && /Kurs jetzt [+−-]?\d/.test(nk), "Nachkauf-Ergebnis ohne neue %: " + nk.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 200));
+  const x = nachkaufRechnen(d), text = planText("nachkauf", d, x);
+  const e0 = 98972.23, soll = pct((x.nach.einstand / e0 - 1) * 100).replace("+", "");
+  pruefe(text.includes("(" + (x.nach.einstand / e0 - 1 > 0 ? "+" : "") + fPct.format((x.nach.einstand / e0 - 1) * 100) + " %)"), `Notiz-Text Einstand ohne %: ${text} (soll ${soll})`);
+  pruefe(/Break-even [\d.,]+ \([+−-]?[\d.,]+ %\)/.test(text), "Notiz-Text Break-even ohne %: " + text);
+  const g = gewinnErgebnis({ art: "krypto", bestand: "0,005062", einstand: "98.972,23", modus: "pct", k1: "120.000", a1: "50" });
+  pruefe(/vom Einsatz/.test(g) && /\(\s*[+−-]?[\d.,]+ %\)/.test(g.replace(/<[^>]+>/g, "")), "Gewinnmitnahme ohne neue %");
+  // (E) Verstecken „alles“: Prozente werden mit versteckt
+  S.einstellungen.verstecken = "alles"; ui.verdeckt = true; zeige("uebersicht");
+  const kd = kachel("Dividenden");
+  pruefe(kd && /•• %/.test(kd.textContent) && !/\d %/.test(kd.textContent), "verdeckt: Dividenden-% sichtbar: " + kd?.textContent);
+  ui.verdeckt = false; S.einstellungen.verstecken = "betraege";
+  return f;
+}
+
 async function neu0102Test() {
   const f = [], txt = () => document.getElementById("inhalt").textContent;
   const pruefe = (ok, t) => { if (!ok) f.push(t); };
@@ -3074,6 +3130,9 @@ async function seitePruefen(q) {
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "screenshot") {
       const f = await screenshotTest();
+      text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
+    } else if (q.get("modus") === "neu0103") {
+      const f = await neu0103Test();
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "neu0102") {
       const f = await neu0102Test();

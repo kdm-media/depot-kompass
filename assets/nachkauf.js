@@ -238,12 +238,13 @@ function nachkaufErgebnis(r = ui.nachkauf || {}) {
   const farbe = (v) => v > 0 ? "plus-t" : v < 0 ? "minus-t" : "leise-t";
   const n = x.nach, budgetHaupt = x.nach.grundlage === "B" ? x.B?.budget : x.A?.budget ?? x.B?.budget;
   const fehlerZeile = (m) => m?.fehler ? `<p class="warn-t klein">${esc(m.fehler)}</p>` : "";
-  const brutto = (m) => x.gebuehrPct > 0 ? `<div><small>davon Gebühr</small><b>${geld(m.gebuehr)}</b><small>netto ${geld(m.netto)}</small></div>` : "";
+  const brutto = (m) => x.gebuehrPct > 0 ? `<div><small>davon Gebühr</small><b>${geld(m.gebuehr)}</b><small>${antVon(m.gebuehr, m.budget ?? m.netto + m.gebuehr)} · netto ${geld(m.netto)}</small></div>` : "";
+  const kJ = zahl(r.kurs), inv0 = x.alt?.investiert;   // 0.103: Bezug fuer die Prozente (Kurs jetzt, bisher investiert)
   return `
     <div class="kennzahlen nachkauf-haupt">
-      <div><small>Neuer Einstandskurs</small><b>${kursW(n.einstand)}</b><small>${n.grundlage ? "nach Tranche " + n.grundlage : "ohne weitere Tranche"}</small></div>
-      <div><small>Benötigtes Budget</small><b>${budgetHaupt != null ? geld(budgetHaupt) : "–"}</b></div>
-      <div class="be"><small>Break-even-Kurs</small><b>${kursW(n.breakEven)}</b>${x.gebuehrPct > 0 ? "<small>inkl. Verkaufsgebühr</small>" : ""}</div>
+      <div><small>Neuer Einstandskurs</small><b>${kursW(n.einstand)}</b><small>${n.grundlage ? "nach Tranche " + n.grundlage : "ohne weitere Tranche"} · Kurs jetzt ${pctAbst(kJ, n.einstand)}</small></div>
+      <div><small>Benötigtes Budget</small><b>${budgetHaupt != null ? geld(budgetHaupt) : "–"}</b>${budgetHaupt != null ? `<small>${antVon(budgetHaupt, inv0)} vom bisherigen Einsatz</small>` : ""}</div>
+      <div class="be"><small>Break-even-Kurs</small><b>${kursW(n.breakEven)}</b><small>${x.gebuehrPct > 0 ? "inkl. Verkaufsgebühr · " : ""}${pctAbst(n.breakEven, kJ)} vom Kurs jetzt</small></div>
     </div>
     ${inEuro(r, ["Budget", budgetHaupt], ["Investiert", n.investiert], ["Marktwert", n.wert])}
     ${x.warnungen.map((w) => `<p class="warn-t klein"><b>⚠ ${esc(w)}</b></p>`).join("")}
@@ -251,10 +252,10 @@ function nachkaufErgebnis(r = ui.nachkauf || {}) {
       <div><small>Gekaufte Stück</small><b>${s(x.A.stueck)}</b></div>
       <div><small>Neuer Bestand</small><b>${s(x.A.bestand)}</b></div>
       <div><small>Neuer Einstand</small><b>${kursW(x.A.einstand)}</b><small class="${farbe(-x.A.aenderungPct)}">${pct(x.A.aenderungPct)}</small></div>
-      <div><small>Wert jetzt</small><b>${geld(x.A.wert)}</b></div>${brutto(x.A)}</div>`}` : ""}
+      <div><small>Wert jetzt</small><b>${geld(x.A.wert)}</b><small>${pctVon(x.A.wert - x.A.investiert, x.A.investiert)} auf den Einsatz</small></div>${brutto(x.A)}</div>`}` : ""}
     ${x.B ? `<h3 class="nk-titel">B · Ziel-Einstand erreichen</h3>${fehlerZeile(x.B)}${x.B.fehler ? "" : `<div class="kennzahlen">
       <div><small>Benötigte Stück</small><b>${s(x.B.stueck)}</b></div>
-      <div><small>Benötigtes Budget</small><b>${geld(x.B.budget)}</b></div>
+      <div><small>Benötigtes Budget</small><b>${geld(x.B.budget)}</b><small>${antVon(x.B.budget, inv0)} vom bisherigen Einsatz</small></div>
       <div><small>Neuer Bestand</small><b>${s(x.B.bestand)}</b></div>${brutto(x.B)}</div>`}` : ""}
     ${nachkaufChart(x)}
     <h3 class="nk-titel">C · Exit-Szenarien</h3>
@@ -264,8 +265,8 @@ function nachkaufErgebnis(r = ui.nachkauf || {}) {
     </table>
     ${x.D ? `<h3 class="nk-titel">D · Einstand rausnehmen</h3>${x.D.fehler ? `<p class="warn-t klein">${esc(x.D.fehler)}</p>` : `<div class="kennzahlen">
       <div><small>Verkaufen beim Trigger</small><b>${pct(x.D.anteil).replace("+", "")}</b><small>${s(x.D.verkaufStueck)} Stück</small></div>
-      <div><small>Zurück (Gesamtinvestition)</small><b>${geld(x.D.zurueck)}</b></div>
-      <div><small>Runner</small><b>${s(x.D.runner)} Stück</b><small>${geld(x.D.runnerWert)} beim Trigger</small></div></div>`}
+      <div><small>Zurück (Gesamtinvestition)</small><b>${geld(x.D.zurueck)}</b><small>${antVon(x.D.zurueck, n.investiert)} der Investition</small></div>
+      <div><small>Runner</small><b>${s(x.D.runner)} Stück</b><small>${geld(x.D.runnerWert)} beim Trigger · ${antVon(x.D.runnerWert, n.investiert)} der Investition</small></div></div>`}
       <p class="klein">Der Runner entsteht nur aus Kursgewinn über dem Break-even – bei genau Break-even bleibt nichts übrig.</p>` : ""}`;
 }
 
@@ -280,15 +281,15 @@ function vergleichErgebnis(r = ui.nachkauf || {}) {
   const besser = x.diff.einstand > 0;
   return `<div class="tabelle-rahmen"><table class="tabelle nk-tabelle"><tr><th></th>${sp.map(([t]) => `<th>${t}</th>`).join("")}</tr>
       ${zeile("Kaufpreis", (y) => kursW(y.preis))}
-      ${zeile("Zusätzliches Kapital", (y) => geld(y.kapital))}
+      ${zeile("Zusätzliches Kapital", (y) => `${geld(y.kapital)}<br><small>${antVon(y.kapital, y.einsatz)} vom Einsatz</small>`)}
       ${zeile("Neue Position (Stück)", (y) => s(y.bestand))}
       ${zeile("Einsatz gesamt", (y) => geld(y.einsatz))}
       ${zeile("Neuer Ø Einstand", (y) => `<b>${kursW(y.einstand)}</b>`)}
       ${zeile("Veränderung Ø", (y) => `${kursW(y.aenderung)}<br><small>${pct(y.aenderungPct)}</small>`)}
     </table></div>
     <div class="kennzahlen">
-      <div><small>Ø-Unterschied A → B</small><b class="${besser ? "plus-t" : "minus-t"}">${kursW(Math.abs(x.diff.einstand))}</b><small>${besser ? "B ist günstiger" : "B ist nicht günstiger"}</small></div>
-      <div><small>Mehr Stück bei B fürs gleiche Geld</small><b>${s(x.diff.stueckMehr)}</b><small>zum Kurs jetzt ≈ ${geld(x.diff.wertMehr)}</small></div>
+      <div><small>Ø-Unterschied A → B</small><b class="${besser ? "plus-t" : "minus-t"}">${kursW(Math.abs(x.diff.einstand))}</b><small>${antVon(Math.abs(x.diff.einstand), x.A.einstand)} · ${besser ? "B ist günstiger" : "B ist nicht günstiger"}</small></div>
+      <div><small>Mehr Stück bei B fürs gleiche Geld</small><b>${s(x.diff.stueckMehr)}</b><small>zum Kurs jetzt ≈ ${geld(x.diff.wertMehr)} (${antVon(x.diff.wertMehr, x.A.einsatz)} vom Einsatz A)</small></div>
       ${x.ziel ? `<div><small>Kapital bis Ziel-Ø ${kursW(x.ziel.ziel)}</small><b>${x.ziel.markt != null ? geld(x.ziel.markt) : "–"} · ${x.ziel.limit != null ? geld(x.ziel.limit) : "–"}</b><small>sofort · mit Limit${x.ziel.diff != null ? " (Unterschied " + geld(x.ziel.diff) + ")" : ""}</small></div>` : ""}
     </div>
     ${vergleichChart(x)}
@@ -579,14 +580,14 @@ function posgrErgebnis(r = ui.posgr || {}) {
   return `
     ${chart && basis && typeof hebelZeitraumKnoepfe === "function" ? hebelZeitraumKnoepfe(r, "posgr") : ""}${chart}${chart && zk.art ? zeitraumText(basis, zk) : ""}
     <div class="kennzahlen nachkauf-haupt">
-      <div><small>Positionsgröße</small><b>${geld(x.groesse)}</b><small>${s(x.stueck)} Stück${H > 1 ? ` · Hebel ${fZahl.format(H)}×` : ""}</small></div>
-      ${H > 1 ? `<div><small>Dein Einsatz (Marge)</small><b>${geld(einsatz)}</b><small>Position ÷ Hebel${ko ? " · Knock-out ca. " + kursW(ko) : ""}</small></div>` : ""}
+      <div><small>Positionsgröße</small><b>${geld(x.groesse)}</b><small>${s(x.stueck)} Stück${H > 1 ? ` · Hebel ${fZahl.format(H)}×` : ""}${x.anteil != null ? ` · ${ant(x.anteil)} vom Kapital` : ""}</small></div>
+      ${H > 1 ? `<div><small>Dein Einsatz (Marge)</small><b>${geld(einsatz)}</b><small>${x.kapital != null ? antVon(einsatz, x.kapital) + " vom Kapital · " : ""}Position ÷ Hebel${ko ? " · Knock-out ca. " + kursW(ko) : ""}</small></div>` : ""}
       <div><small>Verlust am Stop-Loss</small><b class="minus-t">${geldVz(-x.maxVerlust)} · ${pct(vPct)}</b><small>Stop-Loss ${pct(x.stopAbstand)} entfernt${H > 1 ? " · % vom Einsatz" : ""}</small></div>
       <div><small>Gewinn am Ziel</small><b class="plus-t">${x.gewinn != null ? geldVz(x.gewinn) + " · " + pct(gPct) : "–"}</b><small>${x.zielAbstand != null ? "Ziel " + pct(x.zielAbstand) + " entfernt" : "Ziel eintragen"}</small></div>
       <div><small>Chance : Risiko</small><b>${x.crv != null ? fPct.format(x.crv) + " : 1" : "–"}</b></div>
       ${x.anteil != null ? `<div><small>Anteil am Kapital</small><b>${ant(x.anteil)}</b><small>Risiko ${ant(x.risikoPct)}</small></div>` : ""}
       ${gp != null ? `<div><small>Anteil am Gesamtportfolio</small><b class="${gp >= POSGR_KLUMPEN ? "warn-t" : ""}">${ant(gp)}</b><small>alle Depots zusammen</small></div>` : ""}
-      ${x.gebuehrPct > 0 ? `<div><small>Gebühren (rein + raus)</small><b>${geld(x.gebuehren)}</b><small>im Verlust enthalten</small></div>` : ""}
+      ${x.gebuehrPct > 0 ? `<div><small>Gebühren (rein + raus)</small><b>${geld(x.gebuehren)}</b><small>${antVon(x.gebuehren, x.groesse)} der Position · im Verlust enthalten</small></div>` : ""}
     </div>
     ${x.broker ? `<p class="klein"><span>Gebühren:</span> <span>${esc(x.broker)}</span> <span>(beim Ausstieg am Stop-Loss). Börsenplatz-Entgelte, Spread und Kurslücken sind nicht enthalten.</span></p>` : ""}
     ${inEuro(r, ["Position", x.groesse], ["Verlust am Stop-Loss", x.maxVerlust], ["Gewinn am Ziel", x.gewinn])}
@@ -647,7 +648,7 @@ function gewinnErgebnis(r = ui.gewinn || {}) {
     ${markenChart([...x.stufen.map((z) => ["Stufe " + z.nr, z.kurs, z.gewinn >= 0 ? "var(--plus)" : "var(--minus)"]), ["Einstand", e0, "var(--text)"], bis ? ["Rest sicher bis", bis, "var(--warn)", 1] : null],
                   e0, [[e0, Math.max(...x.stufen.map((z) => z.kurs)), "var(--plus)"]], [], "Gewinnmitnahme-Chart mit Stufen")}
     <div class="kennzahlen nachkauf-haupt">
-      <div><small>Du nimmst raus</small><b>${geld(x.erloes)}</b><small class="${farbe(x.gewinn)}">davon Gewinn ${geldVz(x.gewinn)}</small></div>
+      <div><small>Du nimmst raus</small><b>${geld(x.erloes)}</b><small class="${farbe(x.gewinn)}">davon Gewinn ${geldVz(x.gewinn)} (${pctVon(x.gewinn, x.erloes - x.gewinn)})<br><span class="leise-t">${antVon(x.erloes, x.investiert)} vom Einsatz</span></small></div>
       <div><small>Rest läuft weiter</small><b>${s(x.rest)} Stück</b><small>${geld(x.restWert)} · ${ant(x.restAnteil)} der Position</small></div>
       <div class="be"><small>Einstand zurück</small><b>${x.frei ? "ab Stufe " + x.frei : "noch nicht"}</b><small>von ${geld(x.investiert)}</small></div>
     </div>
@@ -656,7 +657,7 @@ function gewinnErgebnis(r = ui.gewinn || {}) {
     ${x.stufen.map((z) => `<h3 class="nk-titel">Stufe ${z.nr} · ${kursW(z.kurs)}</h3><div class="kennzahlen">
       <div><small>Verkaufen</small><b>${s(z.stueck)} Stück</b><small>${ant(z.anteil)} der Position${z.ganz ? `<br>ganze Stücke: ${s(z.ganz.stueck)} → ${geld(z.ganz.erloes)}` : ""}</small></div>
       <div><small>Erlös</small><b>${geld(z.erloes)}</b><small class="${farbe(z.gewinn)}">${geldVz(z.gewinn)} (${pct(z.gewinnPct)})</small></div>
-      <div><small>Rest danach</small><b>${s(z.rest)} Stück</b><small>Wert ${geld(z.restWert)}<br>${z.frei ? "Einstand ist zurück – der Rest ist reiner Gewinn" : z.restBis != null ? "Rest abgesichert bis " + kursW(z.restBis) : "alles verkauft"}</small></div></div>`).join("")}
+      <div><small>Rest danach</small><b>${s(z.rest)} Stück</b><small>Wert ${geld(z.restWert)} (${antVon(z.restWert, x.investiert)} vom Einsatz)<br>${z.frei ? "Einstand ist zurück – der Rest ist reiner Gewinn" : z.restBis != null ? "Rest abgesichert bis " + kursW(z.restBis) + " (" + pctAbst(z.restBis, e0) + " zum Einstand)" : "alles verkauft"}</small></div></div>`).join("")}
     <p class="klein">„Rest abgesichert bis“: Fällt der Rest bis zu diesem Kurs und du verkaufst dort, landet die ganze Position insgesamt bei plus/minus null. Gewinn gegen den Durchschnittseinstand gerechnet, ohne Steuern.</p>`;
 }
 
@@ -799,11 +800,14 @@ function planAnzeige(plan) {
 /** Kurzer Notiztext: nur Kurse und Prozente. */
 function planText(typ, d, x) {
   const k = (v) => v == null ? "–" : fZahl.format(rund(v, v >= 100 ? 2 : 4)), pz = (v) => (v > 0 ? "+" : "") + fPct.format(v) + " %";
-  if (typ === "posgr") return `${x.long ? "Long" : "Short"} · Einstieg ${k(x.einstieg)} · Stop-Loss ${k(x.stop)} (${pz(x.stopAbstand)})${x.ziel ? ` · Ziel ${k(x.ziel)} (${pz(x.zielAbstand)})` : ""}` +
-    `${x.crv != null ? "\nChance : Risiko " + fPct.format(x.crv) + " : 1" : ""}${x.risikoPct != null ? "\nRisiko " + fPct.format(x.risikoPct) + " % vom Kapital" : ""}`;
-  if (typ === "nachkauf") return `Einstand ${k(dzZahl(dz(d.einstand), 2))} → ${k(x.nach.einstand)} · Kurs ${k(dzZahl(dz(d.kurs), 2))}\nBreak-even ${k(x.nach.breakEven)}` +
-    `${x.D && !x.D.fehler ? "\nEinstand rausnehmen bei " + k(x.D.kurs) + ": " + fPct.format(x.D.anteil) + " % verkaufen" : ""}`;
-  return `Einstand ${k(dzZahl(dz(d.einstand), 2))}\n` + x.stufen.map((s) => `Stufe ${s.nr}: bei ${k(s.kurs)} ${fPct.format(s.anteil)} % verkaufen (${pz(s.gewinnPct)})${s.frei ? " – Einstand zurück" : s.restBis != null ? " – Rest sicher bis " + k(s.restBis) : ""}`).join("\n");
+  const ab = (v, b) => v > 0 && b > 0 ? " (" + pz((v / b - 1) * 100) + ")" : "";   // 0.103: Abstand in %
+  const kj = zahl(d.kurs);
+  if (typ === "posgr") return `${x.long ? "Long" : "Short"} · Einstieg ${k(x.einstieg)}${ab(x.einstieg, kj)} · Stop-Loss ${k(x.stop)} (${pz(x.stopAbstand)})${x.ziel ? ` · Ziel ${k(x.ziel)} (${pz(x.zielAbstand)})` : ""}` +
+    `${x.crv != null ? "\nChance : Risiko " + fPct.format(x.crv) + " : 1" : ""}${x.anteil != null ? "\nPosition " + fPct.format(x.anteil) + " % vom Kapital" : ""}${x.risikoPct != null ? "\nRisiko " + fPct.format(x.risikoPct) + " % vom Kapital" : ""}`;
+  if (typ === "nachkauf") { const e0 = dzZahl(dz(d.einstand), 2), kn = dzZahl(dz(d.kurs), 2);
+    return `Einstand ${k(e0)} → ${k(x.nach.einstand)}${ab(x.nach.einstand, e0)} · Kurs ${k(kn)}\nBreak-even ${k(x.nach.breakEven)}${ab(x.nach.breakEven, kn)}` +
+    `${x.D && !x.D.fehler ? "\nEinstand rausnehmen bei " + k(x.D.kurs) + ab(x.D.kurs, kn) + ": " + fPct.format(x.D.anteil) + " % verkaufen" : ""}`; }
+  return `Einstand ${k(dzZahl(dz(d.einstand), 2))}\n` + x.stufen.map((s) => `Stufe ${s.nr}: bei ${k(s.kurs)} ${fPct.format(s.anteil)} % verkaufen (${pz(s.gewinnPct)})${s.frei ? " – Einstand zurück" : s.restBis != null ? " – Rest sicher bis " + k(s.restBis) + ab(s.restBis, dzZahl(dz(d.einstand), 2)) + " zum Einstand" : ""}`).join("\n");
 }
 
 document.addEventListener("click", (ev) => {
@@ -840,11 +844,11 @@ function tranchenErgebnis(r) {
   if (!x) return `<p class="klein" style="margin:6px 0 0">Mindestens eine Tranche mit Kurs und Betrag eintragen.</p>`;
   const s = rechnerStk(r.art === "aktie" ? 4 : 8);
   return `<table class="tabelle"><tr><th>Tranche</th><th>Kurs</th><th>Betrag</th><th>Stück</th><th>Ø danach</th></tr>
-    ${x.zeilen.map((z) => `<tr><td>${z.nr}</td><td>${kursW(z.kurs)}</td><td>${geld(z.betrag)}</td><td>${s(z.stueck)}</td><td>${kursW(z.schnitt)}</td></tr>`).join("")}</table>
+    ${x.zeilen.map((z) => `<tr><td>${z.nr}</td><td>${kursW(z.kurs)}</td><td>${geld(z.betrag)}<br><small>${antVon(z.betrag, x.kapital)}</small></td><td>${s(z.stueck)}</td><td>${kursW(z.schnitt)}</td></tr>`).join("")}</table>
     <div class="kennzahlen">
-      <div><small>Ø Einstand gesamt</small><b>${kursW(x.schnitt)}</b></div>
+      <div><small>Ø Einstand gesamt</small><b>${kursW(x.schnitt)}</b>${x.jetzt ? `<small>Kurs jetzt ${pctAbst(zahl(r.kurs), x.schnitt)}</small>` : ""}</div>
       <div><small>Gesamtposition</small><b>${s(x.stueck)} Stück</b><small>Wert zum Ø ${geld(x.kapital)}</small></div>
-      <div><small>Gesamtkapital</small><b>${geld(x.kapital)}</b><small>davon neu ${geld(x.neuKapital)}</small></div>
+      <div><small>Gesamtkapital</small><b>${geld(x.kapital)}</b><small>davon neu ${geld(x.neuKapital)} (${antVon(x.neuKapital, x.kapital)})</small></div>
       ${x.jetzt ? `<div><small>Zum Kurs jetzt</small><b class="${x.jetzt.eur >= 0 ? "plus-t" : "minus-t"}">${geldVz(x.jetzt.eur)} · ${pct(x.jetzt.pct)}</b></div>` : ""}
       ${x.ziel ? `<div><small>Am Ziel-Ausstieg (C)</small><b class="${x.ziel.eur >= 0 ? "plus-t" : "minus-t"}">${geldVz(x.ziel.eur)} · ${pct(x.ziel.pct)}</b></div>` : ""}
     </div><p class="klein">Gebühren % je Order beim Kauf und Verkauf berücksichtigt (wenn eingeschaltet). Ohne Steuern. Keine Anlageberatung.</p>`;
