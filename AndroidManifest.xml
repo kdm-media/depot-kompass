@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="app.depotkompass"
-    android:versionCode="108"
-    android:versionName="0.108">
+    android:versionCode="109"
+    android:versionName="0.109">
 
     <!-- Nur fuer "Kurse aktualisieren" (Yahoo). Ohne Netz laeuft alles andere. -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -48,6 +48,17 @@
                 <!-- 0.102: Signal schickt Dateien mit ihrem genauen Typ (z. B. .dksafe ohne bekannten Typ, JSON, XLSX) - deshalb alle Typen;
                      was die App nicht lesen kann, meldet sie beim Einlesen. -->
                 <data android:mimeType="*/*" />
+            </intent-filter>
+            <!-- 0.109: „Öffnen mit → Depot-Kompass“ - z. B. eine .dksafe in Telegram antippen. Nur Dateitypen,
+                 die eine Sicherung haben kann (Telegram/Signal kennen .dksafe nicht -> octet-stream). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="application/json" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/x-dksafe" />
             </intent-filter>
         </activity>
         <!-- Teilen aus der App: gibt nur die gerade erzeugte Datei frei, nur lesend -->

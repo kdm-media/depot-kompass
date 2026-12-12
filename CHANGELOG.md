@@ -2,6 +2,11 @@
 
 Alle Versionen sind **Alpha** (Testphase). Neueste oben.
 
+## 0.109 – 12.12.2026 – Sicherung einlesen ohne Datenverlust
+- 🗂️ Eine komplette Sicherung (.dksafe) überschreibt nichts mehr von selbst: Standard ist jetzt **„Hinzufügen“** – die Depots aus der Sicherung kommen als neue Depots dazu (Name mit „Sicherung“ und Datum), Watchlist, Alarme, Notizen und Sachwerte werden ergänzt. „Alles ersetzen“ gibt es nur noch auf ausdrücklichen Wunsch, z. B. beim Umzug auf ein neues Handy.
+- 📲 .dksafe direkt aus Telegram, Signal oder der Dateien-App öffnen: auf die Datei tippen („Öffnen mit“) oder „Teilen“ → Depot-Kompass.
+- 📖 Unter Import steht jetzt ein eigener Abschnitt „Sicherung einlesen“ mit allen Schritten. Hinweis: Gefragt ist das Sicherungs-Passwort (mindestens 14 Zeichen), nicht die 6-stellige App-PIN.
+
 ## 0.108 – 12.12.2026 – Stufen-Alarm: schrittweise bis zum Einstieg
 - 🔔 Neue Alarm-Art „Stufen-Alarm“: Er meldet sich ab einem Startkurs und dann bei jeder Stufe näher an deinem Zielkurs – erst in groben Schritten (z. B. alle 0,5 %), ab einem zweiten Kurs in feinen Schritten (z. B. alle 0,1 %).
 - 🎯 Beispiel: Ziel 100, Start 103, grob 0,5 % bis 101, danach 0,1 % → Meldungen bei 103 · 102,50 · 102 · 101,50 · 101 · 100,90 … 100,10 · 100. Funktioniert von oben und von unten.

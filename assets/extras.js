@@ -1197,7 +1197,7 @@ function sicherheitSeite() {
     <h2>Wiederherstellen</h2>
     <section class="karte">
       <label class="knopf haupt" style="display:block;text-align:center;cursor:pointer">📂 Sicherung oder geteiltes Depot einlesen<input type="file" id="import-datei" accept=".dksafe,.zip,application/octet-stream,application/zip,application/json,.json,.csv,.pdf,image/*,text/*" hidden></label>
-      <p class="klein" style="margin-bottom:0">Wähle die <b>.dksafe</b>-Datei (oder die verschlüsselte ZIP). Die App fragt nach dem Passwort. Eine Vollsicherung ersetzt alle Depots, ein geteiltes Depot wird nur hinzugefügt. Tipp: Dateien lassen sich auch aus jeder App mit „Teilen → Depot-Kompass“ schicken.</p>
+      <p class="klein" style="margin-bottom:0">Wähle die <b>.dksafe</b>-Datei (oder die verschlüsselte ZIP). Die App fragt nach dem Passwort. Bei einer Vollsicherung fragt die App: <b>hinzufügen</b> (empfohlen, deine Daten bleiben) oder alles ersetzen. Ein geteiltes Depot wird nur hinzugefügt. Tipp: Dateien lassen sich auch aus jeder App mit „Teilen → Depot-Kompass“ oder „Öffnen mit → Depot-Kompass“ schicken (z. B. aus Telegram).</p>
     </section>`;
 }
 
@@ -1206,13 +1206,88 @@ function entsperrSeite() {
   return `
     <h2><button class="knopf klein" data-los="wiederherstellen-weg">‹ Abbrechen</button><span>Sicherung öffnen</span></h2>
     <form class="karte formular" id="wiederherstellen-form">
-      <p style="margin:0">${ui.wiederherstellen.zip ? `Verschlüsselte ZIP „${esc(ui.wiederherstellen.name || "")}“ – Daten und Original-Dokumente.` : `Verschlüsselte Sicherung vom ${esc(ui.wiederherstellen.erstellt || "?")}.`}</p>
+      <p style="margin:0">${ui.wiederherstellen.zip ? `Verschlüsselte ZIP „${esc(ui.wiederherstellen.name || "")}“ – Daten und Original-Dokumente.` : `Verschlüsselte Sicherung vom ${esc(String(ui.wiederherstellen.erstellt || "?").replace(/^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d).*$/, "$3.$2.$1, $4:$5"))}.`}</p>
       <label>Passwort<input name="pw" type="password" autocomplete="current-password" required></label>
       <button class="knopf haupt" type="submit">Entschlüsseln und laden</button>
       <p class="klein">Geteiltes Depot: wird hinzugefügt, nichts anderes wird verändert.</p>
-      <p class="klein warn-t">Vollsicherung: ersetzt alle Depots in der App. Verschlüsselte CSV: kommt wie ein normaler Import in die Vorschau.</p>
+      <p class="klein">Vollsicherung: Danach wählst du, ob sie hinzugefügt wird (empfohlen) oder alles ersetzt. Verschlüsselte CSV: kommt wie ein normaler Import in die Vorschau.</p>
+      <p class="klein" style="margin-bottom:0">Gefragt ist das <b>Sicherungs-Passwort</b> (mindestens 14 Zeichen), nicht die 6-stellige App-PIN.</p>
     </form>`;
 }
+
+// ------------------------------------------------------------ 0.109: Vollsicherung hinzufügen statt ersetzen
+// Wunsch Team 12.12.: beim Einlesen einer kompletten Sicherung nichts verlieren - Standard ist "als neue Depots
+// hinzufügen". Ersetzen nur noch auf ausdrücklichen Wunsch (mit Rückfrage).
+function sicherungHinzufuegen(neu) {
+  const tag = new Date().toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" });
+  const idMap = {};
+  let nDep = 0, nBu = 0;
+  for (const [alt, d] of Object.entries(neu.depots || {})) {
+    const leer = !Object.keys(d.instrumente || {}).length && !(d.buchungen || []).length && d.cash == null;
+    if (leer) continue;
+    const id = neueId("d"); idMap[alt] = id;
+    S.depots[id] = Object.assign({}, d, { name: `${d.name || "Depot"} (Sicherung ${tag})` });
+    nDep++; nBu += (d.buchungen || []).length;
+  }
+  const ids = (l) => new Set((l || []).map((x) => x.id).filter(Boolean));
+  const dazu = (feld, umbau) => {
+    const da = ids(S[feld]); let n = 0;
+    for (const x of neu[feld] || []) {
+      if (x && x.id && da.has(x.id)) continue;
+      const y = umbau ? umbau(x) : x;
+      if (!y) continue;
+      (S[feld] ??= []).push(y); n++;
+    }
+    return n;
+  };
+  const nW = dazu("watchlist");
+  const nA = dazu("alarme", (a) => {
+    const m = /^p:([^:]+):(.*)$/.exec(a.bezug || "");
+    if (!m) return a;
+    return idMap[m[1]] ? Object.assign({}, a, { bezug: `p:${idMap[m[1]]}:${m[2]}` }) : null;
+  });
+  const nN = dazu("notizen") + dazu("eigeneTermine");
+  const nS = dazu("sachwerte");
+  dazu("originale", (o) => o.depot && !idMap[o.depot] ? null : Object.assign({}, o, o.depot ? { depot: idMap[o.depot] } : {}));
+  dazu("kiChats");
+  return { nDep, nBu, nW, nA, nN, nS };
+}
+
+function vollsicherungSeite() {
+  const v = ui.vollsicherung, s = v.stand || {};
+  const dep = Object.values(s.depots || {}).filter((d) => Object.keys(d.instrumente || {}).length || (d.buchungen || []).length || d.cash != null);
+  const nBu = dep.reduce((x, d) => x + (d.buchungen || []).length, 0);
+  const n = (l) => (l || []).length;
+  return `
+    <h2><button class="knopf klein" data-los="voll-weg">‹ Abbrechen</button><span>Sicherung einlesen</span></h2>
+    <section class="karte">
+      <p style="margin:0"><b>Inhalt der Sicherung:</b></p>
+      <ul class="klein" style="margin:4px 0 12px;padding-left:18px">
+        <li>Depots: ${dep.length}</li><li>Buchungen: ${nBu}</li><li>Watchlist-Werte: ${n(s.watchlist)}</li><li>Alarme: ${n(s.alarme)}</li><li>Notizen: ${n(s.notizen)}</li>
+      </ul>
+      <button class="knopf haupt" data-los="voll-hinzu" style="width:100%">➕ Hinzufügen (empfohlen)</button>
+      <p class="klein">Die Depots aus der Sicherung kommen als <b>neue Depots</b> dazu (Name mit „Sicherung“ und Datum). Watchlist, Alarme, Notizen und Sachwerte werden ergänzt. <b>Deine jetzigen Daten bleiben unverändert.</b> Doppelte Depots kannst du danach in Ruhe löschen.</p>
+      <button class="knopf gefahr" data-los="voll-ersetzen" style="width:100%">♻️ Alles ersetzen</button>
+      <p class="klein" style="margin-bottom:0">Nur für einen Umzug auf ein neues Handy: Alle Daten in der App werden durch die Sicherung ersetzt. Was nur in der App steht, ist danach weg.</p>
+    </section>`;
+}
+
+document.addEventListener("click", (ev) => {
+  const x = ev.target.closest("[data-los]");
+  if (!x || !ui.vollsicherung) return;
+  const los = x.dataset.los;
+  if (los === "voll-weg") { ui.vollsicherung = null; return zeichnen(); }
+  if (los === "voll-hinzu") {
+    const r = sicherungHinzufuegen(ui.vollsicherung.stand); ui.vollsicherung = null; sichern();
+    meldung(`Hinzugefügt: ${r.nDep} Depots, ${r.nBu} Buchungen, ${r.nW} Watchlist-Werte, ${r.nA} Alarme. Deine bisherigen Daten sind unverändert.`);
+    return zeige("uebersicht");
+  }
+  if (los === "voll-ersetzen") {
+    if (!confirm("Wirklich ALLE Daten in der App durch die Sicherung ersetzen? Was nur in der App steht, ist danach weg.")) return;
+    S = ui.vollsicherung.stand; ui.vollsicherung = null; oeffnen(S.aktiv); sichern();
+    meldung("Sicherung wiederhergestellt – alle Daten ersetzt."); return zeige("uebersicht");
+  }
+});
 
 // ------------------------------------------------------------ PIN-Feld
 function pinSeite() {
@@ -1576,16 +1651,15 @@ document.addEventListener("submit", (e) => {
     e.preventDefault();
     if (ui.wiederherstellen.zip) {
       if (!APP?.zipLesen) return meldung("Nur in der App möglich.");
-      if (!confirm("Export laden? Alle Depots in der App werden durch den Inhalt der ZIP ersetzt.")) return;
       let r = {};
       try { r = JSON.parse(APP.zipLesen(ui.wiederherstellen.zip, String(f.get("pw") || ""))); } catch { r = { fehler: "nicht lesbar" }; }
       if (r.fehler) return meldung(r.fehler === "passwort" ? "Falsches Passwort." : r.fehler === "beschaedigt" ? "Die ZIP ist beschädigt oder verändert." : "ZIP nicht lesbar: " + r.fehler);
       ui.wiederherstellen = null;
-      S = alsGesamtstand(JSON.parse(r.daten)); oeffnen(S.aktiv); sichern();
-      meldung(`Export geladen – ${anzahl(r.originale || 0, "Original", "Originale")} wiederhergestellt.`); return zeige("uebersicht");
+      if (r.originale) meldung(`${r.originale} Originale entpackt.`);
+      ui.vollsicherung = { stand: alsGesamtstand(JSON.parse(r.daten)) }; return zeichnen();
     }
     const json = APP ? APP.entschluesseln(ui.wiederherstellen.text, String(f.get("pw") || "")) : "";
-    if (!json) return meldung("Falsches Passwort oder beschädigte Datei.");
+    if (!json) return meldung("Falsches Passwort oder beschädigte Datei. Gefragt ist das Sicherungs-Passwort (mind. 14 Zeichen), nicht die App-PIN.");
     ui.wiederherstellen = null;
     if (!/^\s*\{/.test(json)) {             // verschluesselter CSV-Export -> normaler Import mit Vorschau
       try { ui.seite = "daten"; ui.vorschau = erkennen(json, "export.csv"); } catch (err) { meldung(err.message); }
@@ -1595,8 +1669,7 @@ document.addEventListener("submit", (e) => {
     if (inhalt && inhalt.depotKompassDepot && inhalt.depot) {          // ein einzelnes geteiltes Depot -> hinzufuegen statt ersetzen
       ui.depotEmpfang = { depot: inhalt.depot, erstellt: inhalt.erstellt || "" }; return zeichnen();
     }
-    if (!confirm("Vollsicherung laden? Alle Depots in der App werden ersetzt.")) return;
-    S = alsGesamtstand(JSON.parse(json)); oeffnen(S.aktiv); sichern(); meldung("Sicherung wiederhergestellt."); return zeige("uebersicht");
+    ui.vollsicherung = { stand: alsGesamtstand(JSON.parse(json)) }; return zeichnen();
   }
   if (e.target.id === "notiz-form") {
     e.preventDefault();
@@ -4128,6 +4201,7 @@ const WAS_NEU = {
            "👁️ Beträge aus gilt jetzt auch im Chart (graue Punkte statt Euro) und für die Stückzahl. Unter dem Chart: Zeitachse und wann Hoch und Tief waren.",
            "🕯️ Chart mit Kerzen und Volumen, neue Wochenansicht 1W, 5J zeigt Jahre, 1J Monate. Preisskala links, Einstieg lässt sich wie SL und TP mit dem Finger ziehen.",
            "💱 Neu in den Einstellungen: „Währung der Rechner“ (EUR, USD, CAD, CHF, GBP, USDT) – damit starten alle Rechner. Bei „Beträge aus + Kurse“ verbirgt der Hebel-Chart auch die Kurse."],
+  "0.109": ["🗂️ Neu: Sicherung einlesen ohne Datenverlust – eine komplette Sicherung (.dksafe) kommt jetzt standardmäßig als neue Depots dazu, deine jetzigen Daten bleiben. „Alles ersetzen“ gibt es nur noch auf ausdrücklichen Wunsch.", "📲 .dksafe direkt aus Telegram, Signal oder der Dateien-App öffnen: auf die Datei tippen oder „Teilen“ → Depot-Kompass. Unter Import steht jetzt Schritt für Schritt, wie das Einlesen einer Sicherung geht."],
   "0.108": ["🔔 Neu: Stufen-Alarm – meldet sich ab einem Startkurs und dann bei jeder Stufe näher am Ziel, erst grob (z. B. alle 0,5 %), kurz vor dem Ziel fein (z. B. alle 0,1 %).", "🎯 Zwischenstufen klingeln einmal, das Ziel wie ein normaler Alarm. Anlegen: Alarm → Art „Stufen-Alarm“."],
   "0.106": ["🕘 Kalender: Bei Quartalszahlen steht jetzt, ob sie vorbörslich, während der Börsenzeit oder nachbörslich kommen – mit Uhrzeit in deutscher Zeit (MEZ/MESZ) und New-York-Zeit.", "📞 Wenn bekannt, steht auch die Uhrzeit der Telefonkonferenz (Call) dabei; geschätzte Termine sind als „Termin geschätzt“ markiert."],
   "0.104": ["🧹 Kleinere App-Datei: Alte interne Sicherungskopien sind nicht mehr im App-Paket.", "🔒 Jede neue Version wird vor der Veröffentlichung automatisch auf private Daten geprüft."],

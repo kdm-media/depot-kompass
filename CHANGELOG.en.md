@@ -2,6 +2,11 @@
 
 All versions are **alpha** (test phase). Newest first.
 
+## 0.109 – 12.12.2026 – Import a backup without losing data
+- 🗂️ A complete backup (.dksafe) no longer overwrites anything by itself: the default is now **“Add”** – the portfolios from the backup are added as new portfolios (name with “Sicherung” and date), watchlist, alerts, notes and assets are added. “Replace everything” only on explicit request, e.g. when moving to a new phone.
+- 📲 Open .dksafe directly from Telegram, Signal or the files app: tap the file (“Open with”) or “Share” → Depot-Kompass.
+- 📖 The import page now has its own section “Import backup” with all steps. Note: it asks for the backup password (at least 14 characters), not the 6-digit app PIN.
+
 ## 0.108 – 12 Dec 2026 – Step alert: step by step to your entry
 - 🔔 New alert type “step alert”: it notifies from a start price and then at every step closer to your target – first in coarse steps (e.g. every 0.5 %), from a second price in fine steps (e.g. every 0.1 %).
 - 🎯 Example: target 100, start 103, coarse 0.5 % down to 101, then 0.1 % → notifications at 103 · 102.50 · 102 · 101.50 · 101 · 100.90 … 100.10 · 100. Works from above and from below.

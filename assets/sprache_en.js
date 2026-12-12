@@ -3,6 +3,50 @@
  * Neue Texte: tests/texte_sammeln.sh zeigt, was noch fehlt. Eigene Namen nicht eintragen. */
 const NB = " ";
 Object.assign(UEB.en, {
+  // 0.109 Sicherung hinzufügen statt ersetzen, .dksafe aus Telegram
+  "🗂️ Neu: Sicherung einlesen ohne Datenverlust – eine komplette Sicherung (.dksafe) kommt jetzt standardmäßig als neue Depots dazu, deine jetzigen Daten bleiben. „Alles ersetzen“ gibt es nur noch auf ausdrücklichen Wunsch.": "🗂️ New: import a backup without losing data – a complete backup (.dksafe) is now added as new portfolios by default, your current data stays. “Replace everything” only on explicit request.",
+  "📲 .dksafe direkt aus Telegram, Signal oder der Dateien-App öffnen: auf die Datei tippen oder „Teilen“ → Depot-Kompass. Unter Import steht jetzt Schritt für Schritt, wie das Einlesen einer Sicherung geht.": "📲 Open .dksafe directly from Telegram, Signal or the files app: tap the file or “Share” → Depot-Kompass. The import page now explains step by step how to import a backup.",
+  "Falsches Passwort oder beschädigte Datei. Gefragt ist das Sicherungs-Passwort (mind. 14 Zeichen), nicht die App-PIN.": "Wrong password or damaged file. This asks for the backup password (at least 14 characters), not the app PIN.",
+  "Sicherung einlesen": "Import backup", "Inhalt der Sicherung:": "Backup contents:",
+  "Depots: #": "Portfolios: #", "Buchungen: #": "Transactions: #", "Watchlist-Werte: #": "Watchlist items: #", "Alarme: #": "Alerts: #", "Notizen: #": "Notes: #",
+  "➕ Hinzufügen (empfohlen)": "➕ Add (recommended)", "♻️ Alles ersetzen": "♻️ Replace everything",
+  "Die Depots aus der Sicherung kommen als": "The portfolios from the backup are added as", "neue Depots": "new portfolios",
+  "dazu (Name mit „Sicherung“ und Datum). Watchlist, Alarme, Notizen und Sachwerte werden ergänzt.": "(name with “Sicherung” and date). Watchlist, alerts, notes and assets are added.",
+  "Deine jetzigen Daten bleiben unverändert.": "Your current data stays unchanged.", "Doppelte Depots kannst du danach in Ruhe löschen.": "You can delete duplicate portfolios afterwards at your leisure.",
+  "Nur für einen Umzug auf ein neues Handy: Alle Daten in der App werden durch die Sicherung ersetzt. Was nur in der App steht, ist danach weg.":
+    "Only for moving to a new phone: all data in the app is replaced by the backup. Anything that exists only in the app is gone afterwards.",
+  "Wirklich ALLE Daten in der App durch die Sicherung ersetzen? Was nur in der App steht, ist danach weg.":
+    "Really replace ALL data in the app with the backup? Anything that exists only in the app is gone afterwards.",
+  "Hinzugefügt: # Depots, # Buchungen, # Watchlist-Werte, # Alarme. Deine bisherigen Daten sind unverändert.":
+    "Added: # portfolios, # transactions, # watchlist items, # alerts. Your existing data is unchanged.",
+  "Sicherung wiederhergestellt – alle Daten ersetzt.": "Backup restored – all data replaced.", "# Originale entpackt.": "# originals unpacked.",
+  "-Datei (oder die verschlüsselte ZIP). Die App fragt nach dem Passwort. Bei einer Vollsicherung fragt die App:": "file (or the encrypted ZIP). The app asks for the password. For a full backup the app asks:",
+  "hinzufügen": "add",
+  "(empfohlen, deine Daten bleiben) oder alles ersetzen. Ein geteiltes Depot wird nur hinzugefügt. Tipp: Dateien lassen sich auch aus jeder App mit „Teilen → Depot-Kompass“ oder „Öffnen mit → Depot-Kompass“ schicken (z. B. aus Telegram).":
+    "(recommended, your data stays) or replace everything. A shared portfolio is only added. Tip: files can also be sent from any app with “Share → Depot-Kompass” or “Open with → Depot-Kompass” (e.g. from Telegram).",
+  "Vollsicherung: Danach wählst du, ob sie hinzugefügt wird (empfohlen) oder alles ersetzt. Verschlüsselte CSV: kommt wie ein normaler Import in die Vorschau.":
+    "Full backup: afterwards you choose whether it is added (recommended) or replaces everything. Encrypted CSV: goes to the preview like a normal import.",
+  "Gefragt ist das": "This asks for the", "Sicherungs-Passwort": "backup password",
+  "(mindestens 14 Zeichen), nicht die 6-stellige App-PIN.": "(at least 14 characters), not the 6-digit app PIN.",
+  "💾 Sicherung einlesen (komplette Daten)": "💾 Import backup (complete data)",
+  "-Datei enthält alle Daten der App – Depots, Buchungen, Watchlist, Alarme, Notizen, Sachwerte. Sie entsteht unter ⚙️ → Sicherheit & Sicherung („Jetzt sichern“) – auf dem Handy oder in der Desktop-Version am PC.":
+    "file contains all app data – portfolios, transactions, watchlist, alerts, notes, assets. It is created under ⚙️ → Security & backup (“Back up now”) – on the phone or in the desktop version on the PC.",
+  "Datei aufs Gerät holen (USB-Kabel, Cloud, Messenger).": "Get the file onto the device (USB cable, cloud, messenger).",
+  "Hier wählen – oder in Telegram, Signal, Dateien-App auf die Datei tippen bzw. „Teilen“ und": "Choose it here – or tap the file in Telegram, Signal or the files app, or use “Share” and choose",
+  "eingeben (das beim Sichern festgelegte, mindestens 14 Zeichen – nicht die App-PIN).": "(the one set when backing up, at least 14 characters – not the app PIN).",
+  "Eine .dksafe-Datei enthält alle Daten der App – Depots, Buchungen, Watchlist, Alarme, Notizen, Sachwerte. Sie entsteht unter ⚙️ → Sicherheit & Sicherung („Jetzt sichern“) – auf dem Handy oder in der Desktop-Version am PC.":
+    "A .dksafe file contains all app data – portfolios, transactions, watchlist, alerts, notes, assets. It is created under ⚙️ → Security & backup (“Back up now”) – on the phone or in the desktop version on the PC.",
+  "Hier wählen – oder in Telegram, Signal, Dateien-App auf die Datei tippen bzw. „Teilen“ und Depot-Kompass wählen.": "Choose it here – or tap the file in Telegram, Signal or the files app, or use “Share” and choose Depot-Kompass.",
+  "Sicherungs-Passwort eingeben (das beim Sichern festgelegte, mindestens 14 Zeichen – nicht die App-PIN).": "Enter the backup password (the one set when backing up, at least 14 characters – not the app PIN).",
+  "Wählen: ➕ Hinzufügen (empfohlen – deine jetzigen Daten bleiben, die Depots aus der Sicherung kommen als neue Depots dazu) oder ♻️ Alles ersetzen (Umzug auf ein neues Handy).":
+    "Choose: ➕ Add (recommended – your current data stays, the portfolios from the backup are added as new portfolios) or ♻️ Replace everything (moving to a new phone).",
+  "Sicherung öffnen": "Open backup", "Passwort": "Password", "Entschlüsseln und laden": "Decrypt and load",
+  "Verschlüsselte Sicherung vom # #:#": "Encrypted backup from # #:#",
+  "Wählen:": "Choose:", "➕ Hinzufügen": "➕ Add",
+  "(empfohlen – deine jetzigen Daten bleiben, die Depots aus der Sicherung kommen als neue Depots dazu) oder ♻️ Alles ersetzen (Umzug auf ein neues Handy).":
+    "(recommended – your current data stays, the portfolios from the backup are added as new portfolios) or ♻️ replace everything (moving to a new phone).",
+  "📂 Sicherung (.dksafe) wählen": "📂 Choose backup (.dksafe)",
+  "Ein geteiltes einzelnes Depot (.dksafe) geht genauso – es wird immer nur hinzugefügt.": "A single shared portfolio (.dksafe) works the same way – it is always only added.",
   // 0.107 Stufen-Alarm
   "🔔 Neu: Stufen-Alarm – meldet sich ab einem Startkurs und dann bei jeder Stufe näher am Ziel, erst grob (z. B. alle 0,5 %), kurz vor dem Ziel fein (z. B. alle 0,1 %).": "🔔 New: step alert – notifies from a start price and then at every step closer to the target, coarse at first (e.g. every 0.5 %), fine shortly before the target (e.g. every 0.1 %).",
   "🎯 Zwischenstufen klingeln einmal, das Ziel wie ein normaler Alarm. Anlegen: Alarm → Art „Stufen-Alarm“.": "🎯 Intermediate steps ring once, the target like a normal alert. Create: alert → type “step alert”.",

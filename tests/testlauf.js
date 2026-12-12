@@ -2931,7 +2931,24 @@ async function originaleTest() {
   form().elements.pw.value = "falsch"; form().dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
   pruefe(!!ui.wiederherstellen && /Falsches Passwort/.test(document.getElementById("meldung").textContent), "Falsches ZIP-Passwort nicht gemeldet");
   form().elements.pw.value = "richtig"; form().dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
-  pruefe(!ui.wiederherstellen && S.depots.d9?.name === "Aus ZIP" && S.originale?.length === 1, "ZIP-Wiederherstellen: " + Object.keys(S.depots));
+  // 0.109: erst Auswahl Hinzufügen / Ersetzen, nichts wird ungefragt überschrieben
+  pruefe(!ui.wiederherstellen && ui.vollsicherung?.stand && /Sicherung einlesen/.test(document.getElementById("inhalt").textContent) && !S.depots.d9, "ZIP: Auswahl Hinzufügen/Ersetzen fehlt oder Daten schon ersetzt: " + Object.keys(S.depots));
+  { const oc = window.confirm; window.confirm = () => true; document.querySelector('#inhalt [data-los="voll-ersetzen"]')?.click(); window.confirm = oc; }
+  pruefe(!ui.vollsicherung && S.depots.d9?.name === "Aus ZIP" && S.originale?.length === 1, "ZIP-Wiederherstellen: " + Object.keys(S.depots));
+  // 0.109: Hinzufügen – eigenes Depot bleibt, gleiche ID aus der Sicherung wird neues Depot, Alarm zeigt auf das neue Depot
+  {
+    const fp = (d) => JSON.stringify([d?.name, d?.rolle, d?.buchungen, Object.keys(d?.instrumente || {})]); const eigen = fp(S.depots.d9);
+    const st = alsGesamtstand({ depots: { d9: Object.assign(neuesDepot("Vom Handy", "eigen"), { instrumente: { i1: { name: "Apple" } }, buchungen: [{ nr: 1, typ: "kauf" }] }) }, aktiv: "d9",
+      watchlist: [{ id: "wneu1", name: "Solana" }], alarme: [{ id: "aneu1", name: "Stop", bezug: "p:d9:i1", art: "unter", wert: 1 }] });
+    ui.vollsicherung = { stand: st }; zeichnen();
+    document.querySelector('#inhalt [data-los="voll-hinzu"]')?.click();
+    const neu = Object.keys(S.depots).find((k) => k !== "d9" && /^Vom Handy \(Sicherung /.test(S.depots[k].name));
+    pruefe(!ui.vollsicherung && fp(S.depots.d9) === eigen && neu && S.depots[neu].buchungen.length === 1 && S.watchlist.some((w) => w.id === "wneu1") && S.alarme.find((a) => a.id === "aneu1")?.bezug === `p:${neu}:i1`,
+      "Sicherung hinzufügen: " + JSON.stringify(Object.values(S.depots).map((d) => d.name)) + " Alarm " + S.alarme?.find((a) => a.id === "aneu1")?.bezug + " gleich " + (fp(S.depots.d9) === eigen) + " bu " + S.depots[neu]?.buchungen.length + " wl " + S.watchlist.some((w) => w.id === "wneu1") + " vs " + !!ui.vollsicherung);
+    const vorher = Object.keys(S.depots).length; ui.vollsicherung = { stand: st }; zeichnen();
+    document.querySelector('#inhalt [data-los="voll-weg"]')?.click();
+    pruefe(!ui.vollsicherung && Object.keys(S.depots).length === vorher, "Sicherung abbrechen ändert Daten");
+  }
   // ZIP-Datei im Import wird erkannt
   ui.wiederherstellen = null;
   await dateienEinlesen([new File([new Uint8Array([0x50, 0x4b, 3, 4, 1, 2, 3])], "Depot-Kompass-Export-2026-11-13.zip")]);

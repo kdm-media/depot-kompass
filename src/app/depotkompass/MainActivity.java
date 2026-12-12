@@ -184,7 +184,14 @@ public class MainActivity extends Activity {
         int vorher = geteilt.size();
         if (Intent.ACTION_SEND.equals(i.getAction())) {
             Uri u = i.getParcelableExtra(Intent.EXTRA_STREAM);
+            // 0.109: manche Apps legen die Datei nur in ClipData ab (ohne EXTRA_STREAM)
+            if (u == null && i.getClipData() != null && i.getClipData().getItemCount() > 0) u = i.getClipData().getItemAt(0).getUri();
             if (u != null) geteilt.add(u);
+        } else if (Intent.ACTION_VIEW.equals(i.getAction()) && i.getData() != null
+                && "content".equals(i.getData().getScheme())) {
+            // 0.109: „Öffnen mit → Depot-Kompass“ (z. B. Datei in Telegram antippen) - nur content://, kein file://
+            geteilt.add(i.getData());
+            i.setData(null);                    // nicht bei jeder Drehung/Neuerstellung erneut einlesen
         } else if (Intent.ACTION_SEND_MULTIPLE.equals(i.getAction())) {
             java.util.ArrayList<Uri> l = i.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
             if (l != null) for (Uri u : l) if (u != null && geteilt.size() < 30) geteilt.add(u);

@@ -1967,6 +1967,19 @@ function datenSeite() {
   if (ui.zuordnung) return zuordnungSeite();
   if (ui.vorschau) return vorschauSeite();
   return `
+    <h2>💾 Sicherung einlesen (komplette Daten)</h2>
+    <section class="karte">
+      <p style="margin-top:0">Eine .dksafe-Datei enthält alle Daten der App – Depots, Buchungen, Watchlist, Alarme, Notizen, Sachwerte. Sie entsteht unter ⚙️ → Sicherheit &amp; Sicherung („Jetzt sichern“) – auf dem Handy oder in der Desktop-Version am PC.</p>
+      <ol class="klein" style="margin:0 0 12px;padding-left:18px">
+        <li>Datei aufs Gerät holen (USB-Kabel, Cloud, Messenger).</li>
+        <li>Hier wählen – oder in Telegram, Signal, Dateien-App auf die Datei tippen bzw. „Teilen“ und Depot-Kompass wählen.</li>
+        <li>Sicherungs-Passwort eingeben (das beim Sichern festgelegte, mindestens 14 Zeichen – nicht die App-PIN).</li>
+        <li>Wählen: ➕ Hinzufügen (empfohlen – deine jetzigen Daten bleiben, die Depots aus der Sicherung kommen als neue Depots dazu) oder ♻️ Alles ersetzen (Umzug auf ein neues Handy).</li>
+      </ol>
+      <label class="knopf haupt" style="display:block;text-align:center;cursor:pointer">📂 Sicherung (.dksafe) wählen
+        <input type="file" id="import-datei" accept=".dksafe,.zip,application/octet-stream,application/zip,application/json,.json" hidden></label>
+      <p class="klein" style="margin-bottom:0">Ein geteiltes einzelnes Depot (.dksafe) geht genauso – es wird immer nur hinzugefügt.</p>
+    </section>
     <h2>Importieren</h2>
     <section class="karte">
       <p style="margin-top:0">CSV- und PDF-Dateien und Screenshots werden automatisch erkannt:</p>
@@ -4039,6 +4052,7 @@ function zeichnen() {
   document.getElementById("leiste").hidden = !!ui.einfuehrung;
   if (ui.einfuehrung) { inhalt.innerHTML = einfuehrungSeite(); uebersetzeDom(document.body); return; }
   inhalt.innerHTML = fusszeileDazu(ui.formular ? buchungsFormular()
+    : ui.vollsicherung ? vollsicherungSeite()
     : ui.wiederherstellen ? entsperrSeite()
     : ui.depotEmpfang ? depotEmpfangSeite()
     : ui.termin ? terminFormular()
@@ -4076,6 +4090,7 @@ window.zurueck = () => {
   if (ui.termin) { ui.termin = null; zeichnen(); return true; }
   if (ui.zuordnung) { ui.zuordnung = null; zeichnen(); return true; }
   if (ui.formular || ui.detail || ui.vorschau || ui.watch) { ui.formular = null; ui.detail = null; ui.vorschau = null; ui.watch = null; ui.treffer = null; ui.watchEntwurf = null; zeichnen(); return true; }
+  if (ui.vollsicherung) { ui.vollsicherung = null; zeichnen(); return true; }
   if (ui.wiederherstellen) { ui.wiederherstellen = null; zeichnen(); return true; }
   if (ui.seite === "alarmeinst") { zeige("einstellungen"); return true; }   // 0.101
   if (["buchungen", "daten", "schluessel", "datenschutz", "depots", "sicherheit", "sachwerte", "einstellungen", "steuer", "feedback", "broker"].includes(ui.seite)) { zeige("mehr"); return true; }
@@ -4339,10 +4354,7 @@ function naechsteDatei() {
       return naechsteDatei();
     }
     if (v.sicherung) {
-      const neu = alsGesamtstand(v.sicherung);
-      const n = Object.values(neu.depots).reduce((s, d) => s + (d.buchungen || []).length, 0);
-      if (!confirm(`Sicherung mit ${Object.keys(neu.depots).length} Depots und ${n} Buchungen laden? Alle Depots in der App werden ersetzt.`)) return naechsteDatei();
-      S = neu; oeffnen(S.aktiv); sichern(); meldung("Sicherung geladen."); return naechsteDatei();
+      ui.importSchlange = null; ui.vollsicherung = { stand: alsGesamtstand(v.sicherung) }; return zeichnen();
     }
     v.datei = x.name; v.original = x.original;
     if (v.zuordnen) { ui.seite = "daten"; ui.zuordnung = v.zuordnen; ui.zuordnung.original = x.original; zeichnen(); return scrollTo(0, 0); }
