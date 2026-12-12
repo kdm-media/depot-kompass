@@ -1226,7 +1226,10 @@ function sicherungHinzufuegen(neu) {
     const leer = !Object.keys(d.instrumente || {}).length && !(d.buchungen || []).length && d.cash == null;
     if (leer) continue;
     const id = neueId("d"); idMap[alt] = id;
-    S.depots[id] = Object.assign({}, d, { name: `${d.name || "Depot"} (Sicherung ${tag})` });
+    // 0.110: Name eindeutig halten (dieselbe Sicherung zweimal -> "… (Sicherung 12.12.) 2"), sonst sind Depots und Alarm-Gruppen nicht unterscheidbar
+    const basis = `${d.name || "Depot"} (Sicherung ${tag})`, namen = new Set(Object.values(S.depots).map((x) => x.name));
+    let name = basis; for (let k = 2; namen.has(name); k++) name = `${basis} ${k}`;
+    S.depots[id] = Object.assign({}, d, { name });
     nDep++; nBu += (d.buchungen || []).length;
   }
   const ids = (l) => new Set((l || []).map((x) => x.id).filter(Boolean));
@@ -1241,11 +1244,15 @@ function sicherungHinzufuegen(neu) {
     return n;
   };
   const nW = dazu("watchlist");
-  const nA = dazu("alarme", (a) => {
-    const m = /^p:([^:]+):(.*)$/.exec(a.bezug || "");
-    if (!m) return a;
-    return idMap[m[1]] ? Object.assign({}, a, { bezug: `p:${idMap[m[1]]}:${m[2]}` }) : null;
-  });
+  // 0.110: Alarme der neuen Depots (Position "p:" und Basiswert "b:") immer als Kopie mit neuer ID dazu -
+  // vorher fiel ein Alarm weg, wenn seine ID schon da war (z. B. dieselbe Sicherung zweimal eingelesen), und "b:" zeigte aufs alte Depot.
+  let nA = 0;
+  for (const a of neu.alarme || []) {
+    const m = /^([pb]):([^:]+):(.*)$/.exec(a?.bezug || "");
+    if (!m || !idMap[m[2]]) continue;
+    (S.alarme ??= []).push(Object.assign({}, a, { id: neueId("a"), bezug: `${m[1]}:${idMap[m[2]]}:${m[3]}` })); nA++;
+  }
+  nA += dazu("alarme", (a) => /^[pb]:/.test(a.bezug || "") ? null : a);
   const nN = dazu("notizen") + dazu("eigeneTermine");
   const nS = dazu("sachwerte");
   dazu("originale", (o) => o.depot && !idMap[o.depot] ? null : Object.assign({}, o, o.depot ? { depot: idMap[o.depot] } : {}));
@@ -1652,13 +1659,16 @@ document.addEventListener("submit", (e) => {
     if (ui.wiederherstellen.zip) {
       if (!APP?.zipLesen) return meldung("Nur in der App möglich.");
       let r = {};
-      try { r = JSON.parse(APP.zipLesen(ui.wiederherstellen.zip, String(f.get("pw") || ""))); } catch { r = { fehler: "nicht lesbar" }; }
+      const pwRoh = String(f.get("pw") || "");   // 0.110: beim Kopieren rutschen oft Leerzeichen/Zeilenumbruch mit
+      try { r = JSON.parse(APP.zipLesen(ui.wiederherstellen.zip, pwRoh)); } catch { r = { fehler: "nicht lesbar" }; }
+      if (r.fehler === "passwort" && pwRoh.trim() !== pwRoh) { try { r = JSON.parse(APP.zipLesen(ui.wiederherstellen.zip, pwRoh.trim())); } catch { r = { fehler: "nicht lesbar" }; } }
       if (r.fehler) return meldung(r.fehler === "passwort" ? "Falsches Passwort." : r.fehler === "beschaedigt" ? "Die ZIP ist beschädigt oder verändert." : "ZIP nicht lesbar: " + r.fehler);
       ui.wiederherstellen = null;
       if (r.originale) meldung(`${r.originale} Originale entpackt.`);
       ui.vollsicherung = { stand: alsGesamtstand(JSON.parse(r.daten)) }; return zeichnen();
     }
-    const json = APP ? APP.entschluesseln(ui.wiederherstellen.text, String(f.get("pw") || "")) : "";
+    const pwRoh = String(f.get("pw") || "");   // 0.110: erst genau, dann ohne Rand-Leerzeichen/Zeilenumbruch
+    const json = APP ? (APP.entschluesseln(ui.wiederherstellen.text, pwRoh) || (pwRoh.trim() !== pwRoh ? APP.entschluesseln(ui.wiederherstellen.text, pwRoh.trim()) : "")) : "";
     if (!json) return meldung("Falsches Passwort oder beschädigte Datei. Gefragt ist das Sicherungs-Passwort (mind. 14 Zeichen), nicht die App-PIN.");
     ui.wiederherstellen = null;
     if (!/^\s*\{/.test(json)) {             // verschluesselter CSV-Export -> normaler Import mit Vorschau
@@ -3550,9 +3560,18 @@ function alarmZeile(a) {
   return `
     <button class="zeile" data-alarm="${esc(a.id)}" style="grid-template-columns:minmax(0,1fr) auto">
       <span style="min-width:0"><span class="titel"><span data-kein-tr>${esc(a.name || "Alarm")}</span>${zustand}</span>
-        <span class="unter"><span data-kein-tr>${esc(w ? w.name : "Wert fehlt")}</span> · <span>${alarmBedingung(a)}</span>${w && !w.kennung ? ' · <span class="warn-t">ohne Ticker/ISIN: nur in der App</span>' : ""}</span></span>
+        <span class="unter"><span data-kein-tr>${esc(w ? w.name : "Wert fehlt")}</span> · <span>${alarmBedingung(a)}</span>${w?.herkunft ? ` · <span class="marke-status" data-kein-tr>${w.herkunft === "Watchlist" ? "👁 Watchlist" : "💼 " + esc(w.herkunft)}</span>` : ""}${w && !w.kennung ? ' · <span class="warn-t">ohne Ticker/ISIN: nur in der App</span>' : ""}</span></span>
       <span class="rechts"><b>${w && w.kurs != null ? kursE(w.kurs) : "kein Kurs"}</b>${abstand}</span>
     </button>`;
+}
+
+/** 0.110 (Wunsch 12.12.): Alarme nach Herkunft getrennt – je Depot und Watchlist ein Block mit Ueberschrift. */
+function alarmGruppen(l) {
+  const g = new Map();
+  for (const a of l) { const h = alarmWert(a.bezug)?.herkunft || "Wert fehlt"; if (!g.has(h)) g.set(h, []); g.get(h).push(a); }
+  const reihe = [...g.keys()].sort((x, y) => (x === "Watchlist" ? -1 : y === "Watchlist" ? 1 : x === "Wert fehlt" ? 1 : y === "Wert fehlt" ? -1 : x.localeCompare(y, "de")));
+  return reihe.map((h) => `<h3 class="alarm-gruppe" style="margin:12px 4px 6px;font-size:15px">${h === "Watchlist" ? "👁 <span>Watchlist</span>" : h === "Wert fehlt" ? "⚠️ <span>Wert fehlt</span>" : "💼 <span data-kein-tr>" + esc(h) + "</span>"} <span class="klein">${g.get(h).length}</span></h3>
+    <section class="karte liste">${g.get(h).map(alarmZeile).join("")}</section>`).join("");
 }
 
 /** Reiter "🔔 Alarme" der Watchlist. */
@@ -3562,7 +3581,7 @@ function alarmSeite() {
   return `
     <h2>Alarme <span>${l.length}${erreicht ? ` · <span class="warn-t">${erreicht} erreicht</span>` : ""}</span></h2>
     <button class="knopf" data-ziel="alarmeinst" style="width:100%;margin-bottom:8px">⚙️ Alarm-Einstellungen: Lautstärke, Vibration, eigene Töne</button>
-    <section class="karte liste">${l.map(alarmZeile).join("") ||
+    ${alarmGruppen(l)}<section class="karte liste" ${l.length ? "hidden" : ""}>${"" ||
       `<p class="klein" style="margin:8px">Noch keine Alarme. Unten rechts auf + tippen: Wert wählen, Namen geben (z. B. „Kaufzone“, „Stop“, „Ziel 1“) und Marke, Zone oder Bewegung in % festlegen. Pro Wert gehen beliebig viele Alarme.</p>`}</section>
     ${alarmToeneKarte(l)}
     <div class="zwei"><button class="knopf" data-alarm-import="auf">📥 Alarme einfügen</button>
@@ -4201,6 +4220,7 @@ const WAS_NEU = {
            "👁️ Beträge aus gilt jetzt auch im Chart (graue Punkte statt Euro) und für die Stückzahl. Unter dem Chart: Zeitachse und wann Hoch und Tief waren.",
            "🕯️ Chart mit Kerzen und Volumen, neue Wochenansicht 1W, 5J zeigt Jahre, 1J Monate. Preisskala links, Einstieg lässt sich wie SL und TP mit dem Finger ziehen.",
            "💱 Neu in den Einstellungen: „Währung der Rechner“ (EUR, USD, CAD, CHF, GBP, USDT) – damit starten alle Rechner. Bei „Beträge aus + Kurse“ verbirgt der Hebel-Chart auch die Kurse."],
+  "0.110": ["🔑 Sicherung einlesen: Leerzeichen oder ein Zeilenumbruch, die beim Kopieren des Passworts mitrutschen, stören nicht mehr.", "🏷️ Eine Position ohne Wertpapier-Namen zeigt nicht mehr eine leere Zeile, sondern „Wertpapier ohne Namen“.", "🔔 Alarme sind jetzt nach Herkunft getrennt: je Depot und Watchlist ein eigener Block, und jeder Alarm trägt sein Depot bzw. „Watchlist“ als Marke.", "🛠️ Sicherung hinzufügen: Alarme der neuen Depots kommen jetzt immer mit – auch wenn dieselbe Sicherung ein zweites Mal eingelesen wird (das zweite Depot heißt dann „… (Sicherung 12.12.) 2“). Basiswert-Alarme zeigen aufs neue Depot."],
   "0.109": ["🗂️ Neu: Sicherung einlesen ohne Datenverlust – eine komplette Sicherung (.dksafe) kommt jetzt standardmäßig als neue Depots dazu, deine jetzigen Daten bleiben. „Alles ersetzen“ gibt es nur noch auf ausdrücklichen Wunsch.", "📲 .dksafe direkt aus Telegram, Signal oder der Dateien-App öffnen: auf die Datei tippen oder „Teilen“ → Depot-Kompass. Unter Import steht jetzt Schritt für Schritt, wie das Einlesen einer Sicherung geht."],
   "0.108": ["🔔 Neu: Stufen-Alarm – meldet sich ab einem Startkurs und dann bei jeder Stufe näher am Ziel, erst grob (z. B. alle 0,5 %), kurz vor dem Ziel fein (z. B. alle 0,1 %).", "🎯 Zwischenstufen klingeln einmal, das Ziel wie ein normaler Alarm. Anlegen: Alarm → Art „Stufen-Alarm“."],
   "0.106": ["🕘 Kalender: Bei Quartalszahlen steht jetzt, ob sie vorbörslich, während der Börsenzeit oder nachbörslich kommen – mit Uhrzeit in deutscher Zeit (MEZ/MESZ) und New-York-Zeit.", "📞 Wenn bekannt, steht auch die Uhrzeit der Telefonkonferenz (Call) dabei; geschätzte Termine sind als „Termin geschätzt“ markiert."],

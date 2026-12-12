@@ -3531,6 +3531,7 @@ function artRaten(name) {
 /** 0.94 (Bugliste 05.12.): TR nennt Hebelprodukte nur "Long 106,1296 $" - Anzeige mit Basiswert davor ("NVIDIA Long 106,1296 $"). */
 function posName(i, id) {
   const n = String(i?.name || id || "").trim(), b = String(i?.derivat?.basisNameHand || i?.derivat?.basisName || i?.basisName || "").trim();
+  if (!n) return "Wertpapier ohne Namen";   // 0.110: nie eine leere Zeile (Buchung ohne Wertpapier-Bezug)
   if (!b || !/^(long|short)\s+[\d.,]+/i.test(n) || n.toLowerCase().includes(b.toLowerCase())) return n;
   return b + " " + n;
 }

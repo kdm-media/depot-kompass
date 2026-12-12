@@ -2,6 +2,12 @@
 
 All versions are **alpha** (test phase). Newest first.
 
+## 0.110 – 2026-12-12 – Alerts grouped by portfolio, robust password pasting
+- 🔑 Importing a backup: spaces or a line break copied along with the password no longer cause a failure.
+- 🏷️ A position without a security name no longer shows an empty row but “Security without name”.
+- 🔔 Alerts are now grouped by origin: one block per portfolio and for the watchlist, and each alert shows its portfolio or “Watchlist” as a tag.
+- 🛠️ Adding a backup: alerts of the new portfolios are now always included – even when the same backup is imported a second time (the second portfolio is then called “… (Sicherung 12.12.) 2”). Underlying alerts point to the new portfolio.
+
 ## 0.109 – 12.12.2026 – Import a backup without losing data
 - 🗂️ A complete backup (.dksafe) no longer overwrites anything by itself: the default is now **“Add”** – the portfolios from the backup are added as new portfolios (name with “Sicherung” and date), watchlist, alerts, notes and assets are added. “Replace everything” only on explicit request, e.g. when moving to a new phone.
 - 📲 Open .dksafe directly from Telegram, Signal or the files app: tap the file (“Open with”) or “Share” → Depot-Kompass.

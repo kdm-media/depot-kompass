@@ -2,6 +2,12 @@
 
 Alle Versionen sind **Alpha** (Testphase). Neueste oben.
 
+## 0.110 – 12.12.2026 – Alarme nach Depot getrennt, Passwort-Kopieren robust
+- 🔑 Sicherung einlesen: Leerzeichen oder ein Zeilenumbruch, die beim Kopieren des Passworts mitrutschen, stören nicht mehr.
+- 🏷️ Eine Position ohne Wertpapier-Namen zeigt nicht mehr eine leere Zeile, sondern „Wertpapier ohne Namen“.
+- 🔔 Alarme sind jetzt nach Herkunft getrennt: je Depot und Watchlist ein eigener Block, und jeder Alarm trägt sein Depot bzw. „Watchlist“ als Marke.
+- 🛠️ Sicherung hinzufügen: Alarme der neuen Depots kommen jetzt immer mit – auch wenn dieselbe Sicherung ein zweites Mal eingelesen wird (das zweite Depot heißt dann „… (Sicherung 12.12.) 2“). Basiswert-Alarme zeigen aufs neue Depot.
+
 ## 0.109 – 12.12.2026 – Sicherung einlesen ohne Datenverlust
 - 🗂️ Eine komplette Sicherung (.dksafe) überschreibt nichts mehr von selbst: Standard ist jetzt **„Hinzufügen“** – die Depots aus der Sicherung kommen als neue Depots dazu (Name mit „Sicherung“ und Datum), Watchlist, Alarme, Notizen und Sachwerte werden ergänzt. „Alles ersetzen“ gibt es nur noch auf ausdrücklichen Wunsch, z. B. beim Umzug auf ein neues Handy.
 - 📲 .dksafe direkt aus Telegram, Signal oder der Dateien-App öffnen: auf die Datei tippen („Öffnen mit“) oder „Teilen“ → Depot-Kompass.

@@ -3,6 +3,13 @@
  * Neue Texte: tests/texte_sammeln.sh zeigt, was noch fehlt. Eigene Namen nicht eintragen. */
 const NB = " ";
 Object.assign(UEB.en, {
+  // 0.110 Passwort-Rand, Position ohne Namen, Alarme nach Herkunft
+  "Wertpapier ohne Namen": "Security without name",
+  "🛠️ Sicherung hinzufügen: Alarme der neuen Depots kommen jetzt immer mit – auch wenn dieselbe Sicherung ein zweites Mal eingelesen wird (das zweite Depot heißt dann „… (Sicherung 12.12.) 2“). Basiswert-Alarme zeigen aufs neue Depot.": "🛠️ Adding a backup: alerts of the new portfolios are now always included – even when the same backup is imported a second time (the second portfolio is then called “… (Sicherung 12.12.) 2”). Underlying alerts point to the new portfolio.",
+  "👁 Watchlist": "👁 Watchlist",
+  "🔑 Sicherung einlesen: Leerzeichen oder ein Zeilenumbruch, die beim Kopieren des Passworts mitrutschen, stören nicht mehr.": "🔑 Importing a backup: spaces or a line break copied along with the password no longer cause a failure.",
+  "🏷️ Eine Position ohne Wertpapier-Namen zeigt nicht mehr eine leere Zeile, sondern „Wertpapier ohne Namen“.": "🏷️ A position without a security name no longer shows an empty row but “Security without name”.",
+  "🔔 Alarme sind jetzt nach Herkunft getrennt: je Depot und Watchlist ein eigener Block, und jeder Alarm trägt sein Depot bzw. „Watchlist“ als Marke.": "🔔 Alerts are now grouped by origin: one block per portfolio and for the watchlist, and each alert shows its portfolio or “Watchlist” as a tag.",
   // 0.109 Sicherung hinzufügen statt ersetzen, .dksafe aus Telegram
   "🗂️ Neu: Sicherung einlesen ohne Datenverlust – eine komplette Sicherung (.dksafe) kommt jetzt standardmäßig als neue Depots dazu, deine jetzigen Daten bleiben. „Alles ersetzen“ gibt es nur noch auf ausdrücklichen Wunsch.": "🗂️ New: import a backup without losing data – a complete backup (.dksafe) is now added as new portfolios by default, your current data stays. “Replace everything” only on explicit request.",
   "📲 .dksafe direkt aus Telegram, Signal oder der Dateien-App öffnen: auf die Datei tippen oder „Teilen“ → Depot-Kompass. Unter Import steht jetzt Schritt für Schritt, wie das Einlesen einer Sicherung geht.": "📲 Open .dksafe directly from Telegram, Signal or the files app: tap the file or “Share” → Depot-Kompass. The import page now explains step by step how to import a backup.",

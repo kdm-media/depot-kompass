@@ -2943,11 +2943,55 @@ async function originaleTest() {
     ui.vollsicherung = { stand: st }; zeichnen();
     document.querySelector('#inhalt [data-los="voll-hinzu"]')?.click();
     const neu = Object.keys(S.depots).find((k) => k !== "d9" && /^Vom Handy \(Sicherung /.test(S.depots[k].name));
-    pruefe(!ui.vollsicherung && fp(S.depots.d9) === eigen && neu && S.depots[neu].buchungen.length === 1 && S.watchlist.some((w) => w.id === "wneu1") && S.alarme.find((a) => a.id === "aneu1")?.bezug === `p:${neu}:i1`,
-      "Sicherung hinzufügen: " + JSON.stringify(Object.values(S.depots).map((d) => d.name)) + " Alarm " + S.alarme?.find((a) => a.id === "aneu1")?.bezug + " gleich " + (fp(S.depots.d9) === eigen) + " bu " + S.depots[neu]?.buchungen.length + " wl " + S.watchlist.some((w) => w.id === "wneu1") + " vs " + !!ui.vollsicherung);
+    pruefe(!ui.vollsicherung && fp(S.depots.d9) === eigen && neu && S.depots[neu].buchungen.length === 1 && S.watchlist.some((w) => w.id === "wneu1") && S.alarme.some((a) => a.name === "Stop" && a.bezug === `p:${neu}:i1`),
+      "Sicherung hinzufügen: " + JSON.stringify(Object.values(S.depots).map((d) => d.name)) + " Alarm " + JSON.stringify(S.alarme?.map((a) => a.bezug)) + " gleich " + (fp(S.depots.d9) === eigen) + " bu " + S.depots[neu]?.buchungen.length + " wl " + S.watchlist.some((w) => w.id === "wneu1") + " vs " + !!ui.vollsicherung);
     const vorher = Object.keys(S.depots).length; ui.vollsicherung = { stand: st }; zeichnen();
     document.querySelector('#inhalt [data-los="voll-weg"]')?.click();
     pruefe(!ui.vollsicherung && Object.keys(S.depots).length === vorher, "Sicherung abbrechen ändert Daten");
+    // 0.110: dieselbe Sicherung ein zweites Mal - auch das zweite neue Depot bekommt seinen Alarm; Basiswert-Alarm "b:" zeigt aufs neue Depot
+    const st2 = alsGesamtstand({ depots: { d9: Object.assign(neuesDepot("Vom Handy", "eigen"), { instrumente: { i1: { name: "Apple" } }, buchungen: [{ nr: 1, typ: "kauf" }] }) }, aktiv: "d9",
+      alarme: [{ id: "aneu1", name: "Stop", bezug: "p:d9:i1", art: "unter", wert: 1 }, { id: "bneu1", name: "Basis", bezug: "b:d9:i1", art: "unter", wert: 1 }] });
+    const vorD = new Set(Object.keys(S.depots));
+    ui.vollsicherung = { stand: st2 }; zeichnen(); document.querySelector('#inhalt [data-los="voll-hinzu"]')?.click();
+    const neu2 = Object.keys(S.depots).find((k) => !vorD.has(k));
+    const ids = S.alarme.map((a) => a.id);
+    pruefe(neu2 && S.alarme.some((a) => a.name === "Stop" && a.bezug === `p:${neu2}:i1`) && S.alarme.some((a) => a.name === "Basis" && a.bezug === `b:${neu2}:i1`)
+      && S.alarme.some((a) => a.bezug === `p:${neu}:i1`) && new Set(ids).size === ids.length && !S.alarme.some((a) => a.bezug === "b:d9:i1"),
+      "Zweite Sicherung: Alarme " + JSON.stringify(S.alarme.map((a) => a.id + "=" + a.bezug)));
+    pruefe(S.depots[neu2]?.name === S.depots[neu].name + " 2", "Zweite Sicherung: Name nicht eindeutig: " + S.depots[neu2]?.name);
+  }
+  // 0.110: Passwort mit Rand-Leerzeichen/Zeilenumbruch (aus Telegram kopiert) wird angenommen
+  {
+    window.__zipDaten = JSON.stringify({ depots: { d7: neuesDepot("Kopiert", "eigen") }, aktiv: "d7", einstellungen: { einfuehrung: 99 } });
+    ui.wiederherstellen = { zip: "UEsDBA==", name: "export.zip" }; zeichnen();
+    const fo = document.getElementById("wiederherstellen-form");
+    fo.elements.pw.value = " richtig \n"; fo.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+    pruefe(!ui.wiederherstellen && !!ui.vollsicherung?.stand, "Passwort mit Leerzeichen/Zeilenumbruch abgelehnt: " + document.getElementById("meldung").textContent);
+    document.querySelector('#inhalt [data-los="voll-weg"]')?.click();
+    ui.wiederherstellen = { zip: "UEsDBA==", name: "export.zip" }; zeichnen();
+    const fo2 = document.getElementById("wiederherstellen-form");
+    fo2.elements.pw.value = " falsch "; fo2.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+    pruefe(!!ui.wiederherstellen && !ui.vollsicherung, "Falsches Passwort mit Leerzeichen angenommen");
+    ui.wiederherstellen = null;
+  }
+  // 0.110: Position ohne Wertpapier-Namen nie leer
+  pruefe(posName({}, undefined) === "Wertpapier ohne Namen" && posName({}, "") === "Wertpapier ohne Namen" && posName({ name: "Apple" }, "x") === "Apple" && posName(undefined, "US0378331005") === "US0378331005",
+    "posName-Fallback: " + JSON.stringify([posName({}, undefined), posName({ name: "Apple" }, "x"), posName(undefined, "US0378331005")]));
+  // 0.110: Alarme nach Herkunft gruppiert (Watchlist zuerst, dann Depots), jede Zeile mit Herkunfts-Marke
+  {
+    const sA = S.alarme, sW = S.watchlist, sD = S.depots;
+    S.depots = { ...sD, dz1: Object.assign(neuesDepot("Zeta-Depot", "eigen"), { instrumente: { iz: { name: "Zeta AG", ticker: "ZET" } } }),
+                         da1: Object.assign(neuesDepot("Alpha-Depot", "eigen"), { instrumente: { ia: { name: "Alpha AG", ticker: "ALP" } } }) };
+    S.watchlist = [{ id: "wg1", name: "Solana", ticker: "SOL-EUR" }];
+    S.alarme = [{ id: "g1", name: "Z", bezug: "p:dz1:iz", art: "unter", wert: 1 }, { id: "g2", name: "A", bezug: "p:da1:ia", art: "unter", wert: 1 },
+                { id: "g3", name: "W", bezug: "w:wg1", art: "ueber", wert: 1 }, { id: "g4", name: "weg", bezug: "w:gibtsnicht", art: "ueber", wert: 1 }];
+    const h = document.createElement("div"); h.innerHTML = alarmGruppen(alarme());
+    const k = [...h.querySelectorAll("h3.alarm-gruppe")].map((x) => x.textContent.replace(/\s+/g, " ").trim());
+    const z = [...h.querySelectorAll("section")].map((s) => s.querySelectorAll("[data-alarm]").length);
+    pruefe(k.length === 4 && /Watchlist 1/.test(k[0]) && /Alpha-Depot 1/.test(k[1]) && /Zeta-Depot 1/.test(k[2]) && /Wert fehlt 1/.test(k[3]) && z.join() === "1,1,1,1",
+      "Alarm-Gruppen: " + JSON.stringify(k) + " " + z);
+    pruefe(/💼 Zeta-Depot/.test(alarmZeile(S.alarme[0])) && /👁 Watchlist/.test(alarmZeile(S.alarme[2])), "Alarm ohne Herkunfts-Marke");
+    S.alarme = sA; S.watchlist = sW; S.depots = sD;
   }
   // ZIP-Datei im Import wird erkannt
   ui.wiederherstellen = null;
