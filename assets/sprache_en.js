@@ -3,6 +3,17 @@
  * Neue Texte: tests/texte_sammeln.sh zeigt, was noch fehlt. Eigene Namen nicht eintragen. */
 const NB = " ";
 Object.assign(UEB.en, {
+  // 0.107 Stufen-Alarm
+  "🔔 Neu: Stufen-Alarm – meldet sich ab einem Startkurs und dann bei jeder Stufe näher am Ziel, erst grob (z. B. alle 0,5 %), kurz vor dem Ziel fein (z. B. alle 0,1 %).": "🔔 New: step alert – notifies from a start price and then at every step closer to the target, coarse at first (e.g. every 0.5 %), fine shortly before the target (e.g. every 0.1 %).",
+  "🎯 Zwischenstufen klingeln einmal, das Ziel wie ein normaler Alarm. Anlegen: Alarm → Art „Stufen-Alarm“.": "🎯 Intermediate steps ring once, the target like a normal alert. Create: alert → type “step alert”.",
+  "Stufen-Alarm: meldet sich schrittweise bis zum Ziel": "Step alert: notifies step by step until the target", "Stufe": "Step", "bis Ziel": "to target",
+  "Ziel erreicht": "Target reached", "Ziel € (dein Einstieg/Wunschkurs)": "Target € (your entry / desired price)", "Start € (erste Meldung)": "Start € (first notification)",
+  "Schritt grob in %": "Coarse step in %", "Fein ab € (leer = nur grob)": "Fine from € (empty = coarse only)", "Schritt fein in %": "Fine step in %", "Meldungen:": "notifications:",
+  "Bitte Ziel und Start eintragen (Start anders als Ziel).": "Please enter target and start (start different from target).",
+  "Bitte den groben Schritt in % eintragen, z. B. 0,5.": "Please enter the coarse step in %, e.g. 0.5.", "Bitte den feinen Schritt in % eintragen, z. B. 0,1.": "Please enter the fine step in %, e.g. 0.1.",
+  "Zu viele Stufen – bitte einen größeren Schritt wählen.": "Too many steps – please choose a larger step.", "zu viele Stufen – Schritt größer wählen": "too many steps – choose a larger step",
+  "Beispiel: Ziel 100, Start 103, grob 0,5 %, fein ab 101, fein 0,1 % → Meldung bei 103 · 102,50 · 102 · 101,50 · 101 · 100,90 … 100,10 · 100. Abstand in % vom Ziel. Zwischenstufen klingeln einmal, das Ziel wie ein normaler Alarm. Gemeldet wird nur eine neue, nähere Stufe; läuft der Kurs über den Start hinaus zurück, ist der Alarm wieder scharf.":
+    "Example: target 100, start 103, coarse 0.5 %, fine from 101, fine 0.1 % → notifications at 103 · 102.50 · 102 · 101.50 · 101 · 100.90 … 100.10 · 100. Distance in % of the target. Intermediate steps ring once, the target like a normal alert. Only a new, closer step is notified; if the price moves back beyond the start, the alert is armed again.",
   // 0.105 Earnings-Uhrzeit
   "vorbörslich": "pre-market", "nachbörslich": "after hours", "während der Börsenzeit": "during market hours", "Uhrzeit offen": "time not set",
   "Termin geschätzt": "date estimated",

@@ -406,6 +406,27 @@ public class Wachter extends JobService {
 
     private int gemeldetLauf = 0;
 
+    /** 0.107: Zwischenstufe eines Stufen-Alarms - Alarm-Ton einmal statt in Schleife. */
+    private boolean stufeEinmal = false;
+    private JSONObject einmalKlang() {
+        try { return new JSONObject(klangLauf.toString()).put("wiederholen", false); } catch (Exception e) { return klangLauf; }
+    }
+
+    /** 0.107: Stufen des Stufen-Alarms als Abstand in % vom Ziel (absteigend, letzte = 0 = Ziel) - gleiche Regel wie stufenListe() in extras.js. */
+    static double[] stufenListe(JSONObject a) {
+        double z = a.optDouble("ziel", 0), s = a.optDouble("start", 0), g = a.optDouble("grob", 0), f = a.optDouble("fein", 0), fa = a.optDouble("feinAb", 0);
+        if (!(z > 0 && s > 0 && s != z && g > 0 && f > 0)) return null;
+        double r = Math.signum(s - z), dS = (s - z) / z * 100 * r;
+        double dF = Math.min(Math.max(fa > 0 ? (fa - z) / z * 100 * r : 0, 0), dS);
+        java.util.ArrayList<Double> l = new java.util.ArrayList<>();
+        for (int i = 0; l.size() < 200; i++) { double d = Math.round((dS - i * g) * 1e6) / 1e6; if (d <= dF + g * 0.25) break; l.add(d); }
+        for (int i = 0; l.size() < 400; i++) { double d = Math.round((dF - i * f) * 1e6) / 1e6; if (d <= f * 0.25) break; l.add(d); }
+        l.add(0.0);
+        double[] e = new double[l.size()];
+        for (int i = 0; i < e.length; i++) e[i] = l.get(i);
+        return e;
+    }
+
     /** Benachrichtigung zeigen und im Verlauf merken. */
     private void melden(String art, String kanal, String titel, String text, int nr) { melden(art, kanal, titel, text, nr, 0, null, null); }
     private void melden(String art, String kanal, String titel, String text, int nr, int ton, String tonName) { melden(art, kanal, titel, text, nr, ton, tonName, null); }
@@ -421,7 +442,7 @@ public class Wachter extends JobService {
             if (warten > 0) { try { Thread.sleep(Math.min(warten, 2000)); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); } }
             letzterTon = System.currentTimeMillis();
         }
-        zeigen(this, kanal, titel, text, nr, ton, tonName, alarm ? klangLauf : null, ziel);
+        zeigen(this, kanal, titel, text, nr, ton, tonName, alarm ? (stufeEinmal ? einmalKlang() : klangLauf) : null, ziel);
         gemeldetLauf++;
         try { verlaufMerken(this, new JSONObject().put("t", System.currentTimeMillis()).put("art", art).put("titel", titel).put("text", text), null); }
         catch (Exception ignored) { }
@@ -593,6 +614,31 @@ public class Wachter extends JobService {
                                 JSONObject mk = marken.optJSONObject(j);
                                 if (mk == null) continue;
                                 String art = mk.optString("art");
+                                if (art.equals("stufen")) {   // 0.107 (Wunsch 12.12.): Stufen-Alarm - Annaeherung ans Ziel in Schritten
+                                    double[] stl = stufenListe(mk);
+                                    if (stl == null) continue;
+                                    double zz = mk.optDouble("ziel", 0), rr = Math.signum(mk.optDouble("start", 0) - zz);
+                                    double ab = (eur - zz) / zz * 100 * rr;
+                                    int n = 0; for (double d : stl) if (ab <= d + 1e-9) n++;
+                                    String sk = "st:" + mk.optString("id") + ":" + mk.optString("ziel") + ":" + mk.optString("start") + ":" + mk.optString("feinAb") + ":" + mk.optString("grob") + ":" + mk.optString("fein");
+                                    int stAlt = gemeldet.getInt(sk, 0);
+                                    if (n > stAlt) {
+                                        boolean amZiel = n == stl.length;
+                                        String alarmName = mk.optString("name", ""), aid = mk.optString("id");
+                                        String txt = amZiel ? "🎯 " + t.optString("zielErreicht", "Ziel erreicht") + " " + kursText(ort, zz)
+                                                : t.optString("stufe", "Stufe") + " " + n + "/" + stl.length + " · " + String.format(ort, "%.2f %%", Math.max(ab, 0)) + " " + t.optString("bisZiel", "bis Ziel") + " " + kursText(ort, zz);
+                                        stufeEinmal = !amZiel;   // Zwischenstufe: Ton einmal, nur das Ziel in Schleife
+                                        melden("alarm", kanal, "🔔 " + name + (alarmName.isEmpty() ? "" : " – " + alarmName),
+                                                txt + " · " + t.optString("kursJetzt", "Kurs jetzt") + " " + kursText(ort, eur), nr++,
+                                                mkTon(mk, ton), mkTonName(mk, ton, tonName, tonNamen),
+                                                aid.matches("[A-Za-z0-9_-]{1,40}") ? "alarm|" + aid : null);
+                                        stufeEinmal = false;
+                                        gemeldet.edit().putInt(sk, n).apply();
+                                    } else if (n == 0 && stAlt > 0 && ab > stl[0] + mk.optDouble("grob", 0)) {
+                                        gemeldet.edit().putInt(sk, n).apply();   // erst ueber den Start hinaus zurueck: wieder scharf (kein Mehrfach-Melden beim Zittern)
+                                    }
+                                    continue;
+                                }
                                 boolean erreicht;
                                 if (art.equals("unter")) erreicht = eur <= mk.optDouble("wert", -1);
                                 else if (art.equals("ueber")) { double wert = mk.optDouble("wert", Double.NaN); erreicht = !Double.isNaN(wert) && wert > 0 && eur >= wert; }

@@ -510,7 +510,7 @@ function kiDaten(richtung, extra = {}) {
     for (const w of S.watchlist || []) {
       const al = alarme().filter((a) => a.bezug === "w:" + w.id && a.an !== false).map((a) => {
         const st = alarmStand(a, w.kurs);
-        return `${a.name} ${a.art === "unter" ? "unter " + kurz(a.wert) : a.art === "ueber" ? "über " + kurz(a.wert) : a.art === "zone" ? "Zone " + kurz(a.von) + "–" + kurz(a.bis) : kz(a.prozent) + " %"}`
+        return `${a.name} ${a.art === "unter" ? "unter " + kurz(a.wert) : a.art === "ueber" ? "über " + kurz(a.wert) : a.art === "zone" ? "Zone " + kurz(a.von) + "–" + kurz(a.bis) : a.art === "stufen" ? "Stufen bis " + kurz(a.ziel) + " ab " + kurz(a.start) : kz(a.prozent) + " %"}`
           + (st.erreicht ? " (erreicht)" : st.abstand != null ? ` (noch ${kz(st.abstand)} %)` : "");
       });
       z.push(`- ${w.name} (${w.art})${al.length ? ": " + al.join("; ") : ""}`);
@@ -2888,7 +2888,8 @@ function wachterWerte() {
     if (!w || !w.kennung) continue;
     const e = m.get(w.kennung) || { name: w.name, ticker: w.ticker, earnings: [], suche: newsBegriff(w.name), news: false, marken: [] };
     if (w.isin && !e.isin) { e.isin = w.isin; e.oart = w.oart; }
-    const mk = { id: a.id, name: a.name, art: a.art, wert: a.wert, von: a.von, bis: a.bis, prozent: a.prozent, basis: a.basis, text: tr(alarmBedingung(a, true)) };
+    const mk = { id: a.id, name: a.name, art: a.art, wert: a.wert, von: a.von, bis: a.bis, prozent: a.prozent, basis: a.basis, text: tr(alarmBedingung(a, true)),
+      ziel: a.ziel, start: a.start, feinAb: a.feinAb, grob: a.grob, fein: a.fein };   // 0.107: Stufen-Alarm
     if (tonGueltig(a.ton)) mk.ton = +a.ton;   // 0.91: eigener Ton je Alarm (z. B. Stop anders als Ziel)
     e.marken.push(mk);
     m.set(w.kennung, e);
@@ -2917,7 +2918,7 @@ function wachterAbgleich() {
     texte: { kanal: tr("Depot-Kompass – Hinweise"), toene: ALARM_TOENE.map((t) => tr(t)), earningsHeute: tr("Earnings heute"), earningsMorgen: tr("Earnings morgen"), seitGestern: tr("seit dem letzten Schlusskurs"),
       eineSchlagzeile: tr("1 neue Schlagzeile"), schlagzeilen: tr("%d neue Schlagzeilen"), weitereNews: tr("Neue Schlagzeilen zu %d weiteren Werten – in der App unter News"), adhoc: tr("Ad-hoc-Meldung"), weitereAdhoc: tr("Ad-hoc-Meldungen zu %d weiteren Werten – in der App unter News"),
       kursJetzt: tr("Kurs jetzt"), entsperren: tr("Neuer Hinweis – zum Ansehen entsperren"),
-      zahlenDa: tr("Zahlen sind da"), quartalDa: tr("Quartalszahlen sind da"), ansehen: tr("antippen zum Ansehen"), erwartet: tr("erwartet"), beat: tr("über Erwartung"), miss: tr("unter Erwartung"), seitPruefung: tr("seit der letzten Prüfung") },
+      zahlenDa: tr("Zahlen sind da"), quartalDa: tr("Quartalszahlen sind da"), ansehen: tr("antippen zum Ansehen"), erwartet: tr("erwartet"), beat: tr("über Erwartung"), miss: tr("unter Erwartung"), seitPruefung: tr("seit der letzten Prüfung"), stufe: tr("Stufe"), bisZiel: tr("bis Ziel"), zielErreicht: tr("Ziel erreicht") },
     werte: wachterWerte() }));
   if (!ok) {
     let grund = ""; try { grund = APP.wachterFehler ? APP.wachterFehler() : ""; } catch { /* alte Fassung */ }
@@ -3344,7 +3345,7 @@ document.addEventListener("click", (ev) => {
 // Vorgabe 17.11.: eigener Reiter in der Watchlist, mehrere benannte Alarme je Wert, Marke unter/ueber, Zone von-bis,
 // Bewegung in %. Werte aus Watchlist und eigenen Depots. Alte Kauf-/Verkaufsmarke und "Alarm unter/ueber" werden uebernommen.
 // S.alarme = [{ id, name, bezug: "w:<watchId>" | "p:<depotId>:<instId>", art: unter|ueber|zone|prozent, wert, von, bis, prozent, basis, an, erstellt }]
-const ALARM_ARTEN = { unter: "Kurs fällt unter", ueber: "Kurs steigt über", zone: "Kurs in Zone (von–bis)", prozent: "Bewegung in % seit dem Setzen" };
+const ALARM_ARTEN = { unter: "Kurs fällt unter", ueber: "Kurs steigt über", zone: "Kurs in Zone (von–bis)", prozent: "Bewegung in % seit dem Setzen", stufen: "Stufen-Alarm: meldet sich schrittweise bis zum Ziel" };
 
 function alarme() {
   const l = (S.alarme ??= []);
@@ -3363,6 +3364,29 @@ function alarme() {
   // eingefuegte "prozent"-Alarme ohne Ausgangskurs bekommen ihn, sobald der Wert einen Kurs hat
   for (const a of l) if (a.art === "prozent" && !(a.basis > 0)) { const w = alarmWert(a.bezug); if (w && w.kurs > 0) { a.basis = w.kurs; a.basisBezug = a.bezug; } }
   return l;
+}
+
+// 0.107 (Wunsch 12.12.): Stufen-Alarm - meldet sich ab dem Startkurs und dann bei jeder Stufe naeher am Ziel:
+// grob (z. B. alle 0,5 %) bis "fein ab", danach fein (z. B. alle 0,1 %) bis zum Ziel. Abstand in % vom Zielkurs.
+// Gleiche Regel im Hintergrund (Wachter.java stufenListe) und in der Docker-Version (chart-analyst app.js stufenListe).
+function stufenListe(a) {
+  const Z = +a.ziel, S = +a.start, g = +a.grob, f = +a.fein;
+  if (!(Z > 0 && S > 0 && S !== Z && g > 0 && f > 0)) return null;
+  const r = Math.sign(S - Z), ab = (k) => (k - Z) / Z * 100 * r;
+  const dS = ab(S), dF = Math.min(Math.max(a.feinAb > 0 ? ab(+a.feinAb) : 0, 0), dS);
+  const l = [];
+  for (let i = 0; l.length < 200; i++) { const d = Math.round((dS - i * g) * 1e6) / 1e6; if (d <= dF + g * 0.25) break; l.push(d); }
+  for (let i = 0; l.length < 400; i++) { const d = Math.round((dF - i * f) * 1e6) / 1e6; if (d <= f * 0.25) break; l.push(d); }
+  l.push(0);
+  return { r, ab, l, kurs: (d) => Z * (1 + r * d / 100) };
+}
+/** Vorschau im Formular: bei welchen Kursen sich der Stufen-Alarm meldet. */
+function stufenVorschau(a) {
+  const s = stufenListe({ ...a, fein: a.fein > 0 ? a.fein : a.grob });
+  if (!s) return "";
+  const k = s.l.map((d) => kursE(s.kurs(d)));
+  const t = k.length > 12 ? [...k.slice(0, 7), "…", ...k.slice(-3)] : k;
+  return `<p class="klein" style="margin:0">${k.length} Meldungen: <b>${t.join(" · ")}</b>${k.length >= 400 ? ' · <span class="warn-t">zu viele Stufen – Schritt größer wählen</span>' : ""}</p>`;
 }
 
 /** Wert hinter einem Alarm: Name, Ticker (nur wenn Yahoo-Kurs), Kurs in Euro, Herkunft. */
@@ -3415,6 +3439,12 @@ function alarmStand(a, kurs) {
     const jetzt = (kurs / a.basis - 1) * 100;
     return { erreicht: a.prozent < 0 ? jetzt <= a.prozent + 1e-9 : jetzt >= a.prozent - 1e-9, abstand: null, bewegung: jetzt };   // 1e-9: Rundung (90/100-1 = -9,999…)
   }
+  if (a.art === "stufen") {   // 0.107
+    const s = stufenListe(a);
+    if (!s) return { erreicht: false, abstand: null };
+    const d = s.ab(kurs), n = s.l.filter((x) => d <= x + 1e-9).length;
+    return { erreicht: n === s.l.length, abstand: (a.ziel / kurs - 1) * 100, stufe: n, stufen: s.l.length };
+  }
   return { erreicht: false, abstand: null };
 }
 
@@ -3426,6 +3456,8 @@ function alarmBedingung(a, roh = false) {
   if (a.art === "ueber") return `über ${k(a.wert)}`;
   if (a.art === "zone") return `Zone ${k(Math.min(a.von, a.bis))} – ${k(Math.max(a.von, a.bis))}`;
   if (a.art === "prozent") return `${p(a.prozent)} ab ${k(a.basis)}`;
+  if (a.art === "stufen") { const q = (x) => fPct.format(x) + " %";   // 0.107
+    return `Stufen bis ${k(a.ziel)} ab ${k(a.start)}, alle ${q(a.grob)}${a.feinAb > 0 ? `, ab ${k(a.feinAb)} alle ${q(a.fein)}` : ""}`; }
   return "";
 }
 
@@ -3441,7 +3473,7 @@ function alarmZeile(a) {
   const zustand = a.an === false ? `<span class="marke-status st-ok">aus</span>`
     : st.erreicht ? `<span class="marke-status st-pruefen">erreicht</span>` : "";
   const abstand = st.bewegung != null ? `<span>bisher ${pct(st.bewegung)}</span>`
-    : st.abstand != null && !st.erreicht ? `<span>noch ${pct(st.abstand)}</span>` : "";
+    : st.abstand != null && !st.erreicht ? `<span>noch ${pct(st.abstand)}${st.stufen ? ` · Stufe ${st.stufe}/${st.stufen}` : ""}</span>` : "";
   return `
     <button class="zeile" data-alarm="${esc(a.id)}" style="grid-template-columns:minmax(0,1fr) auto">
       <span style="min-width:0"><span class="titel"><span data-kein-tr>${esc(a.name || "Alarm")}</span>${zustand}</span>
@@ -3778,6 +3810,13 @@ function alarmFormular() {
       ${feld("prozent", `<label>Bewegung in % (z. B. −10 oder 15)<input name="prozent" inputmode="decimal" value="${z(a.prozent)}" required></label>
         ${a.basis || w?.kurs != null ? `<p class="klein" style="margin:0">Gerechnet ab dem Kurs beim Speichern: <b>${kursE(a.basis || w.kurs)}</b></p>` : ""}
         <p class="klein" style="margin:0">Minus = Rückgang, Plus = Anstieg.</p>`)}
+      ${feld("stufen", `<div class="zwei"><label>Ziel € (dein Einstieg/Wunschkurs)<input name="ziel" data-alarm-feld inputmode="decimal" value="${z(a.ziel)}" required></label>
+        <label>Start € (erste Meldung)<input name="start" data-alarm-feld inputmode="decimal" value="${z(a.start)}" required></label></div>
+        <div class="zwei"><label>Schritt grob in %<input name="grob" data-alarm-feld inputmode="decimal" value="${z(a.grob ?? 0.5)}" required></label>
+        <label>Fein ab € (leer = nur grob)<input name="feinAb" data-alarm-feld inputmode="decimal" value="${z(a.feinAb)}"></label></div>
+        <label>Schritt fein in %<input name="fein" data-alarm-feld inputmode="decimal" value="${z(a.fein ?? 0.1)}"></label>
+        ${stufenVorschau(a)}
+        <p class="klein" style="margin:0">Beispiel: Ziel 100, Start 103, grob 0,5 %, fein ab 101, fein 0,1 % → Meldung bei 103 · 102,50 · 102 · 101,50 · 101 · 100,90 … 100,10 · 100. Abstand in % vom Ziel. Zwischenstufen klingeln einmal, das Ziel wie ein normaler Alarm. Gemeldet wird nur eine neue, nähere Stufe; läuft der Kurs über den Start hinaus zurück, ist der Alarm wieder scharf.</p>`)}
       <label>Ton für diesen Alarm<select name="ton">${tonOptionen(tonGueltig(a.ton), tr("wie beim Wert"))}</select></label>
       ${APP && (APP.tonProbe || APP.tonVorhoeren) ? `<button class="knopf klein" type="button" data-alarm-ton-hoeren>▶ Ton anhören</button>` : ""}
       <label class="zeile" style="grid-template-columns:minmax(0,1fr) auto;cursor:pointer;padding:0">
@@ -3795,7 +3834,7 @@ function alarmEntwurfLesen() {
   const d = new FormData(f), a = ui.alarmEntwurf;
   a.bezug = String(d.get("bezug") || ""); a.name = String(d.get("name") || "").trim(); a.art = String(d.get("art") || "unter"); a.an = !!d.get("an");
   a.ton = tonGueltig(d.get("ton"));
-  for (const k of ["wert", "von", "bis", "prozent"]) if (d.has(k)) a[k] = zahl(d.get(k));
+  for (const k of ["wert", "von", "bis", "prozent", "ziel", "start", "feinAb", "grob", "fein"]) if (d.has(k)) a[k] = zahl(d.get(k));
 }
 
 document.addEventListener("change", (e) => {
@@ -3831,14 +3870,22 @@ document.addEventListener("submit", (e) => {
       a.basis = w.kurs; a.basisBezug = a.bezug;
     }
   }
-  const sauber = { name: a.name || { unter: "Unter-Marke", ueber: "Über-Marke", zone: "Zone", prozent: "Bewegung" }[a.art], bezug: a.bezug, art: a.art, an: a.an !== false };
+  if (a.art === "stufen") {   // 0.107
+    if (!(a.ziel > 0 && a.start > 0) || a.ziel === a.start) return meldung("Bitte Ziel und Start eintragen (Start anders als Ziel).");
+    if (!(a.grob > 0)) return meldung("Bitte den groben Schritt in % eintragen, z. B. 0,5.");
+    if (a.feinAb > 0 && !(a.fein > 0)) return meldung("Bitte den feinen Schritt in % eintragen, z. B. 0,1.");
+    const s = stufenListe({ ...a, fein: a.fein > 0 ? a.fein : a.grob });
+    if (!s || s.l.length >= 400) return meldung("Zu viele Stufen – bitte einen größeren Schritt wählen.");
+  }
+  const sauber = { name: a.name || { unter: "Unter-Marke", ueber: "Über-Marke", zone: "Zone", prozent: "Bewegung", stufen: "Stufen" }[a.art], bezug: a.bezug, art: a.art, an: a.an !== false };
   if (tonGueltig(a.ton)) sauber.ton = a.ton;
   if (a.art === "unter" || a.art === "ueber") sauber.wert = a.wert;
   if (a.art === "zone") { sauber.von = Math.min(a.von, a.bis); sauber.bis = Math.max(a.von, a.bis); }
   if (a.art === "prozent") { sauber.prozent = a.prozent; sauber.basis = a.basis; sauber.basisBezug = a.basisBezug; }
+  if (a.art === "stufen") { sauber.ziel = a.ziel; sauber.start = a.start; sauber.grob = a.grob; sauber.fein = a.fein > 0 ? a.fein : a.grob; if (a.feinAb > 0) sauber.feinAb = a.feinAb; }
   const l = alarme();
   if (ui.alarm === "neu") l.push({ id: neueId("a"), erstellt: heute(), ...sauber });
-  else { const alt = l.find((x) => x.id === ui.alarm); if (alt) { for (const k of ["wert", "von", "bis", "prozent", "basis", "basisBezug", "ton"]) delete alt[k]; Object.assign(alt, sauber); } }
+  else { const alt = l.find((x) => x.id === ui.alarm); if (alt) { for (const k of ["wert", "von", "bis", "prozent", "basis", "basisBezug", "ton", "ziel", "start", "feinAb", "grob", "fein"]) delete alt[k]; Object.assign(alt, sauber); } }
   ui.alarm = null; ui.alarmEntwurf = null;
   sichern(); meldung(w.kennung ? "Alarm gespeichert." : "Alarm gespeichert – ohne Ticker/ISIN prüft ihn nur die App, kein Hintergrund-Alarm.");
   return zeichnen();
@@ -3852,6 +3899,7 @@ function alarmAlsText(a) {
   const w = alarmWert(a.bezug) || {};
   const b = a.art === "unter" ? `unter ${alarmZahlText(a.wert)}` : a.art === "ueber" ? `über ${alarmZahlText(a.wert)}`
     : a.art === "zone" ? `zone ${alarmZahlText(a.von)} bis ${alarmZahlText(a.bis)}`
+    : a.art === "stufen" ? `stufen ${alarmZahlText(a.ziel)} ab ${alarmZahlText(a.start)} schritt ${alarmZahlText(a.grob)}${a.feinAb > 0 ? ` fein ab ${alarmZahlText(a.feinAb)} schritt ${alarmZahlText(a.fein)}` : ""}`
     : `prozent ${alarmZahlText(a.prozent)}${a.basis > 0 ? " ab " + alarmZahlText(a.basis) : ""}`;
   return [w.name || "", w.ticker || "", a.name || "", b].map((x) => String(x).replace(/[|\n]/g, " ").trim()).join(" | ");
 }
@@ -3866,7 +3914,7 @@ function alarmeAusText(text, anwenden = true) {
     const t = z.split("|").map((x) => x.trim());
     if (t.length < 4) { fehler.push(`Zeile ${n + 1}: zu wenige Teile`); continue; }
     const [wert, ticker, name] = t, bed = t.slice(3).join(" ").replace(/\s+/g, " ");
-    const m = bed.match(/^(unter|über|ueber|zone|prozent|%)\s+(.+)$/i);
+    const m = bed.match(/^(unter|über|ueber|zone|prozent|stufen|%)\s+(.+)$/i);
     if (!m) { fehler.push(`Zeile ${n + 1}: Bedingung unbekannt`); continue; }
     const art = { "über": "ueber", "%": "prozent" }[m[1].toLowerCase()] || m[1].toLowerCase();
     const a = { name: name.slice(0, 40) || "Alarm", art, an: true };
@@ -3874,6 +3922,11 @@ function alarmeAusText(text, anwenden = true) {
       const zz = m[2].split(/\s+bis\s+|\s*[–—-]\s*/i).map(zahl);
       if (zz.length !== 2 || !(zz[0] > 0 && zz[1] > 0)) { fehler.push(`Zeile ${n + 1}: Zone unklar`); continue; }
       a.von = Math.min(...zz); a.bis = Math.max(...zz);
+    } else if (art === "stufen") {   // 0.107: "stufen 100 ab 103 schritt 0,5 fein ab 101 schritt 0,1"
+      const sm = m[2].match(/^([\d.,]+)\s+ab\s+([\d.,]+)\s+schritt\s+([\d.,]+)\s*%?(?:\s+fein\s+ab\s+([\d.,]+)\s+schritt\s+([\d.,]+)\s*%?)?$/i);
+      if (!sm) { fehler.push(`Zeile ${n + 1}: Stufen unklar`); continue; }
+      a.ziel = zahl(sm[1]); a.start = zahl(sm[2]); a.grob = zahl(sm[3]); a.fein = sm[5] ? zahl(sm[5]) : a.grob; if (sm[4]) a.feinAb = zahl(sm[4]);
+      if (!stufenListe(a)) { fehler.push(`Zeile ${n + 1}: Stufen unklar`); continue; }
     } else if (art === "prozent") {
       const pz = m[2].split(/\s+ab\s+/i); a.prozent = zahl(pz[0].replace("%", "")); if (pz[1]) a.basis = zahl(pz[1]);
       if (!a.prozent) { fehler.push(`Zeile ${n + 1}: Prozent fehlt`); continue; }
@@ -3899,9 +3952,9 @@ function alarmeAusText(text, anwenden = true) {
       (S.watchlist ??= []).push(nw); bezug = "w:" + nw.id; ueber++;
     }
     const x = { name: a.name, bezug, art: a.art, an: true };
-    for (const k of ["wert", "von", "bis", "prozent", "basis"]) if (a[k] != null) x[k] = a[k];
+    for (const k of ["wert", "von", "bis", "prozent", "basis", "ziel", "start", "feinAb", "grob", "fein"]) if (a[k] != null) x[k] = a[k];
     if (x.basis) x.basisBezug = bezug;
-    if (l.some((y) => y.bezug === bezug && y.art === x.art && y.name === x.name && y.wert === x.wert && y.von === x.von && y.bis === x.bis && y.prozent === x.prozent)) { doppelt++; continue; }
+    if (l.some((y) => y.bezug === bezug && y.art === x.art && y.name === x.name && y.wert === x.wert && y.von === x.von && y.bis === x.bis && y.prozent === x.prozent && y.ziel === x.ziel && y.start === x.start)) { doppelt++; continue; }
     l.push({ id: neueId("a"), erstellt: heute(), ...x }); angelegt++;
   }
   return { neu, fehler, angelegt, doppelt, ueber };
@@ -4075,6 +4128,7 @@ const WAS_NEU = {
            "👁️ Beträge aus gilt jetzt auch im Chart (graue Punkte statt Euro) und für die Stückzahl. Unter dem Chart: Zeitachse und wann Hoch und Tief waren.",
            "🕯️ Chart mit Kerzen und Volumen, neue Wochenansicht 1W, 5J zeigt Jahre, 1J Monate. Preisskala links, Einstieg lässt sich wie SL und TP mit dem Finger ziehen.",
            "💱 Neu in den Einstellungen: „Währung der Rechner“ (EUR, USD, CAD, CHF, GBP, USDT) – damit starten alle Rechner. Bei „Beträge aus + Kurse“ verbirgt der Hebel-Chart auch die Kurse."],
+  "0.108": ["🔔 Neu: Stufen-Alarm – meldet sich ab einem Startkurs und dann bei jeder Stufe näher am Ziel, erst grob (z. B. alle 0,5 %), kurz vor dem Ziel fein (z. B. alle 0,1 %).", "🎯 Zwischenstufen klingeln einmal, das Ziel wie ein normaler Alarm. Anlegen: Alarm → Art „Stufen-Alarm“."],
   "0.106": ["🕘 Kalender: Bei Quartalszahlen steht jetzt, ob sie vorbörslich, während der Börsenzeit oder nachbörslich kommen – mit Uhrzeit in deutscher Zeit (MEZ/MESZ) und New-York-Zeit.", "📞 Wenn bekannt, steht auch die Uhrzeit der Telefonkonferenz (Call) dabei; geschätzte Termine sind als „Termin geschätzt“ markiert."],
   "0.104": ["🧹 Kleinere App-Datei: Alte interne Sicherungskopien sind nicht mehr im App-Paket.", "🔒 Jede neue Version wird vor der Veröffentlichung automatisch auf private Daten geprüft."],
   "0.103": ["📊 Prozente überall: Zu jedem Betrag steht jetzt auch, wie viel Prozent das ist – in der Übersicht, im Konto, in Kalender und Gewinn-Kalender, bei der Steuer, auf der Detailseite und in allen Rechnern und Notizen (z. B. Nachkauf, Gewinnmitnahme, Tranchen, Hebel).", "🔢 Gut zu wissen: Bei „Zahlen verstecken“ werden die Prozente wie bisher mit versteckt.", "⭐ Nützliche Webseiten: stocknear steht jetzt ganz oben als Haupt-Quelle für US-Aktien und Fonds."],

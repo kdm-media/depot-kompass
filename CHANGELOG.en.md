@@ -2,6 +2,12 @@
 
 All versions are **alpha** (test phase). Newest first.
 
+## 0.108 – 12 Dec 2026 – Step alert: step by step to your entry
+- 🔔 New alert type “step alert”: it notifies from a start price and then at every step closer to your target – first in coarse steps (e.g. every 0.5 %), from a second price in fine steps (e.g. every 0.1 %).
+- 🎯 Example: target 100, start 103, coarse 0.5 % down to 101, then 0.1 % → notifications at 103 · 102.50 · 102 · 101.50 · 101 · 100.90 … 100.10 · 100. Works from above and from below.
+- 🔕 Intermediate steps ring once, the target like a normal alert. Only a new, closer step is notified – no repeats when the price jitters around a step. If the price moves back beyond the start, the alert is armed again. The form shows all steps beforehand.
+- 📤 Step alerts can be shared and pasted as text like all alerts.
+
 ## 0.106 – 12 Dec 2026 – Earnings with time of day
 - 🕘 Calendar: quarterly results now show whether they come pre-market, during market hours or after hours – with the time in German time (CET/CEST) and New York time.
 - 📞 If known, the time of the conference call is shown too; estimated dates are marked “date estimated”.
