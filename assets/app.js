@@ -315,7 +315,7 @@ function kalenderEreignisse(depotIds) {
       if (i.termine?.zahltag >= h && stueckVor(d, iid, "9999") > 1e-9)
         aus.push({ datum: i.termine.zahltag, art: "Dividende", titel: i.name || iid, id: iid, depot: dn, info: "Zahltag laut Yahoo · Höhe steht noch nicht fest" });
       if (stueckVor(d, iid, "9999") > 1e-9) {
-        for (const e of i.termine?.earnings || []) if (e >= h) aus.push({ datum: e, art: "Earnings", titel: i.name || iid, id: iid, did: id, depot: dn, info: "Quartalszahlen · antippen für Details" });
+        for (const e of i.termine?.earnings || []) if (e >= h) aus.push({ datum: e, art: "Earnings", titel: i.name || iid, id: iid, did: id, depot: dn, info: "Quartalszahlen · " + earningsZeitText(i.termine, e) + " · antippen für Details" });
         for (const e of i.termine?.earningsGewesen || []) {
           const q = earningsErgebnis(i, e);
           aus.push({ datum: e, art: "Earnings", titel: i.name || iid, id: iid, did: id, depot: dn,
@@ -341,7 +341,7 @@ function kalenderEreignisse(depotIds) {
       schonDa.add(w.ticker + "|" + e);
       const q = e < h ? earningsErgebnis(w, e) : null;
       aus.push({ datum: e, art: "Earnings", titel: w.name || w.ticker, id: w.ticker, did: "w", depot: "Watchlist",
-                 info: e >= h ? "Quartalszahlen · antippen für Details" : q ? `Ergebnis je Aktie ${fZahl.format(q.eps)}${q.erwartet != null ? " (erwartet " + fZahl.format(q.erwartet) + ")" : ""}` : "Auswertung noch nicht geladen – antippen" });
+                 info: e >= h ? "Quartalszahlen · " + earningsZeitText(w.termine, e) + " · antippen für Details" : q ? `Ergebnis je Aktie ${fZahl.format(q.eps)}${q.erwartet != null ? " (erwartet " + fZahl.format(q.erwartet) + ")" : ""}` : "Auswertung noch nicht geladen – antippen" });
     }
   }
   aus.push(...steuerTermine());
@@ -449,6 +449,25 @@ function earningsInstrument(e) {
   if (!e) return null;
   return e.did === "w" ? (S.watchlist || []).find((w) => w.ticker === e.iid) || null : S.depots[e.did]?.instrumente[e.iid] || null;
 }
+/** 0.105: Uhrzeit immer in deutscher Zeit mit Zone (MEZ/MESZ) und dazu New York – nie „Berlin“. */
+function deZeit(sek) {
+  const d = new Date(sek * 1000), f = (tz) => new Intl.DateTimeFormat("de-DE", { timeZone: tz, hour: "2-digit", minute: "2-digit" }).format(d);
+  const zone = /GMT\+2/.test(new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Berlin", timeZoneName: "short" }).format(d)) ? "MESZ" : "MEZ";
+  return `${f("Europe/Berlin")} ${zone} (${f("America/New_York")} New York)`;
+}
+/** 0.105: vorbörslich / nachbörslich / während der Börsenzeit + Call-Uhrzeit. Ohne Uhrzeit von Yahoo: „Uhrzeit offen“. */
+function earningsZeitText(t, tag) {
+  const sek = t?.earningsZeit?.[tag], call = t?.callZeit?.[tag], teile = [];
+  if (sek) {
+    const [h, m] = new Intl.DateTimeFormat("en-GB", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(sek * 1000)).split(":").map(Number);
+    const min = h * 60 + m;
+    if (min === 0) teile.push("Uhrzeit offen");
+    else teile.push(min < 570 ? "vorbörslich" : min >= 960 ? "nachbörslich" : "während der Börsenzeit", "ca. " + deZeit(sek));
+  } else teile.push("Uhrzeit offen");
+  if (call) teile.push("Call " + deZeit(call));
+  if (t?.earningsGeschaetzt) teile.push("Termin geschätzt");
+  return teile.join(" · ");
+}
 function earningsKarte() {
   const e = ui.earnings, i = earningsInstrument(e);
   if (!i) return "";
@@ -457,7 +476,7 @@ function earningsKarte() {
   const gross = (x) => x == null ? "–" : Math.abs(x) >= 1e9 ? fZahl.format(rund(x / 1e9, 2)) + " Mrd." : Math.abs(x) >= 1e6 ? fZahl.format(rund(x / 1e6, 1)) + " Mio." : fZahl.format(x);
   return `<section class="karte">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>📊 ${esc(i.name || e.iid)}</b><button class="knopf klein" data-earnings-zu="1">schließen</button></div>
-    <p class="klein" style="margin:4px 0 8px">Earnings ${datum(e.datum)}${i.termine?.stand ? " · Daten vom " + datum(i.termine.stand) : ""}</p>
+    <p class="klein" style="margin:4px 0 8px">Earnings ${datum(e.datum)} · ${esc(earningsZeitText(i.termine, e.datum))}${i.termine?.stand ? " · Daten vom " + datum(i.termine.stand) : ""}</p>
     ${!vorbei ? `<p style="margin:0">Die Zahlen kommen am ${datum(e.datum)}. Danach hier „Aktualisieren“ tippen.</p>`
       : q ? `<div class="kennzahlen">
           <div><small>Ergebnis je Aktie</small><b>${fZahl.format(q.eps)}${w}</b></div>
@@ -3923,6 +3942,10 @@ async function zusatzdaten(ticker, instrumente) {
       const tag = (x) => x?.raw ? new Date(x.raw * 1000).toISOString().slice(0, 10) : null;
       termine = {
         earnings: (r.calendarEvents?.earnings?.earningsDate || []).map(tag).filter(Boolean),
+        // 0.105: Uhrzeit des Termins und des Calls behalten (vor-/nachbörslich, Call-Uhrzeit in deutscher Zeit)
+        earningsZeit: Object.fromEntries((r.calendarEvents?.earnings?.earningsDate || []).filter((x) => x?.raw).map((x) => [tag(x), x.raw])),
+        callZeit: Object.fromEntries((r.calendarEvents?.earnings?.earningsCallDate || []).filter((x) => x?.raw).map((x) => [tag(x), x.raw])),
+        earningsGeschaetzt: !!r.calendarEvents?.earnings?.isEarningsDateEstimate,
         exDividende: tag(r.calendarEvents?.exDividendDate),
         zahltag: tag(r.calendarEvents?.dividendDate),
         quartale: (r.earningsHistory?.history || []).map((h) => ({

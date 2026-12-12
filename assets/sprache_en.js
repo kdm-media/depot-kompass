@@ -3,6 +3,9 @@
  * Neue Texte: tests/texte_sammeln.sh zeigt, was noch fehlt. Eigene Namen nicht eintragen. */
 const NB = " ";
 Object.assign(UEB.en, {
+  // 0.105 Earnings-Uhrzeit
+  "vorbörslich": "pre-market", "nachbörslich": "after hours", "während der Börsenzeit": "during market hours", "Uhrzeit offen": "time not set",
+  "Termin geschätzt": "date estimated",
   // ---------------------------------------------------------------- Leiste, Kopf, allgemein
   "Übersicht": "Overview", "Positionen": "Positions", "Position": "Position", "Kalender": "Calendar", "News": "News", "Notizen": "Notes", "KI": "AI",
   "Mehr": "More", "Mehr: Import, Einstellungen, Sicherheit": "More: import, settings, security", "Beträge ausblenden": "Hide amounts",
@@ -2282,6 +2285,9 @@ Object.assign(UEB.en, {
   "# % vom Kapital · Position ÷ Hebel · Knock-out ca. # $": "# % of capital · position ÷ leverage · knock-out approx. # $",
   "# % vom Kapital · Position ÷ Hebel": "# % of capital · position ÷ leverage",
   "⭐ Haupt-Quelle": "⭐ Main source",
+  // 0.106 Was ist neu (0.105 intern verworfen)
+  "🕘 Kalender: Bei Quartalszahlen steht jetzt, ob sie vorbörslich, während der Börsenzeit oder nachbörslich kommen – mit Uhrzeit in deutscher Zeit (MEZ/MESZ) und New-York-Zeit.": "🕘 Calendar: quarterly results now show whether they come pre-market, during market hours or after hours – with the time in German time (CET/CEST) and New York time.",
+  "📞 Wenn bekannt, steht auch die Uhrzeit der Telefonkonferenz (Call) dabei; geschätzte Termine sind als „Termin geschätzt“ markiert.": "📞 If known, the time of the conference call is shown too; estimated dates are marked “date estimated”.",
   // 0.104 Was ist neu
   "🧹 Kleinere App-Datei: Alte interne Sicherungskopien sind nicht mehr im App-Paket.": "🧹 Smaller app file: old internal backup copies are no longer inside the app package.",
   "🔒 Jede neue Version wird vor der Veröffentlichung automatisch auf private Daten geprüft.": "🔒 Every new version is automatically checked for private data before it is released.",
@@ -2291,4 +2297,17 @@ Object.assign(UEB.en, {
   "⭐ Nützliche Webseiten: stocknear steht jetzt ganz oben als Haupt-Quelle für US-Aktien und Fonds.": "⭐ Useful websites: stocknear is now at the top as the main source for US stocks and funds.",
   "US-Aktien und Fonds: Kurse, Bilanzen, Kennzahlen, Analysten, Earnings, Screener, Optionsdaten": "US stocks and funds: prices, financials, key figures, analysts, earnings, screener, options data",
   "stocknear": "stocknear",
+  "📺 Lernen &amp; Börsen-TV": "📺 Learning &amp; market TV",
+  "📺 Lernen & Börsen-TV": "📺 Learning & market TV",
+  "Finanzfluss": "Finanzfluss", "Markus Koch": "Markus Koch",
+  "Finanzfluss – Rechner": "Finanzfluss – calculators",
+  "Rechner und Tools für die eigene Finanzplanung, z. B. Altersvorsorgedepot (AVD)": "Calculators and tools for your own financial planning, e.g. the German retirement account (AVD)",
+  "Finanzfluss auf YouTube": "Finanzfluss on YouTube",
+  "Leicht verständlich erklärt – gerade wenn sich Gesetze ändern": "Easy to understand – especially when laws change",
+  "Markus Koch – Wall Street": "Markus Koch – Wall Street",
+  "Tägliches Börsenprogramm: Opening Bell Mo–Fr, Closing Bell Mo–Do": "Daily market show: Opening Bell Mon–Fri, Closing Bell Mon–Thu",
+  "Für die ganz wilden und ausgefallenen Ideen – mit Humor lesen, nicht nachmachen": "For the really wild ideas – read with humour, don't copy",
+  "– Rechner, Tools und YouTube-Videos zur eigenen Finanzplanung; bei Gesetzesänderungen vertrauen wir auf diese Expertise.": "– calculators, tools and YouTube videos for your own financial planning; when laws change we trust this expertise.",
+  "– das tägliche Börsenprogramm mit Opening Bell (Mo–Fr) und Closing Bell (Mo–Do).": "– the daily market show with Opening Bell (Mon–Fri) and Closing Bell (Mon–Thu).",
+  "– Daten, Orderflow (Premium) und Kalender; Haupt-Quelle für US-Aktien und Fonds.": "– data, order flow (premium) and calendars; main source for US stocks and funds.",
 });

@@ -2,6 +2,11 @@
 
 Alle Versionen sind **Alpha** (Testphase). Neueste oben.
 
+## 0.106 – 12.12.2026 – Earnings mit Uhrzeit
+- 🕘 Kalender: Bei Quartalszahlen steht jetzt, ob sie vorbörslich, während der Börsenzeit oder nachbörslich kommen – mit Uhrzeit in deutscher Zeit (MEZ/MESZ) und New-York-Zeit.
+- 📞 Wenn bekannt, steht auch die Uhrzeit der Telefonkonferenz (Call) dabei; geschätzte Termine sind als „Termin geschätzt“ markiert.
+- ℹ️ Die Uhrzeit kommt beim nächsten Aktualisieren der Kurse dazu.
+
 ## 0.104 – 12.12.2026 – Aufgeräumtes Paket, Sicherheits-Prüfung beim Bau
 - 🧹 Kleinere App-Datei: Alte interne Sicherungskopien sind nicht mehr im App-Paket.
 - 🔒 Jede neue Version wird vor der Veröffentlichung automatisch auf private Daten geprüft.

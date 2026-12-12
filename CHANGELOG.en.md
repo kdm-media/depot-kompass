@@ -2,6 +2,11 @@
 
 All versions are **alpha** (test phase). Newest first.
 
+## 0.106 – 12 Dec 2026 – Earnings with time of day
+- 🕘 Calendar: quarterly results now show whether they come pre-market, during market hours or after hours – with the time in German time (CET/CEST) and New York time.
+- 📞 If known, the time of the conference call is shown too; estimated dates are marked “date estimated”.
+- ℹ️ The time appears after the next price update.
+
 ## 0.104 – 12 Dec 2026 – Cleaned-up package, privacy check at build time
 - 🧹 Smaller app file: old internal backup copies are no longer inside the app package.
 - 🔒 Every new version is automatically checked for private data before it is released.

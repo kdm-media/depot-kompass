@@ -3155,6 +3155,9 @@ const TEAM = [
 const INSPIRATION = [
   ["r/mauerstrassenwetten", "(Reddit) – danke für Ideen, Diskussionen und die Erinnerung, dass zu jedem Depot auch Verluste und Risiko gehören."],
   ["Claude (Anthropic)", "– Inspirationsquelle und Coding-Helfer bei der Entwicklung."],
+  ["Finanzfluss", "– Rechner, Tools und YouTube-Videos zur eigenen Finanzplanung; bei Gesetzesänderungen vertrauen wir auf diese Expertise."],
+  ["Markus Koch", "– das tägliche Börsenprogramm mit Opening Bell (Mo–Fr) und Closing Bell (Mo–Do)."],
+  ["stocknear", "– Daten, Orderflow (Premium) und Kalender; Haupt-Quelle für US-Aktien und Fonds."],
 ];
 const creditsZeilen = (liste) => liste.map(([name, text], k) => `<p class="klein"${k ? "" : ' style="margin-top:0"'}><b>${name}</b> ${text}</p>`).join("\n      ");
 function unterstuetzenSeite() {
@@ -3202,6 +3205,12 @@ const WEBSEITEN = [
   // 0.103 (Wunsch 11.12.2026): stocknear als Haupt-Quelle ganz oben - nur als Link
   ["⭐ Haupt-Quelle", [
     ["stocknear", "https://stocknear.com/de", "US-Aktien und Fonds: Kurse, Bilanzen, Kennzahlen, Analysten, Earnings, Screener, Optionsdaten"]]],
+  // 12.12.2026 (Wunsch Projektinhaber): Credits / nützliche Tools – gleiche Liste wie im Chart Analyst (CREDITS.md). Krypto-Quellen folgen.
+  ["📺 Lernen &amp; Börsen-TV", [
+    ["Finanzfluss – Rechner", "https://www.finanzfluss.de/rechner/", "Rechner und Tools für die eigene Finanzplanung, z. B. Altersvorsorgedepot (AVD)"],
+    ["Finanzfluss auf YouTube", "https://www.youtube.com/@Finanzfluss", "Leicht verständlich erklärt – gerade wenn sich Gesetze ändern"],
+    ["Markus Koch – Wall Street", "https://www.youtube.com/@MarkusKochWallStreet", "Tägliches Börsenprogramm: Opening Bell Mo–Fr, Closing Bell Mo–Do"],
+    ["r/mauerstrassenwetten", "https://www.reddit.com/r/mauerstrassenwetten/", "Für die ganz wilden und ausgefallenen Ideen – mit Humor lesen, nicht nachmachen"]]],
   ["🗺️ Heatmaps &amp; Charts", [
     ["Finviz", "https://finviz.com/map.ashx", "Heatmap des US-Aktienmarkts (S&amp;P 500) nach Branchen"],
     ["TradingView", "https://www.tradingview.com", "Charts mit Indikatoren für Aktien, ETFs, Krypto"],
@@ -4066,6 +4075,7 @@ const WAS_NEU = {
            "👁️ Beträge aus gilt jetzt auch im Chart (graue Punkte statt Euro) und für die Stückzahl. Unter dem Chart: Zeitachse und wann Hoch und Tief waren.",
            "🕯️ Chart mit Kerzen und Volumen, neue Wochenansicht 1W, 5J zeigt Jahre, 1J Monate. Preisskala links, Einstieg lässt sich wie SL und TP mit dem Finger ziehen.",
            "💱 Neu in den Einstellungen: „Währung der Rechner“ (EUR, USD, CAD, CHF, GBP, USDT) – damit starten alle Rechner. Bei „Beträge aus + Kurse“ verbirgt der Hebel-Chart auch die Kurse."],
+  "0.106": ["🕘 Kalender: Bei Quartalszahlen steht jetzt, ob sie vorbörslich, während der Börsenzeit oder nachbörslich kommen – mit Uhrzeit in deutscher Zeit (MEZ/MESZ) und New-York-Zeit.", "📞 Wenn bekannt, steht auch die Uhrzeit der Telefonkonferenz (Call) dabei; geschätzte Termine sind als „Termin geschätzt“ markiert."],
   "0.104": ["🧹 Kleinere App-Datei: Alte interne Sicherungskopien sind nicht mehr im App-Paket.", "🔒 Jede neue Version wird vor der Veröffentlichung automatisch auf private Daten geprüft."],
   "0.103": ["📊 Prozente überall: Zu jedem Betrag steht jetzt auch, wie viel Prozent das ist – in der Übersicht, im Konto, in Kalender und Gewinn-Kalender, bei der Steuer, auf der Detailseite und in allen Rechnern und Notizen (z. B. Nachkauf, Gewinnmitnahme, Tranchen, Hebel).", "🔢 Gut zu wissen: Bei „Zahlen verstecken“ werden die Prozente wie bisher mit versteckt.", "⭐ Nützliche Webseiten: stocknear steht jetzt ganz oben als Haupt-Quelle für US-Aktien und Fonds."],
   "0.102": ["⏱️ Benachrichtigungen: Kurse und Alarme jetzt auf Wunsch alle 1, 5, 15, 30 oder 45 Minuten prüfen (bisher frühestens stündlich). Bei 1 und 5 Minuten zeigt die App einen Hinweis zu Datenvolumen und Akku.", "📰 Schlagzeilen haben einen eigenen Takt – direkt unter News einstellbar. Sie brauchen viel mehr Daten als Kurse.", "🎵 Eigene Alarm-Töne: neben MP3 auch WAV, M4A, OGG – bis 8 MB.", "📤 Teilen aus Signal und anderen Apps: Depot-Kompass taucht jetzt bei allen Dateien in der Teilen-Liste auf.", "🔁 Alarm-Ton in Schleife: Kurze Töne (z. B. 1 Sekunde Sirene) wiederholen sich, bis du „Alarm aus“ drückst, die Meldung wegwischst oder öffnest – höchstens 5 Minuten. Abschaltbar in den Alarm-Einstellungen.", "📈 Alarm antippen öffnet direkt den Chart des Werts und holt die aktuellen Kurse.", "🗂️ „Mehr“ neu sortiert: oben Depots, Buchungen, Steuer, Sachwerte, Benachrichtigungen, API-Schlüssel, Broker – unten Fehler melden und Credits."],
