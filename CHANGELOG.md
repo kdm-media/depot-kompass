@@ -2,6 +2,11 @@
 
 Alle Versionen sind **Alpha** (Testphase). Neueste oben.
 
+## 0.115 – 13.12.2026 – Realisierte Verluste, Max. Drawdown, Realisiert in % auf den Einstand
+- 📉 Realisierte Verluste sind jetzt sichtbar: Die Kachel „Realisiert“ zeigt unter dem Ergebnis die Summe aller Verlust-Verkäufe – in Euro und in % auf den Einstand.
+- 📊 Neu unter dem Wertverlauf: „Max. Drawdown“ – der größte Rückgang im gewählten Zeitraum, in Euro und in %. Ein- und Auszahlungen sind herausgerechnet.
+- 📊 Realisiert zeigt jetzt „% auf den Einstand“ – wie die Dividenden, damit beide Prozentzahlen vergleichbar sind. Bisher stand dort die Rendite auf den verkauften Einstand, die bei viel Daytrading winzig ausfiel.
+
 ## 0.113 – 13.12.2026 – „Was ist neu“ nur mit den großen Punkten
 - ✨ „Was ist neu“ aufgeräumt: Nach einem Update zeigt diese Karte nur noch die großen Punkte der neuen Version – alle Details stehen auf der Webseite unter „Änderungen“.
 

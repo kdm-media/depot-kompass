@@ -3,6 +3,15 @@
  * Neue Texte: tests/texte_sammeln.sh zeigt, was noch fehlt. Eigene Namen nicht eintragen. */
 const NB = " ";
 Object.assign(UEB.en, {
+  // 0.115 Verluste, Max. Drawdown, Realisiert in % auf den Einstand
+  "📉 Realisierte Verluste sind jetzt sichtbar: Die Kachel „Realisiert“ zeigt unter dem Ergebnis die Summe aller Verlust-Verkäufe – in Euro und in % auf den Einstand.": "📉 Realised losses are now visible: the “Realised” tile shows the total of all losing sales below the result – in euros and in % on cost basis.",
+  "📊 Neu unter dem Wertverlauf: „Max. Drawdown“ – der größte Rückgang im gewählten Zeitraum, in Euro und in %. Ein- und Auszahlungen sind herausgerechnet.": "📊 New below the performance chart: “Max. drawdown” – the largest decline in the selected period, in euros and in %. Deposits and withdrawals are excluded.",
+  "📉 Realisierte Verluste und Max. Drawdown – in € und %": "📉 Realised losses and max. drawdown – in € and %",
+  "Max. Drawdown": "Max. drawdown",
+  "Verluste": "Losses",
+  "📊 Realisiert zeigt jetzt „% auf den Einstand“ – wie die Dividenden, damit beide Prozentzahlen vergleichbar sind. Bisher stand dort die Rendite auf den verkauften Einstand, die bei viel Daytrading winzig ausfiel.": "📊 Realised now shows “% on cost basis” – like dividends, so both percentages are comparable. Previously it showed the return on the sold cost basis, which was tiny with lots of day trading.",
+  "📊 Realisiert jetzt in % auf den Einstand – wie die Dividenden": "📊 Realised now in % on cost basis – like dividends",
+  "# % auf verkauften Einstand": "# % on sold cost basis",
   // 0.113 „Was ist neu“ nur große Punkte
   "✨ „Was ist neu“ aufgeräumt: Nach einem Update zeigt diese Karte nur noch die großen Punkte der neuen Version – alle Details stehen auf der Webseite unter „Änderungen“.": "✨ “What’s new” tidied up: after an update this card now shows only the big points of the new version – all details are on the website under “Changes”.",
   "✨ „Was ist neu“ zeigt nur noch die großen Punkte – Details auf der Webseite": "✨ “What’s new” now shows only the big points – details on the website",

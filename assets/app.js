@@ -124,7 +124,7 @@ function bestand() {
     if (KONTO_TYPEN.has(b.typ)) continue;
     const key = b.instrument + "|" + (b.konto || "");
     const p = pos[key] ??= { instrument: b.instrument, konto: b.konto || "", stueck: 0, einstand: 0,
-                             realisiert: 0, dividenden: 0, kosten: 0, realEin: 0 };
+                             realisiert: 0, dividenden: 0, kosten: 0, realEin: 0, realVerl: 0 };
     const st = +b.stueck || 0, gebuehr = +b.gebuehr || 0, steuer = +b.steuer || 0;
     if (b.typ === "kauf") {
       p.stueck += st; p.einstand += st * (+b.kurs || 0) + gebuehr; p.kosten += gebuehr;
@@ -136,7 +136,7 @@ function bestand() {
       const menge = Math.min(st, Math.max(0, p.stueck));
       const anteil = p.stueck > 0 ? menge / p.stueck : 0;
       const abgang = p.einstand * anteil;
-      if (b.typ === "verkauf") { p.realisiert += menge * (+b.kurs || 0) - gebuehr - steuer - abgang; p.realEin += abgang; }   // 0.103: Bezug fuer Realisiert in %
+      if (b.typ === "verkauf") { const erg = menge * (+b.kurs || 0) - gebuehr - steuer - abgang; p.realisiert += erg; p.realEin += abgang; if (erg < 0) p.realVerl += erg; }   // 0.115: Verluste getrennt   // 0.103: Bezug fuer Realisiert in %
       if (st - menge > 1e-9) (p.ueber ??= []).push({ datum: b.datum, stueck: st - menge });
       p.einstand -= abgang; p.stueck -= menge; p.kosten += gebuehr;
       if (Math.abs(p.stueck) < 1e-9) { p.stueck = 0; p.einstand = 0; }
@@ -1072,6 +1072,13 @@ function einsatzChart(depotIds) {
   }
 }
 
+/** 0.115: Max. Drawdown. ddP = größter Rückgang des Index vom Hoch (Anteil 0–1, Ein-/Auszahlungen herausgerechnet),
+ *  ddE = größter Rückgang des Gewinns (Wert − Eingesetzt) vom Hoch in Euro. */
+function maxDrawdown(index, wert, einsatz) {
+  let spI = -Infinity, ddP = 0, spG = -Infinity, ddE = 0;
+  index.forEach((x, k) => { spI = Math.max(spI, x); if (spI > 0) ddP = Math.max(ddP, (spI - x) / spI); const gk = (wert[k] || 0) - (einsatz[k] || 0); spG = Math.max(spG, gk); ddE = Math.max(ddE, spG - gk); });
+  return { ddP, ddE };
+}
 function verlaufWertChart(v, ersterIndex) {
   const r = v.gesamt, n = r.wert.length, z = ui.wertZeitraum || "alle";
   // Zeitraum in Wochen (Wochenwerte: 1W = Anfang und Ende der letzten Woche)
@@ -1087,6 +1094,8 @@ function verlaufWertChart(v, ersterIndex) {
   const min = Math.min(...alleWerte), max = Math.max(...alleWerte), sp = max - min || 1;
   const pkt = (l) => l.map((x, k) => `${(k / (l.length - 1) * B).toFixed(1)},${(H - 4 - (x - min) / sp * (H - 8)).toFixed(1)}`).join(" ");
   const e = r.einsatz.slice(ab);
+  // 0.115: Max. Drawdown im Zeitraum – % aus dem Index (Ein-/Auszahlungen herausgerechnet), € als größter Rückgang des Gewinns (Wert − Eingesetzt)
+  const { ddP, ddE } = maxDrawdown(r.index.slice(ab), w, e);
   const gewinn = (w.at(-1) - w[0]) - (e.at(-1) - e[0]), rendite = (r.index.at(-1) / r.index[ab] - 1) * 100;
   const gesamtGewinn = r.wert.at(-1) - r.einsatz.at(-1);
   return `
@@ -1103,10 +1112,11 @@ function verlaufWertChart(v, ersterIndex) {
       ${einzeln ? `<div class="legende">${linien.map((l) => `<span><i style="background:${l.farbe}"></i>${esc(l.name)} <b class="${vz(l.werte.at(-1))}-t">${pct(l.werte.at(-1))}</b></span>`).join("")}</div>` : ""}
       <div class="reiter zeitraum" style="margin:4px 0 0">${Object.entries(ZEITRAEUME).map(([k, [t]]) =>
         `<button data-wertzeitraum="${k}" class="${z === k ? "aktiv" : ""}">${t}</button>`).join("")}</div>
-      <div class="kennzahlen">
+      <div class="kennzahlen vier">
         <div><small>Eingesetzt</small><b>${eur(r.einsatz.at(-1), true)}</b>${pzK(r.einsatz.at(-1) > 0 ? ant(100) : "")}</div>
         <div><small>Gewinn gesamt</small><b class="${vz(gesamtGewinn)}-t">${eurVz0(gesamtGewinn)}</b><small>${pct(r.einsatz.at(-1) ? gesamtGewinn / r.einsatz.at(-1) * 100 : null)}</small></div>
         <div><small>Im Zeitraum</small><b class="${vz(gewinn)}-t">${eurVz0(gewinn)}</b><small>${pct(rendite)}</small></div>
+        <div class="dd"><small>${tr("Max. Drawdown")}</small><b class="${ddE > 0 ? "minus-t" : ""}">${eurVz0(-ddE)}</b><small>${ddP > 0 ? pct(-ddP * 100) : pct(0)}</small></div>
       </div>
       <p class="klein" style="margin:4px 0 0">${einzeln ? "Jedes Depot in % seit Beginn des Zeitraums (Ein-/Auszahlungen herausgerechnet)." : "Gesamtwert aller Depots (ohne Sachwerte)."}${v.ausBuchungen ? " Offline aus deinen Kauf-/Verkaufskursen." : ""}</p>
     </div>`;
@@ -1329,6 +1339,11 @@ const antVon = (t, g) => t == null || !isFinite(t) || !(g > 0) ? "–" : ant(t /
 const pctVon = (t, g) => t == null || !isFinite(t) || !(g > 0) ? "–" : pct(t / g * 100);
 const pctAbst = (k, b) => k > 0 && b > 0 ? pct((k / b - 1) * 100) : "–";
 /** kleine Prozentzeile unter einer Kennzahl */
+// 0.114: Realisiert in % auf den Einstand (wie Dividenden) – bisher auf den verkauften Einstand, das war bei viel Daytrading winzig (z. B. 0,2 %).
+// Ohne Bestand (alles verkauft): Bezug = verkaufter Einstand.
+const realPz = (r, est, rEin) => est > 0 ? pzK(pctVon(r, est), "auf den Einstand") : pzK(pctVon(r, rEin), "auf verkauften Einstand");
+// 0.115: realisierte Verluste als eigene Zeile in der Kachel „Realisiert“ (Betrag + % auf den Einstand)
+const verlZeile = (v, est) => v < 0 ? `<small class="minus-t"><span>${tr("Verluste")}</span> <span>${eurVz0(v)}${est > 0 ? " · " + pct(v / est * 100) : ""}</span></small>` : "";
 const pzK = (s, zusatz = "") => s && s !== "–" ? `<small>${s}${zusatz ? " " + zusatz : ""}</small>` : "";
 /** Kurs je Stueck (Ø Kaufkurs, aktueller Kurs) - verraet keine Positionsgroesse. */
 const kursE = (x) => verstecktAuch("kurse") ? ZU : x == null || isNaN(x) ? "–" : fGeld(x);
@@ -1459,13 +1474,13 @@ document.addEventListener("touchend", (e) => {
 
 function gesamtDaten() {
   const ids = eigeneDepots(), je = {}, proDepot = [], ueber = [], vorher = D;
-  let cashSumme = 0, real = 0, div = 0, realEin = 0;
+  let cashSumme = 0, real = 0, div = 0, realEin = 0, realVerl = 0;
   try {
     for (const id of ids) {
       D = S.depots[id];
       const { liste, summe } = positionen(), c = cash();
       const b = Object.values(bestand());
-      real += b.reduce((a, x) => a + x.realisiert, 0); div += b.reduce((a, x) => a + x.dividenden, 0); realEin += b.reduce((a, x) => a + (x.realEin || 0), 0);
+      real += b.reduce((a, x) => a + x.realisiert, 0); div += b.reduce((a, x) => a + x.dividenden, 0); realEin += b.reduce((a, x) => a + (x.realEin || 0), 0); realVerl += b.reduce((a, x) => a + (x.realVerl || 0), 0);
       for (const x of b.filter((y) => y.ueber)) ueber.push(`${(D.instrumente[x.instrument] || {}).name || x.instrument} (${D.name})`);
       cashSumme += c ? c.betrag : 0;
       proDepot.push({ id, name: D.name, wert: summe + (c ? c.betrag : 0), summe, einstand: liste.reduce((a, x) => a + x.einstand, 0) });
@@ -1478,7 +1493,7 @@ function gesamtDaten() {
   const liste = Object.values(je), summe = liste.reduce((a, x) => a + x.wert, 0);
   for (const x of liste) { x.gewicht = summe ? x.wert / summe * 100 : 0; x.gv = x.wert - x.einstand; x.gvPct = x.einstand ? (x.wert / x.einstand - 1) * 100 : null; }
   const sach = !ui.person && typeof sachwerteSumme === "function" ? sachwerteSumme() : 0;   // Sachwerte = Haushalt
-  return { ids, liste, summe, cash: cashSumme, sach, real, realEin, div, proDepot, ueber, einstand: liste.reduce((a, x) => a + x.einstand, 0),
+  return { ids, liste, summe, cash: cashSumme, sach, real, realEin, realVerl, div, proDepot, ueber, einstand: liste.reduce((a, x) => a + x.einstand, 0),
            gesamt: summe + cashSumme + sach };
 }
 
@@ -1507,7 +1522,7 @@ function gesamtUebersicht() {
         <div><small>Cash${g.gesamt ? " · " + ant(g.cash / g.gesamt * 100) : ""}</small><b>${eur(g.cash, true)}</b></div>
         <div><small>Sachwerte</small><b>${g.sach ? eur(g.sach, true) : "–"}</b>${g.sach ? pzK(antVon(g.sach, g.gesamt)) : ""}</div>
         <div><small>Einstand</small><b>${eur(g.einstand, true)}</b>${pzK(antVon(g.einstand, g.gesamt), "vom Vermögen")}</div>
-        <div><small>Realisiert</small><b class="${vz(g.real)}-t">${eur(g.real, true)}</b>${pzK(pctVon(g.real, g.realEin))}</div>
+        <div><small>Realisiert</small><b class="${vz(g.real)}-t">${eur(g.real, true)}</b>${realPz(g.real, g.einstand, g.realEin)}${verlZeile(g.realVerl, g.einstand)}</div>
         <div><small>Dividenden</small><b>${eur(g.div, true)}</b>${pzK(antVon(g.div, g.einstand), "auf den Einstand")}</div>
       </div>
       <div class="klein">${standText()}</div>
@@ -1601,7 +1616,7 @@ function uebersicht() {
     </section>`;
   const einstand = liste.reduce((s, p) => s + p.einstand, 0);
   const gv = summe - einstand;
-  const real = Object.values(bestand()).reduce((s, p) => s + p.realisiert, 0), realEin = Object.values(bestand()).reduce((s, p) => s + (p.realEin || 0), 0);
+  const real = Object.values(bestand()).reduce((s, p) => s + p.realisiert, 0), realEin = Object.values(bestand()).reduce((s, p) => s + (p.realEin || 0), 0), realVerl = Object.values(bestand()).reduce((s, p) => s + (p.realVerl || 0), 0);
   const div = Object.values(bestand()).reduce((s, p) => s + p.dividenden, 0);
   const ohneKurs = liste.filter((p) => p.ohneKurs).length;
   const ueber = Object.values(bestand()).filter((p) => p.ueber);
@@ -1618,7 +1633,7 @@ function uebersicht() {
         <div><small>Depotwert</small><b>${eur(summe, true)}</b>${pzK(antVon(summe, v.gesamt))}</div>
         <div><small>Cash${v.cash && v.gesamt ? " · " + ant(v.cash.betrag / v.gesamt * 100) : ""}</small><b>${v.cash ? eur(v.cash.betrag, true) : "–"}</b></div>
         <div><small>Einstand</small><b>${eur(einstand, true)}</b>${pzK(antVon(einstand, v.gesamt), "vom Vermögen")}</div>
-        <div><small>Realisiert</small><b class="${vz(real)}-t">${eur(real, true)}</b>${pzK(pctVon(real, realEin))}</div>
+        <div><small>Realisiert</small><b class="${vz(real)}-t">${eur(real, true)}</b>${realPz(real, einstand, realEin)}${verlZeile(realVerl, einstand)}</div>
         <div><small>Dividenden</small><b>${eur(div, true)}</b>${pzK(antVon(div, einstand), "auf den Einstand")}</div>
         <div><small>Positionen</small><b>${liste.length}</b></div>
       </div>

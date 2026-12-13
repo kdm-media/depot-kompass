@@ -1616,7 +1616,10 @@ async function neu0103Test() {
   const real = gd ? gd.real : b.reduce((s, p) => s + p.realisiert, 0), realEin = gd ? gd.realEin : b.reduce((s, p) => s + (p.realEin || 0), 0);
   const realEinD = b.reduce((s, p) => s + (p.realEin || 0), 0);
   const kr = kachel("Realisiert");
-  if (realEin > 0) pruefe(kr && kr.textContent.includes(pct(real / realEin * 100)), `Realisiert %: ${kr?.textContent} soll ${pct(real / realEin * 100)}`);
+  // 0.114: Bezug = Einstand (wie Dividenden); ohne Bestand der verkaufte Einstand
+  const estR = gd ? gd.einstand : b.reduce((s, p) => s + p.einstand, 0);
+  const sollR = estR > 0 ? pct(real / estR * 100) + " auf den Einstand" : realEin > 0 ? pct(real / realEin * 100) + " auf verkauften Einstand" : null;
+  if (sollR) pruefe(kr && kr.textContent.replace(/\u00a0/g, " ").includes(sollR.replace(/\u00a0/g, " ")), `Realisiert %: ${kr?.textContent} soll ${sollR}`);
   // Einstand der Verkaeufe unabhaengig aus den Buchungen (Durchschnittseinstand je Instrument+Konto)
   { const pos = {}; let ein = 0;
     for (const x of [...D.buchungen].sort((a, c) => (a.datum || "").localeCompare(c.datum || "") || a.nr - c.nr)) {
@@ -1658,6 +1661,44 @@ async function neu0103Test() {
   return f;
 }
 
+// 0.115 (Wunsch 13.12.2026): realisierte Verluste in der Kachel „Realisiert“ + Max. Drawdown unter dem Wertverlauf.
+// Sollwerte Drawdown: Python/Decimal (Testreihe erfunden, nur Rechenprüfung): ddP 0,2 · ddE 220. Verluste: aus den Testdateien unabhängig nachgerechnet.
+async function neu0115Test() {
+  const f = [], pruefe = (ok, t) => { if (!ok) f.push(t); };
+  const dd = maxDrawdown([100, 110, 99, 104, 88, 120, 114], [1000, 1100, 1490, 1540, 1380, 1800, 1710], [1000, 1000, 1500, 1500, 1500, 1500, 1500]);
+  pruefe(Math.abs(dd.ddP - 0.2) < 1e-12 && Math.abs(dd.ddE - 220) < 1e-9, `Drawdown ${dd.ddP} / ${dd.ddE} soll 0,2 / 220`);
+  const flach = maxDrawdown([100, 101, 102], [10, 11, 12], [10, 10, 10]);
+  pruefe(flach.ddP === 0 && flach.ddE === 0, "Drawdown ohne Rückgang nicht 0");
+  await beispielStand(); ui.einfuehrung = null; ui.verdeckt = false; zeige("uebersicht");
+  const kachel = (titel) => [...document.querySelectorAll("#inhalt .kennzahlen > div")].find((d) => d.querySelector("small")?.textContent.trim().startsWith(titel));
+  const gesamtSicht = !!kachel("Wertpapiere"), ids = gesamtSicht ? eigeneDepots() : [S.aktiv], vorher = D;
+  // unabhängig: je Verkauf Ergebnis aus Durchschnittseinstand, negative summieren
+  let verl = 0, n = 0;
+  for (const id of ids) { D = S.depots[id]; const pos = {};
+    for (const x of [...D.buchungen].sort((a, c) => (a.datum || "").localeCompare(c.datum || "") || a.nr - c.nr)) {
+      if (KONTO_TYPEN.has(x.typ)) continue;
+      const p = pos[x.instrument + "|" + (x.konto || "")] ??= { st: 0, ein: 0 }, st = +x.stueck || 0;
+      if (x.typ === "kauf") { p.st += st; p.ein += st * (+x.kurs || 0) + (+x.gebuehr || 0); }
+      else if (x.typ === "einbuchung") { p.st += st; p.ein += x.einstand != null ? +x.einstand : st * (+x.kurs || 0); }
+      else if (x.typ === "verkauf" || x.typ === "ausbuchung") { const m = Math.min(st, Math.max(0, p.st)), ab = p.st > 0 ? p.ein * m / p.st : 0;
+        if (x.typ === "verkauf") { const erg = m * (+x.kurs || 0) - (+x.gebuehr || 0) - (+x.steuer || 0) - ab; if (erg < 0) { verl += erg; n++; } }
+        p.ein -= ab; p.st -= m; if (Math.abs(p.st) < 1e-9) { p.st = 0; p.ein = 0; } }
+    } }
+  D = vorher;
+  const appVerl = gesamtSicht ? gesamtDaten().realVerl : Object.values(bestand()).reduce((s, p) => s + (p.realVerl || 0), 0);
+  pruefe(Math.abs(appVerl - verl) < 0.01, `Verluste App ${appVerl} ≠ nachgerechnet ${verl}`);
+  pruefe(n > 0, "Testdaten ohne Verlust-Verkauf – Verluste-Zeile ungeprüft");
+  const kr = kachel("Realisiert");
+  if (verl < 0) pruefe(kr && kr.textContent.includes("Verluste") && kr.textContent.includes(eurVz0(verl)), `Kachel Realisiert ohne Verluste ${eurVz0(verl)}: ${kr?.textContent}`);
+  // Max. Drawdown-Kachel, sobald der Wertverlauf gezeigt wird
+  const ddK = kachel("Max. Drawdown");
+  if (document.querySelector("#inhalt .kennzahlen.vier")) pruefe(ddK && /%/.test(ddK.textContent) && /€/.test(ddK.textContent), "Wertverlauf ohne Max. Drawdown in € und %: " + ddK?.textContent);
+  // verdeckt: Verluste-Betrag weg
+  S.einstellungen.verstecken = "alles"; ui.verdeckt = true; zeige("uebersicht");
+  const kv = kachel("Realisiert"); if (verl < 0) pruefe(kv && !/\d €/.test(kv.textContent), "verdeckt: Verluste-Betrag sichtbar: " + kv?.textContent);
+  ui.verdeckt = false; S.einstellungen.verstecken = "betraege";
+  return f;
+}
 async function neu0102Test() {
   const f = [], txt = () => document.getElementById("inhalt").textContent;
   const pruefe = (ok, t) => { if (!ok) f.push(t); };
@@ -3350,6 +3391,9 @@ async function seitePruefen(q) {
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "screenshot") {
       const f = await screenshotTest();
+      text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
+    } else if (q.get("modus") === "neu0115") {
+      const f = await neu0115Test();
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "neu0103") {
       const f = await neu0103Test();
