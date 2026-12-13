@@ -2,6 +2,9 @@
 
 Alle Versionen sind **Alpha** (Testphase). Neueste oben.
 
+## 0.113 – 13.12.2026 – „Was ist neu“ nur mit den großen Punkten
+- ✨ „Was ist neu“ aufgeräumt: Nach einem Update zeigt diese Karte nur noch die großen Punkte der neuen Version – alle Details stehen auf der Webseite unter „Änderungen“.
+
 ## 0.112 – 13.12.2026 – Charts Kerzen/Linie, Hyperliquid je Coin, Dollar-Alarme, Bild als Notiz, Wochenend-Korrektur
 - 🕯️ Charts: Kerzen oder Linie frei wählbar – die Wahl gilt für alle Kurs-Charts und bleibt gemerkt. Die Linie gibt es jetzt in jedem Takt (15m, 1h, 4h, 1D), auch 1J und 5J zeigen Kerzen (gebündelt zu Wochen bzw. 4 Wochen). Geladene Kurse frischen sich beim Anzeigen selbst auf (Intraday nach 2 Minuten, Tageskurse nach 15 Minuten), mit „Stand hh:mm“ unter dem Chart.
 - 🎯 Hyperliquid je Coin: Der Hebel-Rechner nimmt die Wartungsmarge des Coins (halbe Anfangsmarge beim höchsten Hebel) – BTC bis 40× (1,25 %), ETH 25× (2 %), SOL und XRP 20× (2,5 %), HYPE und viele andere 10× (5 %), Stand 13.12.2026. Bisher galten für alle 2,5 %.

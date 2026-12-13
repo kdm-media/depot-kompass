@@ -2,6 +2,9 @@
 
 All versions are **alpha** (test phase). Newest first.
 
+## 0.113 – 13 Dec 2026 – “What’s new” with the big points only
+- ✨ “What’s new” tidied up: after an update this card now shows only the big points of the new version – all details are on the website under “Changes”.
+
 ## 0.112 – 13 Dec 2026 – Candle/line charts, Hyperliquid per coin, dollar alerts, image as note, weekend fix
 - 🕯️ Charts: choose candles or line – the choice applies to all price charts and is remembered. The line now works in every interval (15m, 1h, 4h, 1D), 1Y and 5Y show candles too (bundled into weeks or 4 weeks). Loaded prices refresh themselves when shown (intraday after 2 minutes, daily prices after 15 minutes), with “As of hh:mm” below the chart.
 - 🎯 Hyperliquid per coin: the leverage calculator uses the coin’s maintenance margin (half the initial margin at maximum leverage) – BTC up to 40× (1.25 %), ETH 25× (2 %), SOL and XRP 20× (2.5 %), HYPE and many others 10× (5 %), as of 13.12.2026. Before, 2.5 % applied to all.

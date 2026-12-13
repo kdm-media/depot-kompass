@@ -3,6 +3,10 @@
  * Neue Texte: tests/texte_sammeln.sh zeigt, was noch fehlt. Eigene Namen nicht eintragen. */
 const NB = " ";
 Object.assign(UEB.en, {
+  // 0.113 „Was ist neu“ nur große Punkte
+  "✨ „Was ist neu“ aufgeräumt: Nach einem Update zeigt diese Karte nur noch die großen Punkte der neuen Version – alle Details stehen auf der Webseite unter „Änderungen“.": "✨ “What’s new” tidied up: after an update this card now shows only the big points of the new version – all details are on the website under “Changes”.",
+  "✨ „Was ist neu“ zeigt nur noch die großen Punkte – Details auf der Webseite": "✨ “What’s new” now shows only the big points – details on the website",
+  "🌐 Alle Details auf der Webseite": "🌐 All details on the website",
   // 0.111 Dollar-Alarme, Bild als Notiz, Wochenend-Korrektur
   "🖼️ Bild anhängen (Chart, Skizze)": "🖼️ Attach image (chart, sketch)",
   "Hyperliquid: Coin nicht erkannt – Vorgabe 2,5 % Wartungsmarge (wie SOL bis 20×), Gebühr 0,045 % je Seite. Den genauen Liquidationspreis zeigt Hyperliquid beim Eröffnen.": "Hyperliquid: coin not recognised – default 2.5 % maintenance margin (like SOL up to 20×), fee 0.045 % per side. Hyperliquid shows the exact liquidation price when you open the position.",

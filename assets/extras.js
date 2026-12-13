@@ -4396,6 +4396,7 @@ const WAS_NEU = {
            "🕯️ Chart mit Kerzen und Volumen, neue Wochenansicht 1W, 5J zeigt Jahre, 1J Monate. Preisskala links, Einstieg lässt sich wie SL und TP mit dem Finger ziehen.",
            "💱 Neu in den Einstellungen: „Währung der Rechner“ (EUR, USD, CAD, CHF, GBP, USDT) – damit starten alle Rechner. Bei „Beträge aus + Kurse“ verbirgt der Hebel-Chart auch die Kurse."],
   "0.112": ["🎯 Hyperliquid je Coin: Der Hebel-Rechner nimmt die Wartungsmarge des Coins (halbe Anfangsmarge beim höchsten Hebel) – BTC bis 40× (1,25 %), ETH 25× (2 %), SOL und XRP 20× (2,5 %), HYPE und viele andere 10× (5 %), Stand 13.12.2026. Bisher galten für alle 2,5 %. Mit Hinweis, wenn der Hebel über dem Erlaubten liegt.", "🕯️ Charts: Kerzen oder Linie frei wählbar – die Wahl gilt für alle Kurs-Charts und bleibt gemerkt. Die Linie gibt es jetzt in jedem Takt (15m, 1h, 4h, 1D), und auch 1J und 5J zeigen Kerzen (gebündelt zu Wochen bzw. 4 Wochen). Geladene Kurse frischen sich beim Anzeigen selbst auf (Intraday nach 2 Minuten, Tageskurse nach 15 Minuten) – mit „Stand hh:mm“ unter dem Chart.", "💵 Alarme wahlweise in Euro oder US-Dollar: Bei „Kurs unter/über“, Zone und Stufen-Alarm wählst du die Währung der Marken. Ein Dollar-Alarm wird am Dollar-Kurs geprüft (Euro-Kurs × EUR/USD vom letzten Aktualisieren) – angezeigt werden $, der Euro-Betrag und der Abstand in %. Gilt auch für die Benachrichtigung im Hintergrund.", "📅 Wochenend-Korrektur: Die Meldung „±x % seit dem letzten Schlusskurs“ kommt nur noch einmal je Handelstag – nicht mehr am Samstag und Sonntag erneut mit derselben Freitags-Bewegung.", "🖼️ Bild als Notiz: Ein Chart-Bild (z. B. mit eingezeichnetem Doppeltop, Einstieg, Take-Profit und Knock-out) über „Teilen“ → Depot-Kompass schicken und „Als Notiz speichern“ wählen – oder in einer Notiz „Bild anhängen“. Das Bild wird verkleinert gespeichert, kommt mit in die Sicherung und lässt sich wieder teilen. Order-Screenshots lassen sich wie bisher auslesen.", "📤 Dollar-Alarme lassen sich als Text teilen und einfügen („unter 54 $“)."],
+  "0.113": ["✨ „Was ist neu“ aufgeräumt: Nach einem Update zeigt diese Karte nur noch die großen Punkte der neuen Version – alle Details stehen auf der Webseite unter „Änderungen“."],
   "0.110": ["🔑 Sicherung einlesen: Leerzeichen oder ein Zeilenumbruch, die beim Kopieren des Passworts mitrutschen, stören nicht mehr.", "🏷️ Eine Position ohne Wertpapier-Namen zeigt nicht mehr eine leere Zeile, sondern „Wertpapier ohne Namen“.", "🔔 Alarme sind jetzt nach Herkunft getrennt: je Depot und Watchlist ein eigener Block, und jeder Alarm trägt sein Depot bzw. „Watchlist“ als Marke.", "🛠️ Sicherung hinzufügen: Alarme der neuen Depots kommen jetzt immer mit – auch wenn dieselbe Sicherung ein zweites Mal eingelesen wird (das zweite Depot heißt dann „… (Sicherung 12.12.) 2“). Basiswert-Alarme zeigen aufs neue Depot."],
   "0.109": ["🗂️ Neu: Sicherung einlesen ohne Datenverlust – eine komplette Sicherung (.dksafe) kommt jetzt standardmäßig als neue Depots dazu, deine jetzigen Daten bleiben. „Alles ersetzen“ gibt es nur noch auf ausdrücklichen Wunsch.", "📲 .dksafe direkt aus Telegram, Signal oder der Dateien-App öffnen: auf die Datei tippen oder „Teilen“ → Depot-Kompass. Unter Import steht jetzt Schritt für Schritt, wie das Einlesen einer Sicherung geht."],
   "0.108": ["🔔 Neu: Stufen-Alarm – meldet sich ab einem Startkurs und dann bei jeder Stufe näher am Ziel, erst grob (z. B. alle 0,5 %), kurz vor dem Ziel fein (z. B. alle 0,1 %).", "🎯 Zwischenstufen klingeln einmal, das Ziel wie ein normaler Alarm. Anlegen: Alarm → Art „Stufen-Alarm“."],
@@ -4433,17 +4434,23 @@ const WAS_NEU = {
            "🌡️ Marktstimmung: Link zum CNN Fear & Greed Index für Aktien."]
 };
 const versionZahl = (v) => String(v).split(".").map((x) => +x || 0).reduce((a, x) => a * 1000 + x, 0);
+// 0.113 (Wunsch Team 13.12.2026): nur die großen Punkte der AKTUELLEN Version, alle Details auf der Webseite.
+// Kurzfassung je Version in WAS_NEU_KURZ (ohne Eintrag: die Punkte aus WAS_NEU). Ältere Versionen werden nicht mehr gestapelt.
+const WAS_NEU_KURZ = {
+  "0.113": ["✨ „Was ist neu“ zeigt nur noch die großen Punkte – Details auf der Webseite"],
+};
+const WEBSEITE_AENDERUNGEN = () => (typeof sprache === "function" && sprache() === "en")
+  ? "https://depot-kompass.pages.dev/en/#changes" : "https://depot-kompass.pages.dev/#aenderungen";
 function wasNeuKarte() {
   const v = appVersion(), e = EIN();
   if (!WAS_NEU[v] || e.neuGesehen === v) return "";
   const hatDaten = Object.values(S.depots || {}).some((d) => (d.buchungen || []).length);
   if (!hatDaten) { (S.einstellungen ||= {}).neuGesehen = v; return ""; }
-  const seit = e.neuGesehen && WAS_NEU[e.neuGesehen] ? versionZahl(e.neuGesehen) : versionZahl(v) - 1;
-  const neu = Object.keys(WAS_NEU).filter((k) => versionZahl(k) > seit && versionZahl(k) <= versionZahl(v)).sort((a, b) => versionZahl(a) - versionZahl(b));
-  if (!neu.length) neu.push(v);
+  const punkte = WAS_NEU_KURZ[v] || WAS_NEU[v];
   return `<section class="karte" style="border-left:4px solid var(--akzent, #7c5cff)">
-      ${neu.map((k) => `<b>✨ Neu in Version</b> <b>${esc(k)}</b>
-      <ul style="margin:6px 0 10px;padding-left:18px">${WAS_NEU[k].map((z) => `<li style="display:list-item;margin:4px 0">${esc(z)}</li>`).join("")}</ul>`).join("")}
+      <b>✨ Neu in Version</b> <b>${esc(v)}</b>
+      <ul style="margin:6px 0 10px;padding-left:18px">${punkte.map((z) => `<li style="display:list-item;margin:4px 0">${esc(z)}</li>`).join("")}</ul>
+      <p class="klein" style="margin:0 0 10px"><a href="${WEBSEITE_AENDERUNGEN()}" target="_blank" rel="noopener noreferrer">🌐 Alle Details auf der Webseite</a></p>
       <button class="knopf klein" data-los="neu-gelesen">Verstanden</button>
     </section>`;
 }
