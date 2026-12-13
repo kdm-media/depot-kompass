@@ -265,12 +265,17 @@ function notizenSeite() {
     .sort((a, b) => b.datum.localeCompare(a.datum));
   return `
     <h2>Notizen &amp; Rechner <span>${(S.notizen || []).length}</span></h2>
+    ${ui.bildImport ? `<section class="karte formular" id="bild-import"><p style="margin:0">📷 <b>${ui.bildImport.length === 1 ? "1 geteiltes Bild" : ui.bildImport.length + " geteilte Bilder"}</b>${ui.bildImport.length === 1 ? ` · ${esc(ui.bildImport[0].name || "")}` : ""}</p>
+      <p class="klein" style="margin:0">Als Notiz: Chart mit eingezeichneten Marken, Doppeltop usw. – mit Titel und eigenen Gedanken dazu. Bleibt auf dem Gerät und kommt mit in die Sicherung.</p>
+      <div class="knoepfe"><button class="knopf haupt" type="button" data-bild-import="notiz">📝 Als Notiz speichern</button>
+        <button class="knopf" type="button" data-bild-import="ocr">🔍 Order-Screenshot auslesen</button>
+        <button class="knopf" type="button" data-bild-import="weg">Verwerfen</button></div></section>` : ""}
     ${reiter}
     ${oben}
     <h2>Gespeicherte Notizen</h2>
     <section class="karte formular"><input id="notiz-suche" type="search" placeholder="Suchen …" value="${esc(ui.notizSuche || "")}">
       ${legende(["<b>+</b> unten rechts legt eine neue Notiz an.", "<b>🧮</b> vor dem Titel = Notiz mit gespeichertem Rechner-Plan (Chart und Zahlen) – antippen und „Im Rechner öffnen“.",
-        "Notizen aus einer Position oder der Watchlist stehen auch dort.", "Die Rechner oben: ⚖️ Positionsgröße · 📉 In Tranchen kaufen · 💰 Gewinnmitnahme · 🎯 Derivate (Knock-out, Mini-Future, Perp). Jeder Plan lässt sich als Notiz speichern – und als Bild teilen.",
+        "Notizen aus einer Position oder der Watchlist stehen auch dort.", "<b>🖼️</b> = Notiz mit Bild (Chart teilen → Depot-Kompass → „Als Notiz speichern“, oder in der Notiz „Bild anhängen“).", "Die Rechner oben: ⚖️ Positionsgröße · 📉 In Tranchen kaufen · 💰 Gewinnmitnahme · 🎯 Derivate (Knock-out, Mini-Future, Perp). Jeder Plan lässt sich als Notiz speichern – und als Bild teilen.",
         "Kurs-Alarme stellst du in der Watchlist ein: Wert antippen → Kaufmarke und Verkaufsmarke."], "ℹ️ Legende")}</section>
     <section class="karte liste" style="margin-top:10px">${liste.map(notizZeile).join("") ||
       `<p class="klein" style="margin:8px">${such ? "Nichts gefunden." : "Noch keine Notizen. Mit + anlegen – oder in einer Position bzw. Watchlist-Zeile."}</p>`}</section>
@@ -280,7 +285,7 @@ function notizenSeite() {
 function notizZeile(n) {
   return `
     <button class="zeile" data-notiz="${esc(n.id)}" style="grid-template-columns:1fr auto">
-      <span style="min-width:0"><span class="titel">${n.rechner || n.plan ? "🧮 " : ""}${esc(n.titel || "(ohne Titel)")}</span>
+      <span style="min-width:0"><span class="titel">${n.rechner || n.plan ? "🧮 " : ""}${n.bild ? "🖼️ " : ""}${esc(n.titel || "(ohne Titel)")}</span>
         <span class="unter">${n.bezugName ? esc(n.bezugName) + " · " : ""}${esc((n.text || "").slice(0, 80))}</span></span>
       <span class="rechts klein">${datum(n.datum)}</span>
     </button>`;
@@ -295,16 +300,21 @@ function notizenZu(bezug) {
 function notizFormular() {
   const n = ui.notiz.id ? (S.notizen || []).find((x) => x.id === ui.notiz.id) : { bezug: ui.notiz.bezug || "", titel: ui.notiz.titel || "", text: ui.notiz.text || "", rechner: ui.notiz.rechner, plan: ui.notiz.plan };
   const xr = n.rechner && hebelRechnen(n.rechner);
+  const ent = ui.notiz.entwurf || {}, bild = ui.notiz.bildWeg ? null : ui.notiz.bild || n.bild;   // 0.111: Bild in der Notiz
   return `
     <h2><button class="knopf klein" data-los="zurueck">‹ Zurück</button><span>${ui.notiz.id ? "Notiz" : "Neue Notiz"}</span></h2>
     <form class="karte formular" id="notiz-form">
       ${n.bezug ? `<p class="klein" style="margin:0">Zu: <b>${esc(bezugName(n.bezug))}</b></p>` : ""}
-      <label>Titel<input name="titel" value="${esc(n.titel || "")}" placeholder="z. B. Einstieg geplant, Earnings abwarten"></label>
+      <label>Titel<input name="titel" value="${esc(ent.titel ?? n.titel ?? "")}" placeholder="z. B. Einstieg geplant, Earnings abwarten"></label>
+      ${bild ? `<figure style="margin:0"><img src="${esc(bild.daten)}" alt="${esc(bild.name || "Bild")}" data-notiz-bild="gross" style="width:100%;${ui.notiz.gross ? "" : "max-height:320px;object-fit:contain;"}border-radius:8px;background:#111;cursor:zoom-in">
+        <figcaption class="klein">${esc(bild.name || "")} · ${bild.breite || "?"}×${bild.hoehe || "?"} px · antippen = ${ui.notiz.gross ? "kleiner" : "größer"}</figcaption></figure>
+        <div class="knoepfe"><button class="knopf" type="button" data-notiz-bild="teilen">📤 Bild teilen</button><button class="knopf" type="button" data-notiz-bild="weg">Bild entfernen</button></div>` : ""}
+      <label class="knopf" style="display:block;text-align:center;cursor:pointer">🖼️ ${bild ? "Anderes Bild" : "Bild anhängen"} (Chart, Skizze)<input type="file" id="notiz-bild-datei" accept="image/*" hidden></label>
       ${xr ? `<div>${hebelChart(n.rechner)}${hebelZahlen(xr)}${n.rechner.bedingung ? `<p><b>Einstiegsbedingung:</b> ${esc(n.rechner.bedingung)}</p>` : ""}
         <button class="knopf" type="button" data-hebel-bild="${esc(n.id || "neu")}" style="width:100%">📷 Als Bild teilen (Chart, Zahlen, Notiz)</button>
         ${n.id ? `<button class="knopf" type="button" data-rechner-laden="${esc(n.id)}" style="width:100%">🧮 Im Rechner öffnen und ändern</button>` : ""}</div>` : ""}
       ${n.plan ? `<div>${planAnzeige(n.plan)}${n.id ? `<button class="knopf" type="button" data-plan-laden="${esc(n.id)}" style="width:100%">🧮 Im Rechner öffnen und ändern</button>` : ""}</div>` : ""}
-      <label>Text<textarea name="text" style="min-height:180px">${esc(n.text || "")}</textarea></label>
+      <label>Text<textarea name="text" style="min-height:180px" placeholder="${bild ? "z. B. Doppeltop, Nackenlinie, Long ab …, Take-Profit …, Knock-out …" : ""}">${esc(ent.text ?? n.text ?? "")}</textarea></label>
       <div class="knoepfe"><button class="knopf haupt" type="submit">Speichern</button>
         ${ui.notiz.id ? `<button class="knopf gefahr" type="button" data-notiz-loeschen="${esc(n.id)}">Löschen</button>` : ""}</div>
       ${n.datum ? `<p class="klein">Angelegt ${new Date(n.datum).toLocaleString(LOC_DATUM())}</p>` : ""}
@@ -510,7 +520,7 @@ function kiDaten(richtung, extra = {}) {
     for (const w of S.watchlist || []) {
       const al = alarme().filter((a) => a.bezug === "w:" + w.id && a.an !== false).map((a) => {
         const st = alarmStand(a, w.kurs);
-        return `${a.name} ${a.art === "unter" ? "unter " + kurz(a.wert) : a.art === "ueber" ? "über " + kurz(a.wert) : a.art === "zone" ? "Zone " + kurz(a.von) + "–" + kurz(a.bis) : a.art === "stufen" ? "Stufen bis " + kurz(a.ziel) + " ab " + kurz(a.start) : kz(a.prozent) + " %"}`
+        return `${a.name} ${a.art === "unter" ? "unter " + kurz(a.wert) : a.art === "ueber" ? "über " + kurz(a.wert) : a.art === "zone" ? "Zone " + kurz(a.von) + "–" + kurz(a.bis) : a.art === "stufen" ? "Stufen bis " + kurz(a.ziel) + " ab " + kurz(a.start) : kz(a.prozent) + " %"}${alarmUsd(a) ? " (in US-Dollar)" : ""}`
           + (st.erreicht ? " (erreicht)" : st.abstand != null ? ` (noch ${kz(st.abstand)} %)` : "");
       });
       z.push(`- ${w.name} (${w.art})${al.length ? ": " + al.join("; ") : ""}`);
@@ -1688,6 +1698,7 @@ document.addEventListener("submit", (e) => {
     n.titel = String(f.get("titel") || "").trim(); n.text = String(f.get("text") || "").trim();
     if (ui.notiz.rechner) n.rechner = ui.notiz.rechner;          // Hebel-Rechnung mit speichern (Chart in der Notiz)
     if (ui.notiz.plan) n.plan = ui.notiz.plan;                   // Rechner-Plan (Positionsgroesse, Nachkauf, Gewinnmitnahme) mit speichern
+    if (ui.notiz.bildWeg) delete n.bild; else if (ui.notiz.bild) n.bild = ui.notiz.bild;   // 0.111: Bild in der Notiz
     n.bezugName = bezugName(n.bezug); n.geaendert = new Date().toISOString();
     ui.notiz = null; sichern(); meldung("Notiz gespeichert."); return zeichnen();
   }
@@ -1878,6 +1889,15 @@ document.addEventListener("change", (ev) => {
 //  - Ergebnisse immer in Euro und Prozent. Ohne Einsatz rechnet der Rechner auf 100 Euro (nur Prozent sichtbar).
 // 0.73 (Wunsch 22.11.): Knock-out-Zertifikat zuerst (meistgenutzt), Produkte ohne feste Laufzeit vor denen mit Laufzeit,
 // dazu Faktor-Zertifikat, Optionsschein, Option und Future. Alte Notizen ohne "broker" bleiben Kraken-Perp (wie bisher).
+// 0.111 (Wunsch 13.12., Fallbeispiel SOL): Hyperliquid je Coin. Wartungsmarge = halbe Anfangsmarge beim hoechsten Hebel = 1 / (2 x max).
+// Hoechster Hebel (kleinste Stufe) aus der oeffentlichen Hyperliquid-API (POST api.hyperliquid.xyz/info, type "meta"), Stand 13.12.2026.
+const HL_MAX_HEBEL = { BTC: 40, ETH: 25, SOL: 20, XRP: 20, HYPE: 10, DOGE: 10, SUI: 10, AVAX: 10, LINK: 10, ADA: 10, BNB: 10, LTC: 10 };
+function hlCoin(r) {
+  const b = typeof hebelBasis === "function" ? hebelBasis(r || {}) : null;
+  let s = String(b?.ticker || b?.symbol || r?.coin || "").toUpperCase().split(/[-\/ ]/)[0].replace(/(USDT|USDC|USD|EUR|CAD)$/, "");
+  if (s === "XBT") s = "BTC";
+  return HL_MAX_HEBEL[s] ? { coin: s, max: HL_MAX_HEBEL[s] } : null;
+}
 const HEBEL_BROKER = [
   { key: "zertifikat", name: "Knock-out-Zertifikat / Turbo (Trade Republic, Scalable, Smartbroker …)", wartung: 0, gebuehr: 0, produkt: true },
   { key: "minifuture", name: "Mini-Future (open end)", wartung: 0, gebuehr: 0, produkt: true },
@@ -1960,7 +1980,7 @@ function hebelRechnen(r) {
   const vor = (x) => (long ? x < E : x > E);                 // Basispreis/Schwelle muessen auf der Verlustseite liegen
   // 0.84 (Verbesserungs-Loop 1.2): Hebel 1 heisst Knock-out bei 0 - KO-Linie und KO-Produkte verschwanden. Mindesthebel 1,01.
   const hebelEingabe = zahl(r.hebel) > 0 && zahl(r.hebel) < 1.01 ? 1.01 : zahl(r.hebel);
-  let H = spot ? 1 : hebelEingabe, ko, B = null, koAusProdukt = false, m = 0, f = 0, d;
+  let H = spot ? 1 : hebelEingabe, ko, B = null, koAusProdukt = false, m = 0, f = 0, d, hlInfo = null;
   if (prod) {
     const koFix = zahl(r.koFix), bpIn = zahl(r.basispreis);
     if ((koFix > 0 && !vor(koFix)) || (bpIn > 0 && !vor(bpIn))) return null;
@@ -1984,6 +2004,7 @@ function hebelRechnen(r) {
     const wert = (feld, vorgabe, eigenVorgabe) => eigen ? (leer(r[feld]) ? eigenVorgabe : zahl(r[feld]) || 0) : anp && !leer(r[feld]) ? zahl(r[feld]) || 0 : vorgabe;
     m = spot ? 0 : Math.min(50, Math.max(0, wert("wartung", br.wartung, HEBEL_WARTUNG))) / 100;
     f = Math.min(5, Math.max(0, wert("gebuehr", br.gebuehr, HEBEL_GEBUEHR))) / 100;
+    if (br.key === "hyperliquid") { hlInfo = hlCoin(r); if (hlInfo) m = 0.5 / hlInfo.max; }   // 0.111: je Coin
     if (spot) { d = 1; ko = 0; }                                  // Spot: kein Knock-out, schlimmstenfalls faellt der Kurs auf 0
     else {
       d = Math.max(0, (1 / H - 2 * f - m) / (long ? 1 - f - m : 1 + f + m));
@@ -2057,7 +2078,7 @@ function hebelRechnen(r) {
   const stueckFuerMax = (st) => (bvBekannt && kauf > 0 && st > 0 ? Math.floor(st / kauf + 1e-9) : null);
   const einsatzFuerMax = maxV && risikoPct > 0 ? maxV / (risikoPct / 100) : null;
   const ret = {
-    spot, anpassbar: anp, waehrung: HW, koAusProdukt, hebelZuHoch: br.max && H > br.max ? br.max : null, E, H, hebelEingabe, S, Z, long, ko, koSpaeter: Kt, B, Bt, broker: br.key, produkt: prod,
+    spot, anpassbar: anp, waehrung: HW, koAusProdukt, hebelZuHoch: (hlInfo?.max || br.max) && H > (hlInfo?.max || br.max) ? (hlInfo?.max || br.max) : null, hl: hlInfo, E, H, hebelEingabe, S, Z, long, ko, koSpaeter: Kt, B, Bt, broker: br.key, produkt: prod,
     wartung: m * 100, gebuehr: f * 100, koOhne: (long ? -100 : 100) / H, koSofort: !prod && d <= 0,
     koAbstand: (ko / E - 1) * 100, bpAbstand: prod ? (B / E - 1) * 100 : null, stopAbstand: S > 0 ? (S / E - 1) * 100 : null, zielAbstand: Z > 0 ? (Z / E - 1) * 100 : null,
     verlust: v, gewinn: g, crv: gEur > 0 && risikoEur0 > 0 ? gEur / risikoEur0 : null,
@@ -2091,6 +2112,26 @@ const HEBEL_ZEITRAEUME = { "1w": ["1W", 2], "1m": ["1M", 5], "3m": ["3M", 14], "
 const hebelZeitraum = (r) => HEBEL_ZEITRAEUME[r?.zeitraum] ? r.zeitraum : "6m";
 const hebelTag = (d) => typeof d === "number" ? new Date(d * 1000).toISOString().slice(0, 10) : String(d || "").slice(0, 10);
 const hebelTagKurz = (d) => { const t = hebelTag(d); return t.length === 10 ? `${t.slice(8, 10)}.${t.slice(5, 7)}.${t.slice(2, 4)}` : ""; };
+// 0.111 (Kritik 13.12.): Darstellung frei waehlbar - Kerzen oder Linie, gilt fuer alle Kurs-Charts und wird gemerkt.
+const chartModell = () => S.einstellungen?.chartModell === "linie" ? "linie" : "kerzen";
+function chartModellSetzen(m) { (S.einstellungen ||= {}).chartModell = m === "linie" ? "linie" : "kerzen"; sichern(); }
+const chartModellKnoepfe = () => `<div class="reiter zeitraum chart-modell" style="margin:0 0 4px">${[["kerzen", "🕯️ Kerzen"], ["linie", "📈 Linie"]].map(([k, t]) =>
+  `<button type="button" data-chart-modell="${k}" class="${chartModell() === k ? "aktiv" : ""}">${t}</button>`).join("")}</div>`;
+/** 0.111: so lange gelten geladene Kurse als aktuell - danach laedt die App beim Anzeigen still nach (vorher: bis zum Neustart). */
+const chartFrischMs = (z, intra) => intra ? 120e3 : z === "1w" ? 300e3 : z === "5j" ? 6 * 3600e3 : 900e3;
+const chartUhr = (ms) => new Date(ms).toLocaleTimeString(LOC_DATUM(), { hour: "2-digit", minute: "2-digit" });
+/** 0.111: Kerzen [Zeit, Schluss, Eroeffnung, Hoch, Tief, Volumen] buendeln: "woche" (ab Montag), "monat" oder je g Kerzen (Zahl).
+ *  Eroeffnung der ersten, Schluss der letzten, Hoch/Tief/Volumen ueber alle - so bleiben auch 1J und 5J Kerzen statt Strichen. */
+function kerzenZusammen(P, art) {
+  const schl = (d, i) => { if (typeof art === "number") return Math.floor(i / art); const t = String(d).slice(0, 10);
+    if (art === "monat") return t.slice(0, 7) + "-01";
+    const x = new Date(t + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() - (x.getUTCDay() + 6) % 7); return x.toISOString().slice(0, 10); };
+  const aus = []; let lk = null;
+  P.forEach((p, i) => { const k = schl(p[0], i), l = aus.at(-1);
+    if (l && lk === k) { l[1] = p[1]; if (p[3] > l[3]) l[3] = p[3]; if (p[4] < l[4]) l[4] = p[4]; if (p[5] != null) l[5] = (l[5] || 0) + p[5]; }
+    else { aus.push([typeof art === "number" ? p[0] : k, p[1], p[2], p[3], p[4], p[5] ?? null]); lk = k; } });
+  return aus;
+}
 function hebelKurse(r, basis) {
   const z = hebelZeitraum(r), tk = basis?.ticker || basis?.symbol || "";
   const geladen = tk && ui.hebelVerlauf?.[tk + "|" + z];
@@ -2106,11 +2147,26 @@ function zeitraumHolen(ticker, z) {
     setTimeout(() => window.kursAntwort(id, ""), 20000);
   });
 }
-async function hebelZeitraumLaden(r, still = false) {
-  const basis = hebelBasis(r), tk = basis?.ticker || basis?.symbol || "", z = hebelZeitraum(r);
+/** 0.111: neu laden, wenn noch nichts geladen ist oder der Stand aelter als chartFrischMs ist (Fehlschlag: erst nach 60 s wieder). */
+function hebelNeuLaden(key) {
+  if (ui.hebelLaedt?.[key]) return false;
+  const f = ui.hebelFehl?.[key]; if (f && Date.now() - f < 60e3) return false;
+  if (!ui.hebelVerlauf?.[key]) return true;
+  const st = ui.hebelStand?.[key];
+  return st > 0 && Date.now() - st > chartFrischMs(key.split("|").pop(), false);
+}
+async function hebelZeitraumLaden(r, still = false, auffrischen = false) {
+  const basis = hebelBasis(r), tk = basis?.ticker || basis?.symbol || "", z = hebelZeitraum(r), key = tk + "|" + z;
   ui.hebelVerlauf ||= {};
-  if (!tk || ui.hebelVerlauf[tk + "|" + z]) return;
-  meldung("Lade Kurse …");
+  if (!tk || (ui.hebelVerlauf[key] && !auffrischen) || ui.hebelLaedt?.[key]) return;
+  (ui.hebelLaedt ||= {})[key] = true;
+  try { await hebelZeitraumLadenKern(tk, z, key, auffrischen); }
+  catch (e) { (ui.hebelFehl ||= {})[key] = Date.now(); }
+  finally { delete ui.hebelLaedt[key]; }
+  if (!still) zeichnen();
+}
+async function hebelZeitraumLadenKern(tk, z, key, leise) {
+  if (!leise) meldung("Lade Kurse …");
   const v = (await zeitraumHolen(tk, z))?.chart?.result?.[0];
   const q0 = v?.indicators?.quote?.[0] || {}, ts = v?.timestamp || [], c = q0.close || [];
   // 0.77: [Datum, Schluss, Eroeffnung, Hoch, Tief, Volumen] - fuer Kerzen und Volumen (1W mit Uhrzeit)
@@ -2132,15 +2188,16 @@ async function hebelZeitraumLaden(r, still = false) {
     for (const k of Object.values(tage)) if (!da.has(k[0])) p.push(k);
     p.sort((x, y) => x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0);
   }
-  if (p.length > 1) ui.hebelVerlauf[tk + "|" + z] = p;
-  else meldung("Keine Kurse für diesen Zeitraum – es bleiben die gespeicherten Wochenkurse.");
-  if (!still) zeichnen();
+  if (p.length > 1) { ui.hebelVerlauf[key] = p; (ui.hebelStand ||= {})[key] = Date.now(); delete ui.hebelFehl?.[key]; }
+  else { (ui.hebelFehl ||= {})[key] = Date.now(); if (!leise) meldung("Keine Kurse für diesen Zeitraum – es bleiben die gespeicherten Wochenkurse."); }
 }
 function hebelZeitraumKnoepfe(r, ziel = "rechner") {
-  if (!hebelBasis(r)) return "";
-  const z = hebelZeitraum(r);
-  return `<div class="reiter zeitraum" style="margin:6px 0 2px">${Object.entries(HEBEL_ZEITRAEUME).map(([k, [t]]) =>
-    `<button type="button" data-hebel-zeitraum="${k}" data-zeitraum-ziel="${ziel}" class="${z === k ? "aktiv" : ""}">${t}</button>`).join("")}</div>`;
+  const b = hebelBasis(r);
+  if (!b) return "";
+  const z = hebelZeitraum(r), tk = b.ticker || b.symbol || "", key = tk + "|" + z, st = ui.hebelStand?.[key];
+  if (APP && APP.chartZeitraum && tk && hebelNeuLaden(key)) setTimeout(() => hebelZeitraumLaden(r, false, true), 0);
+  return `<div style="margin:6px 0 2px">${chartModellKnoepfe()}</div><div class="reiter zeitraum" style="margin:0 0 2px">${Object.entries(HEBEL_ZEITRAEUME).map(([k, [t]]) =>
+    `<button type="button" data-hebel-zeitraum="${k}" data-zeitraum-ziel="${ziel}" class="${z === k ? "aktiv" : ""}">${t}</button>`).join("")}${st ? `<span class="klein chart-stand" style="align-self:center">Stand ${chartUhr(st)}</span>` : ""}</div>`;
 }
 /** Text unter dem Chart: Name, Datum von–bis, Art der Kurse, Hoch/Tief (gleicher Wortlaut wie im Hebel-Chart, Englisch per Muster). */
 function zeitraumText(basis, zk) {
@@ -2167,7 +2224,12 @@ const hebelPctKurz = (p) => (p > 0 ? "+" : "") + fPct.format(rund(p, 1)).replace
 function hebelChart(r, skala) {
   let x = hebelRechnen(r || {});
   const basis = hebelBasis(r || {});
-  const zk = hebelKurse(r || {}, basis), P = zk.punkte, kurse = P.map((p) => p[1]);
+  // 0.111: Kerzen oder Linie nach Wahl; mehr als 130 Kerzen werden gebuendelt (1J -> Kalenderwochen, 5J -> je 4 Wochenkerzen, 1W -> je 2 Std.).
+  // Gegenpruefung 13.12.: Monate aus Wochenkursen wichen bis 20 % von echten Monatskerzen ab (Woche ueber den Monatswechsel), deshalb 4 Wochen, exakt.
+  const zk = hebelKurse(r || {}, basis), P0 = zk.punkte, wahlK = chartModell() === "kerzen";
+  const ohlc0 = P0.length > 1 && P0.every((p) => p[2] > 0 && p[3] > 0 && p[4] > 0), intra0 = String(P0[0]?.[0] || "").length > 10;
+  const buendel = wahlK && ohlc0 && P0.length > 130 ? (intra0 ? Math.ceil(P0.length / 120) : zk.z === "5j" ? 4 : "woche") : null;
+  const P = buendel ? kerzenZusammen(P0, buendel) : P0, kurse = P.map((p) => p[1]);
   // 0.84 (Verbesserungs-Loop 1.1): ohne Einstieg/Hebel trotzdem den Kurs-Chart zeigen - nur mit der Jetzt-Linie
   if (!x) {
     const j0 = hebelJetzt(r || {}, basis);
@@ -2176,7 +2238,7 @@ function hebelChart(r, skala) {
     skala = null;
   }
   // 0.77: Kerzen, wenn Eroeffnung/Hoch/Tief geladen sind (bis 130 Kerzen, sonst zu duenn -> Linie); Volumen unten
-  const ohlc = P.length > 1 && P.every((p) => p[2] > 0 && p[3] > 0 && p[4] > 0), kerzen = ohlc && P.length <= 130;
+  const ohlc = P.length > 1 && P.every((p) => p[2] > 0 && p[3] > 0 && p[4] > 0), kerzen = ohlc && wahlK && P.length <= 130;
   const hochs = ohlc ? P.map((p) => p[3]) : kurse, tiefs = ohlc ? P.map((p) => p[4]) : kurse;
   const hoch = kurse.length > 1 ? Math.max(...hochs) : null, tief = kurse.length > 1 ? Math.min(...tiefs) : null;
   // 0.69: aktueller Kurs (aus der Suche bzw. letzter Punkt des Verlaufs) - zeigt, wie weit es noch bis zum Einstieg ist
@@ -2247,6 +2309,7 @@ function hebelChart(r, skala) {
       <text x="${L + 5}" y="${(yy + 12).toFixed(1)}" font-size="8.5" fill="${f}" fill-opacity=".85">${zeile2(t, v)}</text>`).join("")}
     ${datum}
   </svg>${basis && kurse.length > 1 ? zeitraumText(basis, zk) : ""}
+  ${buendel && kerzen ? `<p class="klein" style="margin:2px 0 0">${buendel === 4 && zk.z === "5j" ? "🕯️ 4-Wochen-Kerzen, aus den Wochenkursen gebündelt." : buendel === "woche" ? "🕯️ Wochenkerzen, aus den Tageskursen gebündelt." : "🕯️ Kerzen gebündelt, damit sie lesbar bleiben."}</p>` : ""}
   ${x.nurKurs ? `<p class="klein" style="margin:2px 0 0">Kurs des Basiswerts. Mit Einstieg und Hebel erscheinen Einstieg, Stop-Loss, Take-Profit und Knock-out im Chart.</p>`
     : x.discount ? `<p class="klein" style="margin:2px 0 0">Oben: Kurs des Basiswerts (Abstand in %). Darunter: was dein Discount-Zertifikat AM VERFALL bringt (mit Gebühren). Über dem Cap bleibt der Ertrag gleich. TP lässt sich mit dem Finger verschieben.</p>`
     : x.option ? `<p class="klein" style="margin:2px 0 0">Oben: Kurs des Basiswerts (Abstand in %). Darunter: was dein ${x.istOption ? "Options-Kontrakt" : "Optionsschein"} AM VERFALL wert ist (nur innerer Wert, mit Gebühren). Vorher kommt Zeitwert dazu. TP lässt sich mit dem Finger verschieben.</p>`
@@ -2326,7 +2389,7 @@ function hebelZahlen(x) {
   if (x.koSofort) hin.push("Bei diesem Hebel fressen Wartungsmarge und Gebühren den ganzen Einsatz – die Position wäre sofort weg.");
   if (x.stopHinterKo) hin.push("Der Stop-Loss liegt hinter dem Knock-out – vorher wäre schon alles weg.");
   if (x.anpassbar && !x.spot) hin.push("Wartungsmarge und Gebühr sind Vorgaben für die kleinste Stufe – die genauen Werte zeigt die Börse (Margin-Stufen, Gebührenseite). In der EU sind manche Perps für Privatkunden nicht erhältlich.");
-  if (x.hebelZuHoch) hin.push(`Kraken Futures erlaubt EU-Privatkunden höchstens ${x.hebelZuHoch}× Hebel.`);
+  if (x.hebelZuHoch) hin.push(x.hl ? `Hyperliquid erlaubt bei ${x.hl.coin} höchstens ${x.hebelZuHoch}× Hebel.` : `Kraken Futures erlaubt EU-Privatkunden höchstens ${x.hebelZuHoch}× Hebel.`);
   if (x.maxV && !x.einsatz) hin.push("Für den Stop-Loss aus deinem Max.-Verlust fehlt noch der Einsatz (was du für das Produkt bezahlst).");
   if (x.maxZuKlein) hin.push("Dein Max.-Verlust ist kleiner als Spread und Gebühren – schon direkt nach dem Kauf wärst du darüber.");
   if (x.maxUeberKo) hin.push("Dein Max.-Verlust ist größer als alles, was du bis zum Knock-out verlieren kannst – ein Stop-Loss ist dafür nicht nötig.");
@@ -2435,6 +2498,7 @@ function hebelRechner() {
         : br.anpassbar ? `<div class="zwei">${f("wartung", "Wartungsmarge %", fZahl.format(br.wartung))}${f("gebuehr", "Gebühr % je Seite", fZahl.format(br.gebuehr))}</div>
       <p class="klein" style="margin:0">Leer = Vorgabe ${fZahl.format(br.wartung)} % / ${fZahl.format(br.gebuehr)} % (kleinste Stufe, Stand 23.11.2026). Den genauen Liquidationspreis zeigt ${esc(br.name.replace(/ \(.*\)$/, "").replace(/^Perp – /, ""))} beim Eröffnen.</p>`
         : br.key === "faktor" ? `<p class="klein" style="margin:0">Faktor-Zertifikat: ohne Laufzeit, fester Hebel je Tag (z. B. Faktor 3). Kein klassischer Knock-out – der Rechner zeigt die rechnerische Totalverlust-Grenze ohne Tages-Reset.</p>`
+        : br.key === "hyperliquid" ? (() => { const hl = hlCoin(r); return `<p class="klein" style="margin:0">${hl ? `Hyperliquid ${hl.coin}: höchstens ${hl.max}×, Liquidation bei ${fPct.format(rund(50 / hl.max, 2))} % Wartungsmarge (= halbe Anfangsmarge beim höchsten Hebel), Gebühr 0,045 % je Seite (Taker) – Stand 13.12.2026. Den genauen Liquidationspreis zeigt Hyperliquid beim Eröffnen.` : "Hyperliquid: Coin nicht erkannt – Vorgabe 2,5 % Wartungsmarge (wie SOL bis 20×), Gebühr 0,045 % je Seite. Den genauen Liquidationspreis zeigt Hyperliquid beim Eröffnen."}</p>`; })()
         : `<p class="klein" style="margin:0">Vorgabe: Liquidation bei ${fZahl.format(br.wartung)} % Restmarge, Gebühr ${fZahl.format(br.gebuehr)} % je Seite. Den genauen Liquidationspreis zeigt ${esc(br.name.replace(/ \(.*\)$/, "").replace(/^Perp – /, ""))} beim Eröffnen. Andere Werte: „Eigene Werte“ wählen.</p>`}`}
       <label>Einstiegsbedingung (optional)<textarea data-rechner="bedingung" rows="2" placeholder="z. B. erst wenn ein Boden in Sicht ist, nicht im freien Fall · Retracement abwarten">${esc(r.bedingung || "")}</textarea></label>
       <div id="rechner-ergebnis">${hebelErgebnis()}</div>
@@ -2621,6 +2685,7 @@ document.addEventListener("click", (ev) => {
   if ((x = t("[data-rechner-suchart]"))) { (ui.rechner ||= {}).sucheArt = x.dataset.rechnerSuchart; if (ui.rechner.suche) return hebelBasisSuchen(); return zeichnen(); }
   if ((x = t("[data-rechner-richtung]"))) { (ui.rechner ||= {}).richtung = x.dataset.rechnerRichtung; ui.finderListe = null; return zeichnen(); }
   if ((x = t("[data-rechner-stop]"))) { (ui.rechner ||= {}).ohneStop = x.dataset.rechnerStop === "ohne"; return zeichnen(); }
+  if ((x = t("[data-chart-modell]"))) { chartModellSetzen(x.dataset.chartModell); return zeichnen(); }   // 0.111
   if ((x = t("[data-hebel-zeitraum]"))) {
     const r = x.dataset.zeitraumZiel === "posgr" ? (ui.posgr ||= {}) : (ui.rechner ||= {});
     r.zeitraum = x.dataset.hebelZeitraum; zeichnen(); hebelZeitraumLaden(r); return;
@@ -2973,6 +3038,7 @@ function wachterWerte() {
     if (w.isin && !e.isin) { e.isin = w.isin; e.oart = w.oart; }
     const mk = { id: a.id, name: a.name, art: a.art, wert: a.wert, von: a.von, bis: a.bis, prozent: a.prozent, basis: a.basis, text: tr(alarmBedingung(a, true)),
       ziel: a.ziel, start: a.start, feinAb: a.feinAb, grob: a.grob, fein: a.fein };   // 0.107: Stufen-Alarm
+    if (alarmUsd(a)) mk.waehrung = "USD";   // 0.111: Waechter rechnet Euro-Kurs in $ um
     if (tonGueltig(a.ton)) mk.ton = +a.ton;   // 0.91: eigener Ton je Alarm (z. B. Stop anders als Ziel)
     e.marken.push(mk);
     m.set(w.kennung, e);
@@ -3208,6 +3274,81 @@ document.addEventListener("submit", (ev) => {
 
 // ------------------------------------------------------------ "Teilen -> Depot-Kompass" empfangen (ab 0.47)
 window.geteiltBereit = () => geteiltVerarbeiten();
+// ------------------------------------------------------------ 0.111 (Wunsch 13.12.): Bild (Chart mit Doppeltop, Marken …) als eigene Notiz
+// Handelsideen "auf Papier": geteiltes Bild -> Notiz mit Bild. Verkleinert auf max. 1600 px (JPEG), damit Sicherung und Speicher klein bleiben.
+const istBildDatei = (d) => /^image\//.test(d?.type || "") || /\.(png|jpe?g|webp|gif)$/i.test(d?.name || "");
+const NOTIZ_BILD_MAX = 1600;
+async function bildFuerNotiz(datei) {
+  const url = URL.createObjectURL(datei);
+  try {
+    const img = await new Promise((ok, nein) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => nein(new Error("Bild nicht lesbar")); i.src = url; });
+    const f = Math.min(1, NOTIZ_BILD_MAX / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+    const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(img.naturalWidth * f)); c.height = Math.max(1, Math.round(img.naturalHeight * f));
+    const g = c.getContext("2d"); g.fillStyle = "#ffffff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+    let daten = c.toDataURL("image/jpeg", 0.85);
+    if (daten.length > 1.4e6) daten = c.toDataURL("image/jpeg", 0.7);
+    return { daten, breite: c.width, hoehe: c.height, name: String(datei.name || "Bild").slice(0, 80) };
+  } finally { URL.revokeObjectURL(url); }
+}
+const bildTitel = (name) => String(name || "").replace(/\.[a-z0-9]{2,5}$/i, "").replace(/[_-]+/g, " ").trim().slice(0, 60) || "Bild";
+function bildImportAnbieten(dateien) {
+  zeige("notizen"); ui.notizReiter = "notizen"; ui.bildImport = dateien;
+  meldung(dateien.length === 1 ? "Bild empfangen – als Notiz speichern?" : `${dateien.length} Bilder empfangen – als Notizen speichern?`);
+  zeichnen(); scrollTo(0, 0);
+}
+async function bilderAlsNotizen(dateien, bezug = "") {
+  const neu = [];
+  for (const d of dateien) {
+    try {
+      const b = await bildFuerNotiz(d);
+      const n = { id: neueId("n"), datum: new Date().toISOString(), bezug, titel: bildTitel(b.name), text: "", bild: b };
+      n.bezugName = bezugName(bezug); (S.notizen ??= []).push(n); neu.push(n);
+    } catch (e) { meldung(`${d.name || "Bild"}: ${e.message || e}`); }
+  }
+  if (!neu.length) return 0;
+  sichern();
+  if (neu.length === 1) { ui.notiz = { id: neu[0].id }; meldung("Bild als Notiz gespeichert – Titel und Gedanken dazu eintragen."); }
+  else meldung(`${neu.length} Bilder als Notizen gespeichert.`);
+  zeichnen(); scrollTo(0, 0);
+  return neu.length;
+}
+function notizBildTeilen(bild, titel) {
+  if (!bild?.daten) return;
+  const b64 = bild.daten.split(",")[1], name = `depot-kompass-${String(titel || "notiz").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "notiz"}.jpg`;
+  if (APP && APP.teilen) { if (!APP.teilen(name, "image/jpeg", b64, true)) meldung("Teilen ging nicht."); return; }
+  const a = document.createElement("a"); a.href = bild.daten; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+}
+document.addEventListener("click", async (ev) => {
+  const x = ev.target.closest("[data-bild-import]");
+  if (x) {
+    const d = ui.bildImport; ui.bildImport = null;
+    if (!d) return zeichnen();
+    if (x.dataset.bildImport === "notiz") return bilderAlsNotizen(d);
+    if (x.dataset.bildImport === "ocr") { zeige("daten"); meldung(`${d.length} Bild(er) – Order-Screenshot wird gelesen …`); return dateienEinlesen(d); }
+    meldung("Bild verworfen."); return zeichnen();
+  }
+  const y = ev.target.closest("[data-notiz-bild]");
+  if (y && ui.notiz) {
+    const n = ui.notiz.id ? (S.notizen || []).find((q) => q.id === ui.notiz.id) : null;
+    const f = document.getElementById("notiz-form");
+    if (f) ui.notiz.entwurf = { titel: f.elements.titel.value, text: f.elements.text.value };
+    const b = ui.notiz.bildWeg ? null : ui.notiz.bild || n?.bild;
+    if (y.dataset.notizBild === "weg") { ui.notiz.bild = null; ui.notiz.bildWeg = true; return zeichnen(); }
+    if (y.dataset.notizBild === "teilen") return notizBildTeilen(b, f?.elements.titel.value || n?.titel);
+    if (y.dataset.notizBild === "gross") { ui.notiz.gross = !ui.notiz.gross; return zeichnen(); }
+  }
+});
+document.addEventListener("change", async (ev) => {
+  if (ev.target.id !== "notiz-bild-datei" || !ui.notiz) return;
+  const d = ev.target.files?.[0];
+  if (!d) return;
+  const f = document.getElementById("notiz-form");
+  if (f) ui.notiz.entwurf = { titel: f.elements.titel.value, text: f.elements.text.value };
+  try { ui.notiz.bild = await bildFuerNotiz(d); ui.notiz.bildWeg = false; if (!ui.notiz.entwurf?.titel) (ui.notiz.entwurf ??= { text: "" }).titel = bildTitel(d.name); }
+  catch (e) { meldung(e.message || "Bild nicht lesbar"); }
+  zeichnen();
+});
+
 async function geteiltVerarbeiten() {
   if (!APP || !APP.geteiltAnzahl) return;
   const n = APP.geteiltAnzahl();
@@ -3224,6 +3365,7 @@ async function geteiltVerarbeiten() {
   }
   APP.geteiltFertig();
   if (!dateien.length) return meldung("Geteilte Datei nicht lesbar.");
+  if (dateien.every(istBildDatei)) return bildImportAnbieten(dateien);   // 0.111: Chart-Bild -> eigene Notiz (oder wie bisher Order-Screenshot lesen)
   zeige("daten");
   meldung(`${dateien.length} geteilte Datei(en) – werden eingelesen …`);
   await dateienEinlesen(dateien);
@@ -3463,11 +3605,34 @@ function stufenListe(a) {
   l.push(0);
   return { r, ab, l, kurs: (d) => Z * (1 + r * d / 100) };
 }
+// 0.111 (Wunsch 13.12.): Alarm wahlweise in US-Dollar - Marken, Zonen und Stufen in $, geprueft am Euro-Kurs x EUR/USD
+// (Kurs vom letzten "Kurse & Daten aktualisieren"; Krypto/US-Aktien: psychologische Marken liegen meist in $). Bewegung in % bleibt waehrungsfrei.
+const ALARM_USD_ARTEN = ["unter", "ueber", "zone", "stufen"];
+const alarmUsd = (a) => a?.waehrung === "USD" && ALARM_USD_ARTEN.includes(a.art);
+const eurUsdJetzt = () => { const k = EIN().eurUsd?.kurs; return k > 0 ? k : null; };
+function fUsdZahl(x) {
+  const b = Math.abs(x), st = b >= 1 || b === 0 ? 2 : Math.min(10, Math.max(2, 3 - Math.floor(Math.log10(b))));
+  return new Intl.NumberFormat(LOC(), { minimumFractionDigits: st, maximumFractionDigits: st }).format(x) + "\u00a0$";
+}
+const kursUsd = (x) => verstecktAuch("kurse") ? ZU : x == null || isNaN(x) ? "–" : fUsdZahl(x);
+/** Kurs eines Alarms in seiner Waehrung (EUR oder USD); null, wenn fuer $ noch kein EUR/USD-Kurs da ist. */
+function alarmKurs(a, kursEur) {
+  if (kursEur == null || !(kursEur > 0)) return null;
+  if (!alarmUsd(a)) return kursEur;
+  const fx = eurUsdJetzt(); return fx ? kursEur * fx : null;
+}
+/** Betrag eines Alarms formatiert: $ mit Euro dahinter (≈), sonst Euro. roh = fuer die Benachrichtigung (nie verdeckt). */
+function alarmBetrag(a, x, roh = false, mitEuro = true) {
+  if (!alarmUsd(a)) return roh ? fEur.format(x) : kursE(x);
+  const fx = eurUsdJetzt(), d = roh ? fUsdZahl(x) : kursUsd(x);
+  return mitEuro && fx ? `${d} (≈ ${roh ? fEur.format(x / fx) : kursE(x / fx)})` : d;
+}
+
 /** Vorschau im Formular: bei welchen Kursen sich der Stufen-Alarm meldet. */
 function stufenVorschau(a) {
   const s = stufenListe({ ...a, fein: a.fein > 0 ? a.fein : a.grob });
   if (!s) return "";
-  const k = s.l.map((d) => kursE(s.kurs(d)));
+  const k = s.l.map((d) => alarmBetrag(a, s.kurs(d), false, false));   // 0.111: in der Alarm-Waehrung
   const t = k.length > 12 ? [...k.slice(0, 7), "…", ...k.slice(-3)] : k;
   return `<p class="klein" style="margin:0">${k.length} Meldungen: <b>${t.join(" · ")}</b>${k.length >= 400 ? ' · <span class="warn-t">zu viele Stufen – Schritt größer wählen</span>' : ""}</p>`;
 }
@@ -3511,6 +3676,7 @@ function alarmWerteListe() {
 
 /** Zustand eines Alarms beim aktuellen Kurs: erreicht ja/nein und Abstand in % (positiv = Kurs muss steigen). */
 function alarmStand(a, kurs) {
+  if (a?.art !== "prozent") kurs = alarmKurs(a, kurs);   // 0.111: $-Alarm am Dollar-Kurs pruefen
   if (kurs == null || !(kurs > 0)) return { erreicht: false, abstand: null };
   if (a.art === "unter") return { erreicht: kurs <= a.wert, abstand: (a.wert / kurs - 1) * 100 };
   if (a.art === "ueber") return { erreicht: kurs >= a.wert, abstand: (a.wert / kurs - 1) * 100 };
@@ -3534,7 +3700,8 @@ function alarmStand(a, kurs) {
 /** Bedingung als kurzer Text (Euro). */
 function alarmBedingung(a, roh = false) {
   // roh: fuer die Benachrichtigung - nie verdeckt (Schalter "Betraege aus" gilt nur fuer die Anzeige)
-  const k = (x) => roh ? fEur.format(x) : kursE(x), p = (x) => roh ? (x > 0 ? "+" : "") + fPct.format(x) + " %" : pct(x);
+  const k = (x) => alarmBetrag(a, x, roh, false), p = (x) => roh ? (x > 0 ? "+" : "") + fPct.format(x) + " %" : pct(x);   // 0.111: $ oder €
+  if (a.art === "prozent") return `${p(a.prozent)} ab ${roh ? fEur.format(a.basis) : kursE(a.basis)}`;
   if (a.art === "unter") return `unter ${k(a.wert)}`;
   if (a.art === "ueber") return `über ${k(a.wert)}`;
   if (a.art === "zone") return `Zone ${k(Math.min(a.von, a.bis))} – ${k(Math.max(a.von, a.bis))}`;
@@ -3561,7 +3728,7 @@ function alarmZeile(a) {
     <button class="zeile" data-alarm="${esc(a.id)}" style="grid-template-columns:minmax(0,1fr) auto">
       <span style="min-width:0"><span class="titel"><span data-kein-tr>${esc(a.name || "Alarm")}</span>${zustand}</span>
         <span class="unter"><span data-kein-tr>${esc(w ? w.name : "Wert fehlt")}</span> · <span>${alarmBedingung(a)}</span>${w?.herkunft ? ` · <span class="marke-status" data-kein-tr>${w.herkunft === "Watchlist" ? "👁 Watchlist" : "💼 " + esc(w.herkunft)}</span>` : ""}${w && !w.kennung ? ' · <span class="warn-t">ohne Ticker/ISIN: nur in der App</span>' : ""}</span></span>
-      <span class="rechts"><b>${w && w.kurs != null ? kursE(w.kurs) : "kein Kurs"}</b>${abstand}</span>
+      <span class="rechts"><b>${w && w.kurs != null ? (alarmUsd(a) && alarmKurs(a, w.kurs) != null ? kursUsd(alarmKurs(a, w.kurs)) : kursE(w.kurs)) : "kein Kurs"}</b>${alarmUsd(a) && w?.kurs != null ? `<span class="alarm-eur"> = ${kursE(w.kurs)}${abstand ? " · " : ""}</span>` : ""}${abstand}</span>
     </button>`;
 }
 
@@ -3886,6 +4053,9 @@ function alarmFormular() {
   const w = alarmWert(a.bezug);
   const werte = alarmWerteListe();
   const feld = (art, html) => a.art === art ? html : "";
+  const usd = alarmUsd(a), wz = usd ? "$" : "€", fx = eurUsdJetzt();   // 0.111
+  const wahl = ALARM_USD_ARTEN.includes(a.art) ? `<label>Währung der Marken<select name="waehrung" data-alarm-feld><option value="EUR" ${usd ? "" : "selected"}>Euro (€)</option><option value="USD" ${usd ? "selected" : ""}>US-Dollar ($)</option></select></label>
+      ${usd ? `<p class="klein" style="margin:0">${fx ? `Geprüft am Euro-Kurs × EUR/USD: 1 € = <b>${fZahl.format(rund(fx, 4))} $</b> · Stand <b>${esc(datum(EIN().eurUsd.datum))}</b>${w?.kurs != null ? ` · jetzt <b>${kursUsd(w.kurs * fx)}</b> = ${kursE(w.kurs)}` : ""}` : `<span class="warn-t">Noch kein EUR/USD-Kurs – erst „Kurse & Daten aktualisieren“ (🔄).</span>`}</p>` : ""}` : "";
   return `
     <h2><button class="knopf klein" data-los="zurueck">‹ Zurück</button><span>${neu ? "Neuer Alarm" : "Alarm"}</span></h2>
     <form class="karte formular" id="alarm-form">
@@ -3894,18 +4064,19 @@ function alarmFormular() {
       ${w ? `<p class="klein" style="margin:0">Kurs jetzt: <b>${w.kurs != null ? kursE(w.kurs) : "kein Kurs"}</b>${!w.kennung ? ' · <span class="warn-t">ohne Ticker/ISIN – nur die App prüft, kein Hintergrund-Alarm</span>' : !w.ticker ? ' · <span>Hintergrund prüft über die ISIN (Börsenkurs)</span>' : ""}</p>` : ""}
       <label>Name<input name="name" value="${esc(a.name || "")}" placeholder="z. B. Kaufzone, Stop, Ziel 1, Nachkauf 2" maxlength="40"></label>
       <label>Art<select name="art" data-alarm-feld>${Object.entries(ALARM_ARTEN).map(([k, t]) => `<option value="${k}" ${a.art === k ? "selected" : ""}>${t}</option>`).join("")}</select></label>
-      ${feld("unter", `<label>Kurs € (melden bei Kurs ≤)<input name="wert" inputmode="decimal" value="${z(a.wert)}" required></label>`)}
-      ${feld("ueber", `<label>Kurs € (melden bei Kurs ≥)<input name="wert" inputmode="decimal" value="${z(a.wert)}" required></label>`)}
-      ${feld("zone", `<div class="zwei"><label>von €<input name="von" inputmode="decimal" value="${z(a.von)}" required></label>
-        <label>bis €<input name="bis" inputmode="decimal" value="${z(a.bis)}" required></label></div>
+      ${wahl}
+      ${feld("unter", `<label>Kurs ${wz} (melden bei Kurs ≤)<input name="wert" inputmode="decimal" value="${z(a.wert)}" required></label>`)}
+      ${feld("ueber", `<label>Kurs ${wz} (melden bei Kurs ≥)<input name="wert" inputmode="decimal" value="${z(a.wert)}" required></label>`)}
+      ${feld("zone", `<div class="zwei"><label>von ${wz}<input name="von" inputmode="decimal" value="${z(a.von)}" required></label>
+        <label>bis ${wz}<input name="bis" inputmode="decimal" value="${z(a.bis)}" required></label></div>
         <p class="klein" style="margin:0">Meldet sich, sobald der Kurs in die Zone läuft – egal ob von oben oder von unten.</p>`)}
       ${feld("prozent", `<label>Bewegung in % (z. B. −10 oder 15)<input name="prozent" inputmode="decimal" value="${z(a.prozent)}" required></label>
         ${a.basis || w?.kurs != null ? `<p class="klein" style="margin:0">Gerechnet ab dem Kurs beim Speichern: <b>${kursE(a.basis || w.kurs)}</b></p>` : ""}
         <p class="klein" style="margin:0">Minus = Rückgang, Plus = Anstieg.</p>`)}
-      ${feld("stufen", `<div class="zwei"><label>Ziel € (dein Einstieg/Wunschkurs)<input name="ziel" data-alarm-feld inputmode="decimal" value="${z(a.ziel)}" required></label>
-        <label>Start € (erste Meldung)<input name="start" data-alarm-feld inputmode="decimal" value="${z(a.start)}" required></label></div>
+      ${feld("stufen", `<div class="zwei"><label>Ziel ${wz} (dein Einstieg/Wunschkurs)<input name="ziel" data-alarm-feld inputmode="decimal" value="${z(a.ziel)}" required></label>
+        <label>Start ${wz} (erste Meldung)<input name="start" data-alarm-feld inputmode="decimal" value="${z(a.start)}" required></label></div>
         <div class="zwei"><label>Schritt grob in %<input name="grob" data-alarm-feld inputmode="decimal" value="${z(a.grob ?? 0.5)}" required></label>
-        <label>Fein ab € (leer = nur grob)<input name="feinAb" data-alarm-feld inputmode="decimal" value="${z(a.feinAb)}"></label></div>
+        <label>Fein ab ${wz} (leer = nur grob)<input name="feinAb" data-alarm-feld inputmode="decimal" value="${z(a.feinAb)}"></label></div>
         <label>Schritt fein in %<input name="fein" data-alarm-feld inputmode="decimal" value="${z(a.fein ?? 0.1)}"></label>
         ${stufenVorschau(a)}
         <p class="klein" style="margin:0">Beispiel: Ziel 100, Start 103, grob 0,5 %, fein ab 101, fein 0,1 % → Meldung bei 103 · 102,50 · 102 · 101,50 · 101 · 100,90 … 100,10 · 100. Abstand in % vom Ziel. Zwischenstufen klingeln einmal, das Ziel wie ein normaler Alarm. Gemeldet wird nur eine neue, nähere Stufe; läuft der Kurs über den Start hinaus zurück, ist der Alarm wieder scharf.</p>`)}
@@ -3926,6 +4097,7 @@ function alarmEntwurfLesen() {
   const d = new FormData(f), a = ui.alarmEntwurf;
   a.bezug = String(d.get("bezug") || ""); a.name = String(d.get("name") || "").trim(); a.art = String(d.get("art") || "unter"); a.an = !!d.get("an");
   a.ton = tonGueltig(d.get("ton"));
+  if (d.has("waehrung")) a.waehrung = d.get("waehrung") === "USD" ? "USD" : "EUR";   // 0.111
   for (const k of ["wert", "von", "bis", "prozent", "ziel", "start", "feinAb", "grob", "fein"]) if (d.has(k)) a[k] = zahl(d.get(k));
 }
 
@@ -3971,13 +4143,14 @@ document.addEventListener("submit", (e) => {
   }
   const sauber = { name: a.name || { unter: "Unter-Marke", ueber: "Über-Marke", zone: "Zone", prozent: "Bewegung", stufen: "Stufen" }[a.art], bezug: a.bezug, art: a.art, an: a.an !== false };
   if (tonGueltig(a.ton)) sauber.ton = a.ton;
+  if (alarmUsd(a)) { if (!eurUsdJetzt()) return meldung("Für einen Dollar-Alarm fehlt der EUR/USD-Kurs – erst „Kurse & Daten aktualisieren“ (🔄)."); sauber.waehrung = "USD"; }   // 0.111
   if (a.art === "unter" || a.art === "ueber") sauber.wert = a.wert;
   if (a.art === "zone") { sauber.von = Math.min(a.von, a.bis); sauber.bis = Math.max(a.von, a.bis); }
   if (a.art === "prozent") { sauber.prozent = a.prozent; sauber.basis = a.basis; sauber.basisBezug = a.basisBezug; }
   if (a.art === "stufen") { sauber.ziel = a.ziel; sauber.start = a.start; sauber.grob = a.grob; sauber.fein = a.fein > 0 ? a.fein : a.grob; if (a.feinAb > 0) sauber.feinAb = a.feinAb; }
   const l = alarme();
   if (ui.alarm === "neu") l.push({ id: neueId("a"), erstellt: heute(), ...sauber });
-  else { const alt = l.find((x) => x.id === ui.alarm); if (alt) { for (const k of ["wert", "von", "bis", "prozent", "basis", "basisBezug", "ton", "ziel", "start", "feinAb", "grob", "fein"]) delete alt[k]; Object.assign(alt, sauber); } }
+  else { const alt = l.find((x) => x.id === ui.alarm); if (alt) { for (const k of ["wert", "von", "bis", "prozent", "basis", "basisBezug", "ton", "ziel", "start", "feinAb", "grob", "fein", "waehrung"]) delete alt[k]; Object.assign(alt, sauber); } }
   ui.alarm = null; ui.alarmEntwurf = null;
   sichern(); meldung(w.kennung ? "Alarm gespeichert." : "Alarm gespeichert – ohne Ticker/ISIN prüft ihn nur die App, kein Hintergrund-Alarm.");
   return zeichnen();
@@ -3993,7 +4166,7 @@ function alarmAlsText(a) {
     : a.art === "zone" ? `zone ${alarmZahlText(a.von)} bis ${alarmZahlText(a.bis)}`
     : a.art === "stufen" ? `stufen ${alarmZahlText(a.ziel)} ab ${alarmZahlText(a.start)} schritt ${alarmZahlText(a.grob)}${a.feinAb > 0 ? ` fein ab ${alarmZahlText(a.feinAb)} schritt ${alarmZahlText(a.fein)}` : ""}`
     : `prozent ${alarmZahlText(a.prozent)}${a.basis > 0 ? " ab " + alarmZahlText(a.basis) : ""}`;
-  return [w.name || "", w.ticker || "", a.name || "", b].map((x) => String(x).replace(/[|\n]/g, " ").trim()).join(" | ");
+  return [w.name || "", w.ticker || "", a.name || "", b + (alarmUsd(a) ? " $" : "")].map((x) => String(x).replace(/[|\n]/g, " ").trim()).join(" | ");
 }
 function alarmeTextKopf() { return "# Depot-Kompass – Alarme (Wert | Ticker | Name | Bedingung)"; }
 
@@ -4005,7 +4178,8 @@ function alarmeAusText(text, anwenden = true) {
     if (!z || z.startsWith("#")) continue;
     const t = z.split("|").map((x) => x.trim());
     if (t.length < 4) { fehler.push(`Zeile ${n + 1}: zu wenige Teile`); continue; }
-    const [wert, ticker, name] = t, bed = t.slice(3).join(" ").replace(/\s+/g, " ");
+    const [wert, ticker, name] = t; let bed = t.slice(3).join(" ").replace(/\s+/g, " ").trim();
+    const inUsd = /\s*\$$/.test(bed) || /\s+usd$/i.test(bed); if (inUsd) bed = bed.replace(/\s*(\$|usd)$/i, "");   // 0.111: Dollar-Alarm
     const m = bed.match(/^(unter|über|ueber|zone|prozent|stufen|%)\s+(.+)$/i);
     if (!m) { fehler.push(`Zeile ${n + 1}: Bedingung unbekannt`); continue; }
     const art = { "über": "ueber", "%": "prozent" }[m[1].toLowerCase()] || m[1].toLowerCase();
@@ -4023,6 +4197,7 @@ function alarmeAusText(text, anwenden = true) {
       const pz = m[2].split(/\s+ab\s+/i); a.prozent = zahl(pz[0].replace("%", "")); if (pz[1]) a.basis = zahl(pz[1]);
       if (!a.prozent) { fehler.push(`Zeile ${n + 1}: Prozent fehlt`); continue; }
     } else { a.wert = zahl(m[2]); if (!(a.wert > 0)) { fehler.push(`Zeile ${n + 1}: Kurs fehlt`); continue; } }
+    if (inUsd && ALARM_USD_ARTEN.includes(art)) a.waehrung = "USD";
     a.wertName = wert; a.ticker = ticker.toUpperCase();
     neu.push(a);
   }
@@ -4220,6 +4395,7 @@ const WAS_NEU = {
            "👁️ Beträge aus gilt jetzt auch im Chart (graue Punkte statt Euro) und für die Stückzahl. Unter dem Chart: Zeitachse und wann Hoch und Tief waren.",
            "🕯️ Chart mit Kerzen und Volumen, neue Wochenansicht 1W, 5J zeigt Jahre, 1J Monate. Preisskala links, Einstieg lässt sich wie SL und TP mit dem Finger ziehen.",
            "💱 Neu in den Einstellungen: „Währung der Rechner“ (EUR, USD, CAD, CHF, GBP, USDT) – damit starten alle Rechner. Bei „Beträge aus + Kurse“ verbirgt der Hebel-Chart auch die Kurse."],
+  "0.112": ["🎯 Hyperliquid je Coin: Der Hebel-Rechner nimmt die Wartungsmarge des Coins (halbe Anfangsmarge beim höchsten Hebel) – BTC bis 40× (1,25 %), ETH 25× (2 %), SOL und XRP 20× (2,5 %), HYPE und viele andere 10× (5 %), Stand 13.12.2026. Bisher galten für alle 2,5 %. Mit Hinweis, wenn der Hebel über dem Erlaubten liegt.", "🕯️ Charts: Kerzen oder Linie frei wählbar – die Wahl gilt für alle Kurs-Charts und bleibt gemerkt. Die Linie gibt es jetzt in jedem Takt (15m, 1h, 4h, 1D), und auch 1J und 5J zeigen Kerzen (gebündelt zu Wochen bzw. 4 Wochen). Geladene Kurse frischen sich beim Anzeigen selbst auf (Intraday nach 2 Minuten, Tageskurse nach 15 Minuten) – mit „Stand hh:mm“ unter dem Chart.", "💵 Alarme wahlweise in Euro oder US-Dollar: Bei „Kurs unter/über“, Zone und Stufen-Alarm wählst du die Währung der Marken. Ein Dollar-Alarm wird am Dollar-Kurs geprüft (Euro-Kurs × EUR/USD vom letzten Aktualisieren) – angezeigt werden $, der Euro-Betrag und der Abstand in %. Gilt auch für die Benachrichtigung im Hintergrund.", "📅 Wochenend-Korrektur: Die Meldung „±x % seit dem letzten Schlusskurs“ kommt nur noch einmal je Handelstag – nicht mehr am Samstag und Sonntag erneut mit derselben Freitags-Bewegung.", "🖼️ Bild als Notiz: Ein Chart-Bild (z. B. mit eingezeichnetem Doppeltop, Einstieg, Take-Profit und Knock-out) über „Teilen“ → Depot-Kompass schicken und „Als Notiz speichern“ wählen – oder in einer Notiz „Bild anhängen“. Das Bild wird verkleinert gespeichert, kommt mit in die Sicherung und lässt sich wieder teilen. Order-Screenshots lassen sich wie bisher auslesen.", "📤 Dollar-Alarme lassen sich als Text teilen und einfügen („unter 54 $“)."],
   "0.110": ["🔑 Sicherung einlesen: Leerzeichen oder ein Zeilenumbruch, die beim Kopieren des Passworts mitrutschen, stören nicht mehr.", "🏷️ Eine Position ohne Wertpapier-Namen zeigt nicht mehr eine leere Zeile, sondern „Wertpapier ohne Namen“.", "🔔 Alarme sind jetzt nach Herkunft getrennt: je Depot und Watchlist ein eigener Block, und jeder Alarm trägt sein Depot bzw. „Watchlist“ als Marke.", "🛠️ Sicherung hinzufügen: Alarme der neuen Depots kommen jetzt immer mit – auch wenn dieselbe Sicherung ein zweites Mal eingelesen wird (das zweite Depot heißt dann „… (Sicherung 12.12.) 2“). Basiswert-Alarme zeigen aufs neue Depot."],
   "0.109": ["🗂️ Neu: Sicherung einlesen ohne Datenverlust – eine komplette Sicherung (.dksafe) kommt jetzt standardmäßig als neue Depots dazu, deine jetzigen Daten bleiben. „Alles ersetzen“ gibt es nur noch auf ausdrücklichen Wunsch.", "📲 .dksafe direkt aus Telegram, Signal oder der Dateien-App öffnen: auf die Datei tippen oder „Teilen“ → Depot-Kompass. Unter Import steht jetzt Schritt für Schritt, wie das Einlesen einer Sicherung geht."],
   "0.108": ["🔔 Neu: Stufen-Alarm – meldet sich ab einem Startkurs und dann bei jeder Stufe näher am Ziel, erst grob (z. B. alle 0,5 %), kurz vor dem Ziel fein (z. B. alle 0,1 %).", "🎯 Zwischenstufen klingeln einmal, das Ziel wie ein normaler Alarm. Anlegen: Alarm → Art „Stufen-Alarm“."],
@@ -5072,10 +5248,10 @@ function tradeBuchungen(id, liste = D.buchungen) {
 }
 // 0.99 (Wunsch 07.12.): Kerzen 15m / 1h / 4h / 1D statt nur Linie - [Name, Sekunden, Yahoo-Intervall, erlaubte Zeitraeume, Vorgabe].
 // Yahoo: 15-Min.-Kerzen nur die letzten 60 Tage, Stundenkerzen ca. 2 Jahre; 4h gibt es dort nicht -> aus Stundenkerzen gebuendelt.
-const TRADE_KERZEN = { linie: ["Linie"], "15m": ["15m", 900, "15m", ["1t", "1w", "1m"], "1w"], "1h": ["1h", 3600, "60m", ["1t", "1w", "1m", "3m", "6m", "1j"], "1m"],
+const TRADE_KERZEN = { "15m": ["15m", 900, "15m", ["1t", "1w", "1m"], "1w"], "1h": ["1h", 3600, "60m", ["1t", "1w", "1m", "3m", "6m", "1j"], "1m"],
   "4h": ["4h", 14400, "60m", ["1w", "1m", "3m", "6m", "1j"], "3m"], "1d": ["1D"] };
 const TRADE_TAGE = { "1t": 4, "1w": 7, "1m": 31, "3m": 92, "6m": 183, "1j": 366 };
-const tradeKerze = (id) => TRADE_KERZEN[ui.tradeK?.[id]] ? ui.tradeK[id] : "1d";
+const tradeKerze = (id) => TRADE_KERZEN[ui.tradeK?.[id]] ? ui.tradeK[id] : "1d";   // 0.111: alter Wert "linie" -> 1D (Linie = Darstellung)
 const tradeIntraday = (k) => !!TRADE_KERZEN[k]?.[1];
 const tradeSchluessel = (ticker, z, k) => tradeIntraday(k) ? `${ticker}|${z}|${k}` : `${ticker}|${z}`;
 const tradeZLabel = (z) => z === "1t" ? "1T" : HEBEL_ZEITRAEUME[z][0];
@@ -5117,7 +5293,9 @@ async function tradeLaden(ticker, z, k = "1d", nacht = null) {
 }
 /** Gemerkter Fehlschlag: nach 30 Sekunden darf neu geladen werden. */
 const tradeFehlschlag = (g) => !!(g && typeof g === "object" && !Array.isArray(g) && g.fehler);
-const tradeNeuLaden = (g) => !g || (tradeFehlschlag(g) && Date.now() - g.fehler > 30000);
+// 0.111: geladene Kerzen veralten (Intraday 2 Min., Tageskurse 15 Min.) -> beim Anzeigen still neu laden, alte bleiben bis dahin sichtbar
+const tradeNeuLaden = (g, key, z, k) => !g || (tradeFehlschlag(g) && Date.now() - g.fehler > 30000)
+  || (Array.isArray(g) && key && ui.tradeStand?.[key] > 0 && Date.now() - ui.tradeStand[key] > chartFrischMs(z, tradeIntraday(k)));
 async function tradeLadenKern(ticker, z, k, nacht, key) {
   const iv = TRADE_KERZEN[k]?.[2];
   let anfrage = z, von = 0;
@@ -5140,6 +5318,7 @@ async function tradeLadenKern(ticker, z, k, nacht, key) {
       p = p.map((x) => x[2] > 0 && x[3] > 0 && x[4] > 0 ? x : [x[0], x[1], x[1], Math.max(x[1], x[3] || 0), Math.min(x[1], x[4] > 0 ? x[4] : x[1]), x[5]]);
   }
   (ui.tradeVerlauf ||= {})[key] = p.length > 1 ? p : "leer";
+  if (p.length > 1) (ui.tradeStand ||= {})[key] = Date.now();
 }
 /** 0.99: Kerzen [Sek, O, H, T, S, Vol, Nacht] zu groesseren buendeln (4h aus 1h, 1h aus 15m). off = Sekunden zur Ortszeit der Boerse
  *  (Yahoo meta.gmtoffset), damit z. B. 16:00 New York eine Grenze ist. Eroeffnung der ersten, Schluss der letzten, Hoch/Tief/Volumen ueber alle. */
@@ -5278,13 +5457,13 @@ function tradeDaten(p, i, id) {
 function tradeSvg(x, id, bild = false) {
   const { marken, linien, jetzt } = x, zu = verstecktAuch("kurse");
   // 0.99: Kerzen (Eroeffnung/Hoch/Tief geladen) statt Linie; viele Kerzen -> breiter Chart zum Wischen, im Bild die letzten 90
-  const kerzen = x.kerze !== "linie" && x.pk.length > 1 && x.pk.every((p) => p[2] > 0 && p[3] > 0 && p[4] > 0);
+  const kerzen = chartModell() !== "linie" && x.pk.length > 1 && x.pk.every((p) => p[2] > 0 && p[3] > 0 && p[4] > 0);
   const pk = bild && kerzen && x.pk.length > 90 ? x.pk.slice(-90) : x.pk;
   const hochs = kerzen ? pk.map((p) => p[3]) : pk.map((p) => p[1]), tiefs = kerzen ? pk.map((p) => p[4]) : pk.map((p) => p[1]);
   const alle = [...hochs, ...tiefs, ...marken.map((m) => m.v), ...linien.map((l) => l.v), ...(jetzt ? [jetzt] : [])].filter((v) => v > 0);
   if (alle.length < 2) return "";
   const n = pk.length, PW = kerzen ? Math.max(236, n * 6) : 236, W = PW + 104, H = 180;
-  const mitVol = kerzen && pk.some((p) => p[5] > 0), VH = mitVol ? 26 : 0, AH = kerzen ? 13 : 0, HT = H + VH + AH;
+  const mitVol = kerzen && pk.some((p) => p[5] > 0), VH = mitVol ? 26 : 0, AH = pk.length > 1 ? 13 : 0, HT = H + VH + AH;
   const lo0 = Math.min(...alle), hi0 = Math.max(...alle), pad = (hi0 - lo0) * 0.08 || hi0 * 0.05;
   const lo = lo0 - pad, sp = hi0 - lo0 + 2 * pad, y = (v) => (H - 8 - (v - lo) / sp * (H - 16)).toFixed(1);
   const bw = kerzen ? Math.max(1, Math.min(8, PW / Math.max(n, 1) * 0.7)) : 0;
@@ -5293,7 +5472,7 @@ function tradeSvg(x, id, bild = false) {
   const z = (v) => zu ? "•••" : fZahl.format(rund(v, v >= 1000 ? 0 : v >= 100 ? 1 : v >= 1 ? 2 : 4));
   const lab = linien.map((l) => ({ l, yy: +y(l.v) })).sort((a, b) => a.yy - b.yy);
   for (let k = 1; k < lab.length; k++) if (lab[k].yy - lab[k - 1].yy < 11) lab[k].yy = lab[k - 1].yy + 11;
-  const intraday = kerzen && String(pk[0][0]).length > 10;
+  const intraday = pk.length > 0 && String(pk[0][0]).length > 10;
   const zeitText = (t) => intraday ? new Date(t + ":00Z").toLocaleString(LOC_DATUM(), { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : hebelTagKurz(t);
   const ortTag = (t) => intraday ? new Date(t + ":00Z").toLocaleDateString(LOC_DATUM()) : "";
   let verlauf = "";
@@ -5304,10 +5483,15 @@ function tradeSvg(x, id, bild = false) {
       const tag = intraday && k > 0 && ortTag(p[0]) !== ortTag(pk[k - 1][0]) ? `<line class="tagwechsel" x1="${xx}" x2="${xx}" y1="0" y2="${H + VH}" stroke="var(--leise)" stroke-width=".5" stroke-dasharray="2 3" opacity=".6"/>` : "";
       const koerper = `<rect class="${nacht ? "nachtkerze" : "tradekerze"}" x="${(+xx - bw / 2).toFixed(1)}" width="${bw.toFixed(1)}" y="${y(Math.max(p[1], p[2]))}" height="${Math.max(0.8, Math.abs(+y(p[1]) - +y(p[2]))).toFixed(1)}" ${nacht ? `fill="none" stroke="${fa}" stroke-width=".9"` : `fill="${fa}"`}/>`;
       const vol = mitVol && p[5] > 0 ? `<rect class="tradevolumen" x="${(+xx - bw / 2).toFixed(1)}" width="${bw.toFixed(1)}" y="${(H + VH - p[5] / vmax * (VH - 2)).toFixed(1)}" height="${(p[5] / vmax * (VH - 2)).toFixed(1)}" fill="${fa}" opacity=".35"/>` : "";
-      const achse = k % schritt === 0 && k < n - 2 ? `<text x="${xx}" y="${HT - 2}" font-size="8" fill="var(--leise)" text-anchor="${k ? "middle" : "start"}">${zeitText(p[0])}</text>` : "";
+      const achse = k % schritt === 0 && k < n - 2 ? `<text class="achse" x="${xx}" y="${HT - 2}" font-size="8" fill="var(--leise)" text-anchor="${k ? "middle" : "start"}">${zeitText(p[0])}</text>` : "";
       return `${tag}<line x1="${xx}" x2="${xx}" y1="${y(p[3])}" y2="${y(p[4])}" stroke="${fa}" stroke-width=".9"/>${koerper}${vol}${achse}`;
     }).join("");
-  } else if (n > 1) verlauf = `<polyline points="${pk.map((p, k) => `${xi(k)},${y(p[1])}`).join(" ")}" fill="none" stroke="var(--akzent)" stroke-width="1.6"/>`;
+  } else if (n > 1) {
+    // 0.111: Linie in jedem Takt (15m/1h/4h/1D) mit Zeitachse
+    const ix = [0, Math.round((n - 1) / 3), Math.round(2 * (n - 1) / 3)].filter((v, k, a) => a.indexOf(v) === k);
+    verlauf = `<polyline class="tradelinie" points="${pk.map((p, k) => `${xi(k)},${y(p[1])}`).join(" ")}" fill="none" stroke="var(--akzent)" stroke-width="1.6"/>`
+      + ix.map((k) => `<text class="achse" x="${xi(k)}" y="${HT - 2}" font-size="8" fill="var(--leise)" text-anchor="${k ? "middle" : "start"}">${zeitText(pk[k][0])}</text>`).join("");
+  }
   const svg = `<svg viewBox="0 0 ${W} ${HT}" width="${bild || PW <= 236 ? "100%" : (W / 340 * 100).toFixed(1) + "%"}" class="tradechart${kerzen ? " mitkerzen" : ""}" data-trade-svg="${esc(id)}" data-lo="${lo}" data-sp="${sp}" data-h="${H}" data-ht="${HT}" data-w="${W}" data-pw="${PW}" role="img" aria-label="Mein Trade">
     <rect x="0" y="0" width="${PW}" height="${H}" fill="transparent"/>
     ${linien.map((l) => `<line x1="0" x2="${PW}" y1="${y(l.v)}" y2="${y(l.v)}" stroke="${l.f}" stroke-width="1.3" ${l.strich ? 'stroke-dasharray="4 3"' : ""}/>`).join("")}
@@ -5431,7 +5615,7 @@ function tradeChartKarte(p, i, id) {
   const x = tradeDaten(p, i, id), { q, z, r, jetzt, kerze } = x, key = tradeSchluessel(q.ticker, z, kerze), intra = tradeIntraday(kerze);
   usTickerAnstoss(i);
   const nacht = intra ? nachtZiel(i, q) : null;
-  if (APP && q.ticker && tradeNeuLaden(ui.tradeVerlauf?.[key]) && !ui.tradeLaedt?.[key]) setTimeout(() => tradeLaden(q.ticker, z, kerze, nacht), 0);
+  if (APP && q.ticker && tradeNeuLaden(ui.tradeVerlauf?.[key], key, z, kerze) && !ui.tradeLaedt?.[key]) setTimeout(() => tradeLaden(q.ticker, z, kerze, nacht), 0);
   const fehlt = tradeFehlschlag(ui.tradeVerlauf?.[key]);
   const svg = tradeSvg(x, id), zu = verstecktAuch("kurse");
   // 0.99: Wischposition des breiten Kerzen-Charts halten (sonst springt er bei jedem Neuzeichnen)
@@ -5455,13 +5639,14 @@ function tradeChartKarte(p, i, id) {
   const tg = t ? bei(t.kurs) : null;
   return `<h2>📍 Mein Trade</h2>
     <section class="karte" id="trade-karte">
-      <div class="reiter zeitraum trade-kerzen" style="margin:0 0 4px">🕯️ ${Object.entries(TRADE_KERZEN).map(([k, [t]]) => `<button type="button" data-trade-k="${k}" data-trade-id="${esc(id)}" class="${kerze === k ? "aktiv" : ""}">${t}</button>`).join("")}</div>
+      ${chartModellKnoepfe()}
+      <div class="reiter zeitraum trade-kerzen" style="margin:0 0 4px">⏱️ ${Object.entries(TRADE_KERZEN).map(([k, [t]]) => `<button type="button" data-trade-k="${k}" data-trade-id="${esc(id)}" class="${kerze === k ? "aktiv" : ""}">${t}</button>`).join("")}</div>
       <div class="reiter zeitraum" style="margin:0 0 6px">${(intra ? TRADE_KERZEN[kerze][3] : TRADE_ZEITRAEUME).map((k) => `<button type="button" data-trade-z="${k}" data-trade-id="${esc(id)}" class="${z === k ? "aktiv" : ""}">${tradeZLabel(k)}</button>`).join("")}</div>
       ${svg || `<p class="klein">${!q.ticker ? (q.basis ? "Für den Chart fehlt der Basiswert – unten bei „🎯 Hebelprodukt“ „Daten holen“ tippen." : "Noch keine Kurse – „Kurse & Daten aktualisieren“.")
         : intra && fehlt ? "Kerzen konnten nicht geladen werden (keine Verbindung?). Neuer Versuch in 30 Sekunden oder „🔄 Neu laden“."
         : intra && r.leer ? "Für diesen Zeitraum liefert die Kursquelle keine Kerzen. 15-Min.-Kerzen gibt es nur für die letzten 60 Tage, Stundenkerzen für etwa 2 Jahre."
         : intra && !APP ? "Kerzen gibt es nur in der App mit Internet." : q.basis || intra ? "Kerzen werden geladen …" : "Noch keine Kurse – „Kurse & Daten aktualisieren“."}</p>`}
-      ${svg ? `<p class="klein" style="margin:2px 0 0"><span>${q.basis ? "Basiswert" : "Kurs"}</span> · <span>${intra ? { "15m": "15-Min.-Kerzen", "1h": "Stundenkerzen", "4h": "4-Std.-Kerzen" }[kerze] + " (mit vor- und nachbörslich)" : kerze === "1d" && x.pk.every((p) => p[2] > 0) ? (z === "5j" ? "Wochenkerzen" : "Tageskerzen") : r.art}</span>${nNacht ? ` · <span>hohl = Nachtsitzung Nasdaq (ohne Volumen)</span>` : ""} · <span>▲ Kauf · ▼ Verkauf · Linie antippen = eigene Marke</span></p>` : ""}
+      ${svg ? `<p class="klein" style="margin:2px 0 0"><span>${q.basis ? "Basiswert" : "Kurs"}</span>${chartModell() === "linie" ? " · <span>📈 Linie aus den Schlusskursen</span>" : ""}${ui.tradeStand?.[key] ? ` · <span>Stand ${chartUhr(ui.tradeStand[key])}</span>` : ""} · <span>${intra ? { "15m": "15-Min.-Kerzen", "1h": "Stundenkerzen", "4h": "4-Std.-Kerzen" }[kerze] + " (mit vor- und nachbörslich)" : kerze === "1d" && x.pk.every((p) => p[2] > 0) ? (z === "5j" ? "Wochenkerzen" : "Tageskerzen") : r.art}</span>${nNacht ? ` · <span>hohl = Nachtsitzung Nasdaq (ohne Volumen)</span>` : ""} · <span>▲ Kauf · ▼ Verkauf · Linie antippen = eigene Marke</span></p>` : ""}
       ${(q.basis ? nasdaqSymbol({ art: "Aktie" }, q.ticker) : nasdaqSymbol(i, q.ticker) || (i.usTicker && nasdaqSymbol(i, i.usTicker))) ? usZeitenZeile() : ""}
       ${fehlt ? `<p class="klein" style="margin:4px 0 0">${intra ? "" : "<span>Tageskerzen konnten nicht geladen werden – gezeigt werden gespeicherte Kurse.</span> "}<button class="knopf klein" type="button" data-trade-neu="${esc(key)}">🔄 Neu laden</button></p>` : ""}
       <div class="kennzahlen">

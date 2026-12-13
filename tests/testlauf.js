@@ -1855,9 +1855,10 @@ async function neu0100Test() {
   let sv = karte()?.querySelector("svg.tradechart.mitkerzen");
   if (!sv) f.push("Fehler 1: nach „Neu laden“ keine Tageskerzen: " + (karte()?.textContent || "").slice(0, 160));
   else if (sv.querySelectorAll(".tradekerze").length !== 5) f.push("Fehler 1: " + sv.querySelectorAll(".tradekerze").length + " Tageskerzen statt 5");
-  karte()?.querySelector('[data-trade-k="linie"]')?.click(); await warte(60);
-  if (karte()?.querySelector("svg.mitkerzen")) f.push("Linie zeigt Kerzen");
-  karte()?.querySelector('[data-trade-k="1d"]')?.click(); await warte(60);
+  karte()?.querySelector('[data-chart-modell="linie"]')?.click(); await warte(60);
+  if (karte()?.querySelector("svg.mitkerzen") || !karte()?.querySelector("polyline.tradelinie")) f.push("Linie zeigt Kerzen / keine Linie");
+  if (S.einstellungen.chartModell !== "linie") f.push("0.111: Darstellung Linie nicht gemerkt");
+  karte()?.querySelector('[data-chart-modell="kerzen"]')?.click(); await warte(60);
   if (!karte()?.querySelector("svg.mitkerzen")) f.push("Fehler 1: zurück von Linie auf 1D ohne Kerzen");
   // Fehler 2: US-Kuerzel gefunden (Yahoo-Suche per ISIN) -> Optionsmarkt NVDA, Nacht in Euro umgerechnet
   await warte(60);
@@ -1999,8 +2000,12 @@ async function neu099Test() {
   // Tippen in den Chart setzt weiterhin eine Linie (breiter Chart, data-w)
   if (sv) { const r = sv.getBoundingClientRect(); sv.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: r.left + r.width * 0.3, clientY: r.top + r.height * 0.3 })); await warte(30);
             if (!(ui.tradeTipp?.kurs > 0)) f.push("4h: Antippen setzt keine Linie"); ui.tradeTipp = null; zeichnen(); }
-  karte()?.querySelector('[data-trade-k="linie"]')?.click(); await warte(100);
+  karte()?.querySelector('[data-chart-modell="linie"]')?.click(); await warte(100);
   if (karte()?.querySelector("svg.mitkerzen")) f.push("Linie zeigt trotzdem Kerzen");
+  // 0.111: Linie auch im 4h-Takt (Intraday) - mit Zeitachse, Takt bleibt 4h
+  if (tradeKerze(id) !== "4h" || !karte()?.querySelector("polyline.tradelinie") || !/Linie aus den Schlusskursen/.test(karte()?.textContent || "")) f.push("0.111: Linie im 4h-Takt fehlt");
+  if (!/Stand \d{1,2}:\d\d/.test(karte()?.textContent || "")) f.push("0.111: „Stand hh:mm“ fehlt");
+  chartModellSetzen("kerzen"); zeichnen();
   // Bild mit höchstens 90 Kerzen
   ui.tradeK[id] = "15m"; zeichnen(); await warte(50);
   { const x = tradeDaten(positionen().liste.find((p) => p.id === id), D.instrumente[id], id), b = document.createElement("div"); b.innerHTML = tradeSvg(x, id, true);
@@ -2023,10 +2028,10 @@ async function neu099Test() {
   }
   // Englisch: Detailseite mit Kerzen (15m + Nacht, 4h) und Optionsmarkt ohne deutschen Rest
   { const namen2 = [inst.name, inst.isin, "NVDA"], fehl = new Set(), om = S.optionsMarkt;
-    for (const k of ["15m", "4h", "1d", "linie", "leer"]) { if (k === "leer") S.optionsMarkt = {}; else ui.tradeK[id] = k;
+    for (const k of ["15m", "4h", "1d", "linie", "leer"]) { if (k === "leer") S.optionsMarkt = {}; else { ui.tradeK[id] = k === "linie" ? "1h" : k; S.einstellungen.chartModell = k === "linie" ? "linie" : "kerzen"; }
       S.einstellungen.sprache = "en"; window.__fehlend = new Set(); zeichnen(); await warte(150); zeichnen();
       for (const z of window.__fehlend) fehl.add(z); }
-    S.optionsMarkt = om;
+    S.optionsMarkt = om; delete S.einstellungen.chartModell;
     const rest = [...fehl].filter((z) => /[a-zäöüß]{3}/.test(z) && !namen2.some((n) => n && (z.includes(n) || n.includes(z))));
     if (rest.length) f.push("Englisch: " + rest.map((z) => "„" + z + "“").join(", "));
     window.__fehlend = null; S.einstellungen.sprache = "de"; zeichnen(); }
@@ -2271,7 +2276,13 @@ async function neu093Test() {
   // Beträge aus (alles): keine Kurse in den Linien
   ui.verdeckt = true; S.einstellungen.verstecken = "alles"; zeichnen();
   const sv = document.querySelector('#inhalt [data-trade-svg="K"]');
-  if (sv && /\d/.test([...sv.querySelectorAll("text")].map((t) => t.textContent).join(" ").replace(/Break-even|Knock-out/g, ""))) f.push("Beträge aus: Zahlen im Chart sichtbar");
+  if (sv && /\d/.test([...sv.querySelectorAll("text:not(.achse)")].map((t) => t.textContent).join(" ").replace(/Break-even|Knock-out/g, ""))) f.push("Beträge aus: Zahlen im Chart sichtbar");
+  // 0.111: in Kerzen UND Linie keine Beträge; die Zeitachse (nur Datum/Uhrzeit) darf bleiben
+  for (const m of ["kerzen", "linie"]) { chartModellSetzen(m); zeichnen(); const s2 = document.querySelector('#inhalt [data-trade-svg="K"]');
+    const ax = s2 ? [...s2.querySelectorAll("text.achse")].map((t) => t.textContent) : [];
+    if (s2 && /\d/.test([...s2.querySelectorAll("text:not(.achse)")].map((t) => t.textContent).join(" ").replace(/Break-even|Knock-out/g, ""))) f.push(`Beträge aus (${m}): Zahlen im Chart sichtbar`);
+    if (ax.some((t) => !/^[\d.,:/\s]+(AM|PM)?$/i.test(t.trim()))) f.push(`Zeitachse (${m}) enthält mehr als Datum/Uhrzeit: ${ax.join("|")}`); }
+  chartModellSetzen("kerzen");
   ui.verdeckt = false; S.einstellungen.verstecken = undefined; ui.detail = null; ui.tradeTipp = null;
   // Trade Republic (Test-Datei 6, Daytrading): nur der AKTUELLE Trade, nicht alle alten Runden.
   // Sollwerte aus der CSV in Python: Palantir 157 Buchungen, zuletzt 0 am 28.10., dann 1 Kauf 119 @ 83,50 (+1 €);
@@ -2992,6 +3003,154 @@ async function originaleTest() {
       "Alarm-Gruppen: " + JSON.stringify(k) + " " + z);
     pruefe(/💼 Zeta-Depot/.test(alarmZeile(S.alarme[0])) && /👁 Watchlist/.test(alarmZeile(S.alarme[2])), "Alarm ohne Herkunfts-Marke");
     S.alarme = sA; S.watchlist = sW; S.depots = sD;
+  }
+  // 0.111: Alarm in US-Dollar - geprueft am Euro-Kurs x EUR/USD (Sollwerte: 52,83 € x 1,07827 = 56,9650 $)
+  {
+    const sA = S.alarme, sW = S.watchlist, fxAlt = S.einstellungen.eurUsd;
+    S.einstellungen.eurUsd = { kurs: 1.07827, datum: heute() };
+    S.watchlist = [{ id: "wu1", name: "Solana", ticker: "SOL-EUR", kurs: 52.83 }];
+    const U = (x) => ({ ...x, waehrung: "USD" });
+    pruefe(nah(alarmKurs(U({ art: "unter" }), 52.83), 56.965, 0.001), "Dollar-Kurs falsch: " + alarmKurs(U({ art: "unter" }), 52.83));
+    pruefe(!alarmStand(U({ art: "unter", wert: 56 }), 52.83).erreicht && alarmStand({ art: "unter", wert: 56 }, 52.83).erreicht, "unter 56 $ vs. unter 56 € verwechselt");
+    pruefe(alarmStand(U({ art: "unter", wert: 57 }), 52.83).erreicht, "unter 57 $ nicht erreicht");
+    pruefe(alarmStand(U({ art: "ueber", wert: 54 }), 52.83).erreicht && !alarmStand({ art: "ueber", wert: 54 }, 52.83).erreicht, "über 54 $ falsch");
+    pruefe(alarmStand(U({ art: "zone", von: 54, bis: 57 }), 52.83).erreicht && !alarmStand({ art: "zone", von: 54, bis: 57 }, 52.83).erreicht, "Zone 54–57 $ falsch");
+    pruefe(nah(alarmStand(U({ art: "ueber", wert: 95 }), 52.83).abstand, (95 / 56.965 - 1) * 100, 0.01), "Abstand zu 95 $ falsch: " + alarmStand(U({ art: "ueber", wert: 95 }), 52.83).abstand);
+    const st = alarmStand(U({ art: "stufen", ziel: 58, start: 62, grob: 1, fein: 0.5 }), 52.83);
+    pruefe(st.erreicht && st.stufe === st.stufen, "Stufen in $ (Ziel 58 $, Kurs 56,97 $) nicht erreicht: " + JSON.stringify(st));
+    const st2 = alarmStand(U({ art: "stufen", ziel: 50, start: 60, grob: 1, fein: 0.5 }), 52.83);
+    pruefe(!st2.erreicht && st2.stufe > 0, "Stufen in $ Zwischenstand falsch: " + JSON.stringify(st2));
+    pruefe(!alarmUsd({ art: "prozent", prozent: -10, waehrung: "USD" }) && alarmStand({ art: "prozent", prozent: -10, basis: 60, waehrung: "USD" }, 52.83).erreicht, "Prozent-Alarm darf nicht umgerechnet werden");
+    pruefe(/54,00\s\$/.test(alarmBedingung(U({ art: "unter", wert: 54 }), true)) && !/€/.test(alarmBedingung(U({ art: "unter", wert: 54 }), true)), "Bedingung in $: " + alarmBedingung(U({ art: "unter", wert: 54 }), true));
+    S.alarme = [{ id: "u1", name: "Long-Zone", bezug: "w:wu1", art: "unter", wert: 54, waehrung: "USD", an: true }, { id: "u2", name: "Short-Zone", bezug: "w:wu1", art: "ueber", wert: 95, an: true }];
+    const z1 = alarmZeile(S.alarme[0]);
+    pruefe(/56,97\s\$/.test(z1) && /52,83\s€/.test(z1), "Alarmzeile ohne $ und €: " + z1.replace(/<[^>]+>/g, " ").replace(/\s+/g, " "));
+    const ww = wachterWerte().find((x) => x.ticker === "SOL-EUR");
+    pruefe(ww?.marken.find((m) => m.id === "u1")?.waehrung === "USD" && !ww.marken.find((m) => m.id === "u2").waehrung, "Wächter bekommt Währung nicht: " + JSON.stringify(ww?.marken));
+    const txt = alarmAlsText(S.alarme[0]);
+    pruefe(/unter 54 \$$/.test(txt), "Alarm-Text ohne $: " + txt);
+    const rueck = alarmeAusText(txt + "\nSolana | SOL-EUR | Euro | unter 50", false).neu;
+    pruefe(rueck[0]?.waehrung === "USD" && rueck[0].wert === 54 && !rueck[1]?.waehrung && rueck[1]?.wert === 50, "Alarm-Text $ nicht zurückgelesen: " + JSON.stringify(rueck));
+    ui.alarm = "neu"; ui.alarmEntwurf = { name: "", bezug: "w:wu1", art: "ueber", waehrung: "USD", an: true };
+    const fh = alarmFormular();
+    pruefe(/name="waehrung"/.test(fh) && /Kurs \$ \(melden bei Kurs ≥\)/.test(fh) && /1,0783 \$/.test(fh), "Formular ohne Währungswahl/$: " + (fh.match(/Kurs . \(melden[^<]*/) || [""])[0]);
+    S.einstellungen.eurUsd = null;
+    pruefe(!alarmStand(U({ art: "unter", wert: 57 }), 52.83).erreicht && alarmStand(U({ art: "unter", wert: 57 }), 52.83).abstand == null, "Ohne EUR/USD-Kurs darf ein $-Alarm nicht auslösen");
+    ui.alarm = null; ui.alarmEntwurf = null;
+    S.alarme = sA; S.watchlist = sW; S.einstellungen.eurUsd = fxAlt;
+  }
+  // 0.111: geteiltes Bild (Chart) als eigene Notiz - verkleinert auf 1600 px, JPEG
+  {
+    const sN = S.notizen; S.notizen = [];
+    const c = document.createElement("canvas"); c.width = 2800; c.height = 1800;
+    const g = c.getContext("2d"); g.fillStyle = "#14121c"; g.fillRect(0, 0, 2800, 1800); g.strokeStyle = "#ffa94d"; g.lineWidth = 8; g.beginPath(); g.moveTo(100, 1500); g.lineTo(900, 300); g.lineTo(1300, 700); g.lineTo(1700, 320); g.lineTo(2600, 1600); g.stroke();
+    const blob = await new Promise((ok) => c.toBlob(ok, "image/png"));
+    const datei = new File([blob], "solana_analyse.png", { type: "image/png" });
+    pruefe(istBildDatei(datei) && istBildDatei({ name: "x.JPG" }) && !istBildDatei({ name: "export.dksafe", type: "" }), "istBildDatei falsch");
+    bildImportAnbieten([datei]);
+    pruefe(ui.seite === "notizen" && !!document.querySelector('#bild-import [data-bild-import="notiz"]'), "Bild-Import-Wahl fehlt");
+    document.querySelector('#bild-import [data-bild-import="notiz"]').click();
+    for (let i = 0; i < 60 && !S.notizen.length; i++) await new Promise((ok) => setTimeout(ok, 50));
+    const n = S.notizen[0];
+    pruefe(n && /^data:image\/jpeg;base64,/.test(n.bild?.daten) && n.bild.breite === 1600 && n.bild.hoehe === 1029 && n.titel === "solana analyse", "Bild-Notiz falsch: " + JSON.stringify(n && { ...n, bild: n.bild && { ...n.bild, daten: (n.bild.daten || "").slice(0, 30) } }));
+    pruefe(!ui.bildImport && ui.notiz?.id === n?.id && !!document.querySelector('#notiz-form img[data-notiz-bild="gross"]'), "Notiz mit Bild nicht geöffnet");
+    pruefe(/🖼️/.test(notizZeile(n)), "Notiz-Zeile ohne 🖼️");
+    const fo = document.getElementById("notiz-form");
+    fo.elements.titel.value = "SOL Doppeltop 54–95 $"; fo.elements.text.value = "Long ab 54 $, Short ab 95 $";
+    fo.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+    pruefe(n.titel === "SOL Doppeltop 54–95 $" && n.text === "Long ab 54 $, Short ab 95 $" && !!n.bild?.daten, "Bild-Notiz speichern verliert Bild/Text");
+    ui.notiz = { id: n.id }; zeichnen();
+    document.querySelector('#notiz-form [data-notiz-bild="weg"]').click();
+    pruefe(!document.querySelector("#notiz-form img") && document.getElementById("notiz-form").elements.titel.value === "SOL Doppeltop 54–95 $", "Bild entfernen: Vorschau/Titel falsch");
+    document.getElementById("notiz-form").dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+    pruefe(!n.bild && n.text === "Long ab 54 $, Short ab 95 $", "Bild nicht entfernt");
+    bildImportAnbieten([datei]); document.querySelector('#bild-import [data-bild-import="weg"]').click();
+    pruefe(!ui.bildImport && S.notizen.length === 1, "Verwerfen legt trotzdem an");
+    S.notizen = sN; ui.notiz = null;
+  }
+  // 0.111 (Kritik 13.12.): Kerzen oder Linie frei waehlbar, 1J/5J gebuendelt, Kurse veralten und werden still neu geladen
+  {
+    const sE = S.einstellungen.chartModell, tage = [];
+    for (let i = 0; i < 252; i++) { const d = new Date(Date.UTC(2026, 0, 5 + Math.floor(i / 5) * 7 + i % 5)); tage.push([d.toISOString().slice(0, 10), 100 + i % 7, 99 + i % 7, 103 + i % 7 + (i === 40 ? 20 : 0), 97 + i % 7, 1000]); }
+    const wo = kerzenZusammen(tage, "woche");
+    pruefe(wo.length === 51, "Wochen-Bündel Anzahl: " + wo.length);
+    pruefe(wo[0][0] === "2026-01-05" && wo[0][2] === 99 && wo[0][1] === tage[4][1] && wo[0][5] === 5000 && wo[8][3] === 128, "Wochen-Bündel falsch: " + JSON.stringify(wo.slice(0, 1)) + " / " + JSON.stringify(wo[8]));
+    pruefe(kerzenZusammen(tage, "monat").length === 12 && kerzenZusammen(tage, 3).length === 84, "Monats-/Anzahl-Bündel falsch");
+    ui.hebelVerlauf = { "SOL-USD|1j": tage }; ui.hebelStand = {};
+    const rk = { broker: "kraken_spot", einstieg: "100", einsatz: "1000", basis: "frei", zeitraum: "1j", basisFrei: { name: "Solana USD", symbol: "SOL-USD", punkte: [["2026-11-01", 1], ["2026-11-02", 2]] } };
+    chartModellSetzen("kerzen");
+    let c = document.createElement("div"); c.innerHTML = hebelChart(rk);
+    pruefe(c.querySelector("svg")?.dataset.kerzen === "1" && /Wochenkerzen, aus den Tageskursen gebündelt/.test(c.textContent), "1J ohne Wochenkerzen: " + c.querySelector("svg")?.dataset.kerzen);
+    // 5J (Wochenkurse): 260 Wochen -> 65 exakte 4-Wochen-Kerzen (Eroeffnung der 1., Schluss der 4., Hoch/Tief ueber alle) statt Linie
+    const wk = []; for (let i = 0; i < 260; i++) { const d = new Date(Date.UTC(2021, 11, 20 + i * 7)); wk.push([d.toISOString().slice(0, 10), 50 + i % 9, 49 + i % 9, 55 + i % 9 + (i === 9 ? 30 : 0), 45 + i % 9, 100]); }
+    ui.hebelVerlauf["SOL-USD|5j"] = wk;
+    const c5 = document.createElement("div"); c5.innerHTML = hebelChart(Object.assign({}, rk, { zeitraum: "5j" }));
+    const v4 = kerzenZusammen(wk, 4);
+    pruefe(c5.querySelector("svg")?.dataset.kerzen === "1" && /4-Wochen-Kerzen/.test(c5.textContent) && v4.length === 65 && v4[2][2] === wk[8][2] && v4[2][1] === wk[11][1] && v4[2][3] === 55 + 0 + 30 && v4[2][5] === 400,
+      "5J ohne 4-Wochen-Kerzen: " + c5.querySelector("svg")?.dataset.kerzen + " " + JSON.stringify(v4[2]));
+    chartModellSetzen("linie"); c.innerHTML = hebelChart(rk);
+    pruefe(S.einstellungen.chartModell === "linie" && c.querySelector("svg")?.dataset.kerzen === "0" && !!c.querySelector("polyline"), "Linie im Hebel-Chart nicht gewählt");
+    const tk = document.createElement("div"); tk.innerHTML = hebelZeitraumKnoepfe(rk);
+    pruefe(!!tk.querySelector('[data-chart-modell="linie"].aktiv') && !!tk.querySelector('[data-chart-modell="kerzen"]'), "Darstellungs-Knöpfe fehlen");
+    // Frische: ohne Stand (alt gesetzt) nicht neu, Stand 20 Min. alt -> neu (Tageskurse), 1W nach 6 Min., Fehlschlag sperrt 60 s
+    pruefe(!hebelNeuLaden("SOL-USD|1j"), "Ohne Stand neu geladen");
+    ui.hebelStand["SOL-USD|1j"] = Date.now() - 20 * 60e3; pruefe(hebelNeuLaden("SOL-USD|1j"), "Veraltete Tageskurse nicht neu geladen");
+    ui.hebelStand["SOL-USD|1j"] = Date.now() - 5 * 60e3; pruefe(!hebelNeuLaden("SOL-USD|1j"), "Frische Tageskurse neu geladen");
+    ui.hebelVerlauf["SOL-USD|1w"] = tage.slice(0, 5); ui.hebelStand["SOL-USD|1w"] = Date.now() - 6 * 60e3; pruefe(hebelNeuLaden("SOL-USD|1w"), "1W nach 6 Min. nicht neu");
+    pruefe(hebelNeuLaden("SOL-USD|3m"), "Nie geladen -> laden"); ui.hebelFehl = { "SOL-USD|3m": Date.now() }; pruefe(!hebelNeuLaden("SOL-USD|3m"), "Fehlschlag sperrt nicht");
+    tk.innerHTML = hebelZeitraumKnoepfe(Object.assign({}, rk, { zeitraum: "1j" })); pruefe(/Stand \d{1,2}:\d\d/.test(tk.textContent), "Hebel: Stand fehlt");
+    pruefe(tradeNeuLaden([[1, 2]], "X|1m|15m", "1m", "15m") === false, "Trade ohne Stand neu");
+    ui.tradeStand = { "X|1m|15m": Date.now() - 3 * 60e3, "X|6m": Date.now() - 3 * 60e3 };
+    pruefe(tradeNeuLaden([[1, 2]], "X|1m|15m", "1m", "15m") && !tradeNeuLaden([[1, 2]], "X|6m", "6m", "1d"), "Trade-Frische falsch");
+    ui.hebelVerlauf = null; ui.hebelStand = {}; ui.hebelFehl = {}; ui.tradeStand = {};
+    if (sE) S.einstellungen.chartModell = sE; else delete S.einstellungen.chartModell;
+  }
+  // 0.111: Fallbeispiel Hyperliquid (eigene SOL-Analyse 13.12.): Wartungsmarge je Coin = 1/(2 x max. Hebel), Gebuehr 0,045 % je Seite.
+  //   Sollwerte (Python): long d = (1/H - 2f - m)/(1 - f - m), short d = (1/H - 2f - m)/(1 + f + m)
+  //   SOL long 54 $ 10x -> 49,894105 · SOL short 95 $ 10x -> 101,864791 · ETH long 2000 10x -> 1838,497269 · BTC long 80000 10x -> 72981,105314
+  {
+    const R = (sym, richtung, e, h) => ({ broker: "hyperliquid", richtung, einstieg: String(e), hebel: String(h), einsatz: "100", basis: "frei", basisFrei: { name: sym, symbol: sym, punkte: [["2026-12-12", e], ["2026-12-13", e]] } });
+    const ko = (r) => hebelRechnen(r)?.ko, nah = (a, b) => Math.abs(a - b) < 1e-6;
+    pruefe(nah(ko(R("SOL-USD", "long", 54, 10)), 49.894104971525316), "HL SOL Long 54 10x: " + ko(R("SOL-USD", "long", 54, 10)));
+    pruefe(nah(ko(R("SOL-USD", "short", 95, 10)), 101.86479106733628), "HL SOL Short 95 10x: " + ko(R("SOL-USD", "short", 95, 10)));
+    pruefe(nah(ko(R("ETH-USD", "long", 2000, 10)), 1838.4972691542034), "HL ETH Long 2000 10x: " + ko(R("ETH-USD", "long", 2000, 10)));
+    pruefe(nah(ko(R("BTC-EUR", "long", 80000, 10)), 72981.1053138139), "HL BTC Long 80000 10x: " + ko(R("BTC-EUR", "long", 80000, 10)));
+    pruefe(hebelRechnen(R("SOL-USD", "long", 54, 25)).hebelZuHoch === 20 && hebelRechnen(R("BTC-USD", "long", 80000, 40)).hebelZuHoch == null, "HL Höchsthebel falsch");
+    pruefe(hlCoin({ coin: "XBT" })?.max === 40 && hlCoin({ coin: "hype" })?.max === 10 && !hlCoin({ coin: "PEPE" }), "hlCoin falsch");
+    const fx = R("PEPE-USD", "long", 1, 10); pruefe(hebelRechnen(fx).wartung === 2.5, "HL unbekannter Coin nicht 2,5 %");
+  }
+  // 0.111 Gesamtpruefung (Wunsch 13.12.: alles von Version 1 bis jetzt) - Luecken ohne eigenen Test
+  {
+    // 0.105/0.106 Earnings-Uhrzeit: 15.12.2026 (Winterzeit, New York = UTC-5, Berlin = UTC+1)
+    const ts = (h, m) => Date.UTC(2026, 11, 15, h, m) / 1000;
+    const ez = (sek, extra = {}) => earningsZeitText({ earningsZeit: { "2026-12-15": sek }, ...extra }, "2026-12-15");
+    pruefe(ez(ts(13, 0)) === "vorbörslich · ca. 14:00 MEZ (08:00 New York)", "Earnings vorbörslich: " + ez(ts(13, 0)));
+    pruefe(ez(ts(17, 0)).startsWith("während der Börsenzeit · ca. 18:00 MEZ (12:00 New York)"), "Earnings während: " + ez(ts(17, 0)));
+    pruefe(ez(ts(21, 30)).startsWith("nachbörslich · ca. 22:30 MEZ (16:30 New York)"), "Earnings nachbörslich: " + ez(ts(21, 30)));
+    pruefe(ez(ts(14, 29)).startsWith("vorbörslich") && ez(ts(14, 30)).startsWith("während"), "Earnings Grenze 9:30 NY");
+    pruefe(ez(ts(5, 0)) === "Uhrzeit offen" && earningsZeitText({}, "2026-12-15") === "Uhrzeit offen", "Earnings ohne Uhrzeit: " + ez(ts(5, 0)));
+    const mitCall = ez(ts(21, 5), { callZeit: { "2026-12-15": ts(22, 0) }, earningsGeschaetzt: true });
+    pruefe(mitCall === "nachbörslich · ca. 22:05 MEZ (16:05 New York) · Call 23:00 MEZ (17:00 New York) · Termin geschätzt", "Earnings mit Call: " + mitCall);
+    pruefe(earningsZeitText({ earningsZeit: { "2026-07-15": Date.UTC(2026, 6, 15, 12, 0) / 1000 } }, "2026-07-15") === "vorbörslich · ca. 14:00 MESZ (08:00 New York)", "Earnings Sommerzeit");
+    // 0.48 Analysten-Noten auf Deutsch
+    pruefe(note("Overweight") === "Übergewichten" && note(" equal-weight ") === "Marktgewichten" && note("Strong Buy") === "Stark kaufen" && note("Frobnicate") === "Frobnicate" && note("") === "", "Analysten-Noten Deutsch falsch");
+    // 0.83 Nach Update suchen: Versionsvergleich
+    pruefe(versionNeuer("0.111", "0.110") && versionNeuer("0.100", "0.99") && versionNeuer("v1.0", "0.111") && !versionNeuer("0.110", "0.111") && !versionNeuer("0.111", "v0.111"), "Versionsvergleich falsch");
+    ui.update = { ich: "0.111", neu: "0.111", neuer: false }; pruefe(/neueste Version \(0\.111\)/.test(updateErgebnis()), "Update: neueste Version");
+    ui.update = { ich: "0.110", neu: "0.111", neuer: true }; pruefe(/Version 0\.111 ist da/.test(updateErgebnis()) && updateErgebnis().includes(UPDATE_SEITE), "Update: neuere Version");
+    ui.update = null;
+    // 0.64 Benachrichtigungsverlauf: 25 Meldungen -> 20 sichtbar + „Alle anzeigen (25)“
+    const vd = { eintraege: Array.from({ length: 25 }, (_, i) => ({ art: i % 2 ? "alarm" : "news", titel: "Meldung " + i, text: "T" + i, t: Date.UTC(2026, 11, 13, 8, i) })), laeufe: [] };
+    const altV = APP && APP.wachterVerlauf; if (APP) APP.wachterVerlauf = () => JSON.stringify(vd); window.__verlaufTest = vd;
+    ui.verlaufAlle = false; let vk = verlaufKarte();
+    pruefe((vk.match(/class="titel"/g) || []).length === 20 && /Alle anzeigen \(25\)/.test(vk) && vk.includes("Meldung 0") && !vk.includes("Meldung 20<"), "Verlauf: 20 + Alle anzeigen");
+    ui.verlaufAlle = true; vk = verlaufKarte(); pruefe((vk.match(/class="titel"/g) || []).length === 25 && /🔔/.test(vk) && /📰/.test(vk), "Verlauf: alle 25");
+    ui.verlaufAlle = false; if (APP) APP.wachterVerlauf = altV; window.__verlaufTest = null;
+    // 0.85 Spot direkt beim Broker / Kraken Spot: kein Knock-out, Gewinn nach Gebuehr (Sollwerte: (1+0,1)-1 = 10 %; Kraken 0,4 %: 0,1 - 0,004 - 0,0044 = 9,16 %)
+    const sp = hebelRechnen({ broker: "spot_broker", einstieg: "100", einsatz: "1000", ziel: "110" });
+    pruefe(sp && sp.spot && sp.ko === 0 && Math.abs(sp.gewinn - 10) < 1e-9, "Spot beim Broker: " + JSON.stringify(sp && [sp.ko, sp.gewinn]));
+    const ks = hebelRechnen({ broker: "kraken_spot", einstieg: "100", einsatz: "1000", ziel: "110" });
+    pruefe(ks && Math.abs(ks.gewinn - 9.16) < 1e-9, "Kraken Spot nach Gebühr: " + (ks && ks.gewinn));
   }
   // ZIP-Datei im Import wird erkannt
   ui.wiederherstellen = null;

@@ -95,6 +95,13 @@ public class Wachter extends JobService {
     static final int TOENE = 8;
 
     /** 0.87 (Bugliste 12): Kurs fuer die Meldung - unter 1 € so viele Stellen, dass 4 gueltige Ziffern sichtbar sind (SHIB nicht 0,00 €). */
+    /** 0.111: Dollar-Betrag wie kursText, mit $ */
+    static String usdText(Locale ort, double usd) {
+        double b = Math.abs(usd);
+        int st = b >= 1 || b == 0 ? 2 : Math.min(10, Math.max(2, 3 - (int) Math.floor(Math.log10(b))));
+        return String.format(ort, "%,." + st + "f $", usd);
+    }
+
     static String kursText(Locale ort, double eur) {
         double b = Math.abs(eur);
         int st = b >= 1 || b == 0 ? 2 : Math.min(10, Math.max(2, 3 - (int) Math.floor(Math.log10(b))));
@@ -591,10 +598,14 @@ public class Wachter extends JobService {
                     double pct = (jetzt / vorher - 1) * 100;
                     String pSchl = "p:" + kennung + (bk != null ? ":eur" : "");   // 0.91: Boersen-Euro und Yahoo-Waehrung nie mischen
                     String schl = "k:" + kennung + ":" + heute;
-                    if (kurse && !Double.isNaN(pct) && !Double.isInfinite(pct) && Math.abs(pct) >= schwelle && !gemeldet.getBoolean(schl, false)) {
+                    // 0.111 (Wochenend-Korrektur): am Wochenende/Feiertag liefert die Boerse dieselbe Bewegung wie am letzten Handelstag
+                    // (gleicher Vortages-Schluss) - nur einmal je Handelstag melden, erkannt am Vortages-Schlusskurs
+                    String tSchl = "kt:" + kennung + (bk != null ? ":eur" : ""), tagWert = String.format(Locale.ROOT, "%.8g", vorher);
+                    boolean schonGemeldet = tagWert.equals(gemeldet.getString(tSchl, ""));
+                    if (kurse && !Double.isNaN(pct) && !Double.isInfinite(pct) && Math.abs(pct) >= schwelle && !gemeldet.getBoolean(schl, false) && !schonGemeldet) {
                         String zahl = String.format(ort, "%+.1f %%", pct);
                         melden("kurs", kanal, (pct > 0 ? "📈 " : "📉 ") + name, zahl + " " + t.optString("seitGestern", "seit dem letzten Schlusskurs"), nr++);
-                        gemeldet.edit().putBoolean(schl, true).apply();
+                        gemeldet.edit().putBoolean(schl, true).putString(tSchl, tagWert).apply();
                     }
                     // 0.64: Bewegung seit der letzten Pruefung (Kurs je Ticker gemerkt, nur Marktkurs - keine Bestaende)
                     if (schwelleLauf > 0 && !Double.isNaN(jetzt) && jetzt > 0) {
@@ -614,22 +625,28 @@ public class Wachter extends JobService {
                                 JSONObject mk = marken.optJSONObject(j);
                                 if (mk == null) continue;
                                 String art = mk.optString("art");
+                                // 0.111: Alarm in US-Dollar - Euro-Kurs mit EUR/USD in $ umrechnen (Bewegung in % bleibt waehrungsfrei)
+                                boolean usd = "USD".equals(mk.optString("waehrung")) && !art.equals("prozent");
+                                double kv = eur;
+                                if (usd) { double e1 = inEuro(1.0, "USD", fx); kv = e1 > 0 ? eur / e1 : Double.NaN; if (Double.isNaN(kv) || kv <= 0) continue; }
+                                String jetztTxt = usd ? usdText(ort, kv) + " (≈ " + kursText(ort, eur) + ")" : kursText(ort, eur);
                                 if (art.equals("stufen")) {   // 0.107 (Wunsch 12.12.): Stufen-Alarm - Annaeherung ans Ziel in Schritten
                                     double[] stl = stufenListe(mk);
                                     if (stl == null) continue;
                                     double zz = mk.optDouble("ziel", 0), rr = Math.signum(mk.optDouble("start", 0) - zz);
-                                    double ab = (eur - zz) / zz * 100 * rr;
+                                    double ab = (kv - zz) / zz * 100 * rr;
                                     int n = 0; for (double d : stl) if (ab <= d + 1e-9) n++;
                                     String sk = "st:" + mk.optString("id") + ":" + mk.optString("ziel") + ":" + mk.optString("start") + ":" + mk.optString("feinAb") + ":" + mk.optString("grob") + ":" + mk.optString("fein");
                                     int stAlt = gemeldet.getInt(sk, 0);
                                     if (n > stAlt) {
                                         boolean amZiel = n == stl.length;
                                         String alarmName = mk.optString("name", ""), aid = mk.optString("id");
-                                        String txt = amZiel ? "🎯 " + t.optString("zielErreicht", "Ziel erreicht") + " " + kursText(ort, zz)
-                                                : t.optString("stufe", "Stufe") + " " + n + "/" + stl.length + " · " + String.format(ort, "%.2f %%", Math.max(ab, 0)) + " " + t.optString("bisZiel", "bis Ziel") + " " + kursText(ort, zz);
+                                        String zText = usd ? usdText(ort, zz) : kursText(ort, zz);
+                                        String txt = amZiel ? "🎯 " + t.optString("zielErreicht", "Ziel erreicht") + " " + zText
+                                                : t.optString("stufe", "Stufe") + " " + n + "/" + stl.length + " · " + String.format(ort, "%.2f %%", Math.max(ab, 0)) + " " + t.optString("bisZiel", "bis Ziel") + " " + zText;
                                         stufeEinmal = !amZiel;   // Zwischenstufe: Ton einmal, nur das Ziel in Schleife
                                         melden("alarm", kanal, "🔔 " + name + (alarmName.isEmpty() ? "" : " – " + alarmName),
-                                                txt + " · " + t.optString("kursJetzt", "Kurs jetzt") + " " + kursText(ort, eur), nr++,
+                                                txt + " · " + t.optString("kursJetzt", "Kurs jetzt") + " " + jetztTxt, nr++,
                                                 mkTon(mk, ton), mkTonName(mk, ton, tonName, tonNamen),
                                                 aid.matches("[A-Za-z0-9_-]{1,40}") ? "alarm|" + aid : null);
                                         stufeEinmal = false;
@@ -640,22 +657,22 @@ public class Wachter extends JobService {
                                     continue;
                                 }
                                 boolean erreicht;
-                                if (art.equals("unter")) erreicht = eur <= mk.optDouble("wert", -1);
-                                else if (art.equals("ueber")) { double wert = mk.optDouble("wert", Double.NaN); erreicht = !Double.isNaN(wert) && wert > 0 && eur >= wert; }
+                                if (art.equals("unter")) erreicht = kv <= mk.optDouble("wert", -1);
+                                else if (art.equals("ueber")) { double wert = mk.optDouble("wert", Double.NaN); erreicht = !Double.isNaN(wert) && wert > 0 && kv >= wert; }
                                 else if (art.equals("zone")) {
                                     double von = mk.optDouble("von", Double.NaN), bis = mk.optDouble("bis", Double.NaN);
-                                    erreicht = !Double.isNaN(von) && !Double.isNaN(bis) && eur >= Math.min(von, bis) && eur <= Math.max(von, bis);
+                                    erreicht = !Double.isNaN(von) && !Double.isNaN(bis) && kv >= Math.min(von, bis) && kv <= Math.max(von, bis);
                                 } else if (art.equals("prozent")) {
                                     double basis = mk.optDouble("basis", Double.NaN), soll = mk.optDouble("prozent", Double.NaN);
                                     double ist = (eur / basis - 1) * 100;
                                     erreicht = basis > 0 && !Double.isNaN(soll) && soll != 0 && (soll < 0 ? ist <= soll + 1e-9 : ist >= soll - 1e-9);
                                 } else continue;
-                                String mschl = "m:" + mk.optString("id") + ":" + art + ":" + mk.optString("wert") + ":" + mk.optString("von") + ":" + mk.optString("bis") + ":" + mk.optString("prozent");
+                                String mschl = "m:" + mk.optString("id") + (usd ? ":usd" : "") + ":" + art + ":" + mk.optString("wert") + ":" + mk.optString("von") + ":" + mk.optString("bis") + ":" + mk.optString("prozent");
                                 if (erreicht && !gemeldet.getBoolean(mschl, false)) {
                                     String alarmName = mk.optString("name", "");
                                     String aid = mk.optString("id");
                                     melden("alarm", kanal, "🔔 " + name + (alarmName.isEmpty() ? "" : " – " + alarmName),
-                                            mk.optString("text", art) + " · " + t.optString("kursJetzt", "Kurs jetzt") + " " + kursText(ort, eur), nr++,
+                                            mk.optString("text", art) + " · " + t.optString("kursJetzt", "Kurs jetzt") + " " + jetztTxt, nr++,
                                             mkTon(mk, ton), mkTonName(mk, ton, tonName, tonNamen),
                                             aid.matches("[A-Za-z0-9_-]{1,40}") ? "alarm|" + aid : null);   // 0.102: Antippen -> Chart des Werts
                                     gemeldet.edit().putBoolean(mschl, true).apply();

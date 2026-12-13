@@ -2,6 +2,14 @@
 
 All versions are **alpha** (test phase). Newest first.
 
+## 0.112 – 13 Dec 2026 – Candle/line charts, Hyperliquid per coin, dollar alerts, image as note, weekend fix
+- 🕯️ Charts: choose candles or line – the choice applies to all price charts and is remembered. The line now works in every interval (15m, 1h, 4h, 1D), 1Y and 5Y show candles too (bundled into weeks or 4 weeks). Loaded prices refresh themselves when shown (intraday after 2 minutes, daily prices after 15 minutes), with “As of hh:mm” below the chart.
+- 🎯 Hyperliquid per coin: the leverage calculator uses the coin’s maintenance margin (half the initial margin at maximum leverage) – BTC up to 40× (1.25 %), ETH 25× (2 %), SOL and XRP 20× (2.5 %), HYPE and many others 10× (5 %), as of 13.12.2026. Before, 2.5 % applied to all.
+- 💵 Alerts in euro or US dollar: for “price below/above”, zone and step alerts you choose the currency of the levels. A dollar alert is checked against the dollar price (euro price × EUR/USD from the last refresh) – shown are $, the euro amount and the distance in %. Also applies to background notifications.
+- 📅 Weekend fix: the notification “±x % since the last close” now comes only once per trading day – no longer again on Saturday and Sunday with the same Friday move.
+- 🖼️ Image as note: send a chart image (e.g. with a drawn double top, entry, take profit and knock-out) via “Share” → Depot-Kompass and choose “Save as note” – or tap “Attach image” in a note. The image is stored downsized, is included in the backup and can be shared again. Order screenshots can still be read as before.
+- 📤 Dollar alerts can be shared and pasted as text (“unter 54 $”).
+
 ## 0.110 – 2026-12-12 – Alerts grouped by portfolio, robust password pasting
 - 🔑 Importing a backup: spaces or a line break copied along with the password no longer cause a failure.
 - 🏷️ A position without a security name no longer shows an empty row but “Security without name”.

@@ -3,6 +3,37 @@
  * Neue Texte: tests/texte_sammeln.sh zeigt, was noch fehlt. Eigene Namen nicht eintragen. */
 const NB = " ";
 Object.assign(UEB.en, {
+  // 0.111 Dollar-Alarme, Bild als Notiz, Wochenend-Korrektur
+  "🖼️ Bild anhängen (Chart, Skizze)": "🖼️ Attach image (chart, sketch)",
+  "Hyperliquid: Coin nicht erkannt – Vorgabe 2,5 % Wartungsmarge (wie SOL bis 20×), Gebühr 0,045 % je Seite. Den genauen Liquidationspreis zeigt Hyperliquid beim Eröffnen.": "Hyperliquid: coin not recognised – default 2.5 % maintenance margin (like SOL up to 20×), fee 0.045 % per side. Hyperliquid shows the exact liquidation price when you open the position.",
+  "🎯 Hyperliquid je Coin: Der Hebel-Rechner nimmt die Wartungsmarge des Coins (halbe Anfangsmarge beim höchsten Hebel) – BTC bis 40× (1,25 %), ETH 25× (2 %), SOL und XRP 20× (2,5 %), HYPE und viele andere 10× (5 %), Stand 13.12.2026. Bisher galten für alle 2,5 %. Mit Hinweis, wenn der Hebel über dem Erlaubten liegt.": "🎯 Hyperliquid per coin: the leverage calculator uses the coin's maintenance margin (half the initial margin at maximum leverage) – BTC up to 40× (1.25 %), ETH 25× (2 %), SOL and XRP 20× (2.5 %), HYPE and many others 10× (5 %), as of 13.12.2026. Before, 2.5 % applied to all. With a note when the leverage is above the allowed maximum.",
+  "🕯️ Kerzen": "🕯️ Candles", "📈 Linie": "📈 Line", "📈 Linie aus den Schlusskursen": "📈 line from closing prices",
+  "🕯️ 4-Wochen-Kerzen, aus den Wochenkursen gebündelt.": "🕯️ 4-week candles, bundled from the weekly prices.",
+  "🕯️ Wochenkerzen, aus den Tageskursen gebündelt.": "🕯️ Weekly candles, bundled from the daily prices.",
+  "🕯️ Kerzen gebündelt, damit sie lesbar bleiben.": "🕯️ Candles bundled so they stay readable.",
+  "🕯️ Charts: Kerzen oder Linie frei wählbar – die Wahl gilt für alle Kurs-Charts und bleibt gemerkt. Die Linie gibt es jetzt in jedem Takt (15m, 1h, 4h, 1D), und auch 1J und 5J zeigen Kerzen (gebündelt zu Wochen bzw. 4 Wochen). Geladene Kurse frischen sich beim Anzeigen selbst auf (Intraday nach 2 Minuten, Tageskurse nach 15 Minuten) – mit „Stand hh:mm“ unter dem Chart.": "🕯️ Charts: choose candles or line – the choice applies to all price charts and is remembered. The line now works in every interval (15m, 1h, 4h, 1D), and 1Y and 5Y show candles too (bundled into weeks or 4 weeks). Loaded prices refresh themselves when shown (intraday after 2 minutes, daily prices after 15 minutes) – with “As of hh:mm” below the chart.",
+  "Währung der Marken": "Currency of the levels",
+  "Euro (€)": "Euro (€)",
+  "US-Dollar ($)": "US dollar ($)",
+  "📝 Als Notiz speichern": "📝 Save as note",
+  "🔍 Order-Screenshot auslesen": "🔍 Read order screenshot",
+  "Verwerfen": "Discard",
+  "📤 Bild teilen": "📤 Share image",
+  "Bild entfernen": "Remove image",
+  "Bild anhängen": "Attach image",
+  "Anderes Bild": "Other image",
+  "Bild verworfen.": "Image discarded.",
+  "Bild empfangen – als Notiz speichern?": "Image received – save as note?",
+  "Bild als Notiz gespeichert – Titel und Gedanken dazu eintragen.": "Image saved as note – add a title and your thoughts.",
+  "Für einen Dollar-Alarm fehlt der EUR/USD-Kurs – erst „Kurse & Daten aktualisieren“ (🔄).": "A dollar alert needs the EUR/USD rate – first “Refresh prices & data” (🔄).",
+  "Noch kein EUR/USD-Kurs – erst „Kurse & Daten aktualisieren“ (🔄).": "No EUR/USD rate yet – first “Refresh prices & data” (🔄).",
+  "Als Notiz: Chart mit eingezeichneten Marken, Doppeltop usw. – mit Titel und eigenen Gedanken dazu. Bleibt auf dem Gerät und kommt mit in die Sicherung.": "As a note: chart with drawn levels, double top etc. – with a title and your own thoughts. Stays on the device and is included in the backup.",
+  "Teilen ging nicht.": "Sharing failed.",
+  "Bild nicht lesbar": "Image not readable",
+  "💵 Alarme wahlweise in Euro oder US-Dollar: Bei „Kurs unter/über“, Zone und Stufen-Alarm wählst du die Währung der Marken. Ein Dollar-Alarm wird am Dollar-Kurs geprüft (Euro-Kurs × EUR/USD vom letzten Aktualisieren) – angezeigt werden $, der Euro-Betrag und der Abstand in %. Gilt auch für die Benachrichtigung im Hintergrund.": "💵 Alerts in euro or US dollar: for “price below/above”, zone and step alerts you choose the currency of the levels. A dollar alert is checked against the dollar price (euro price × EUR/USD from the last refresh) – shown are $, the euro amount and the distance in %. Also applies to background notifications.",
+  "📅 Wochenend-Korrektur: Die Meldung „±x % seit dem letzten Schlusskurs“ kommt nur noch einmal je Handelstag – nicht mehr am Samstag und Sonntag erneut mit derselben Freitags-Bewegung.": "📅 Weekend fix: the notification “±x % since the last close” now comes only once per trading day – no longer again on Saturday and Sunday with the same Friday move.",
+  "🖼️ Bild als Notiz: Ein Chart-Bild (z. B. mit eingezeichnetem Doppeltop, Einstieg, Take-Profit und Knock-out) über „Teilen“ → Depot-Kompass schicken und „Als Notiz speichern“ wählen – oder in einer Notiz „Bild anhängen“. Das Bild wird verkleinert gespeichert, kommt mit in die Sicherung und lässt sich wieder teilen. Order-Screenshots lassen sich wie bisher auslesen.": "🖼️ Image as note: send a chart image (e.g. with a drawn double top, entry, take profit and knock-out) via “Share” → Depot-Kompass and choose “Save as note” – or tap “Attach image” in a note. The image is stored downsized, is included in the backup and can be shared again. Order screenshots can still be read as before.",
+  "📤 Dollar-Alarme lassen sich als Text teilen und einfügen („unter 54 $“).": "📤 Dollar alerts can be shared and pasted as text (“unter 54 $”).",
   // 0.110 Passwort-Rand, Position ohne Namen, Alarme nach Herkunft
   "Wertpapier ohne Namen": "Security without name",
   "🛠️ Sicherung hinzufügen: Alarme der neuen Depots kommen jetzt immer mit – auch wenn dieselbe Sicherung ein zweites Mal eingelesen wird (das zweite Depot heißt dann „… (Sicherung 12.12.) 2“). Basiswert-Alarme zeigen aufs neue Depot.": "🛠️ Adding a backup: alerts of the new portfolios are now always included – even when the same backup is imported a second time (the second portfolio is then called “… (Sicherung 12.12.) 2”). Underlying alerts point to the new portfolio.",
@@ -2373,3 +2404,7 @@ Object.assign(UEB.en, {
   "– das tägliche Börsenprogramm mit Opening Bell (Mo–Fr) und Closing Bell (Mo–Do).": "– the daily market show with Opening Bell (Mon–Fri) and Closing Bell (Mon–Thu).",
   "– Daten, Orderflow (Premium) und Kalender; Haupt-Quelle für US-Aktien und Fonds.": "– data, order flow (premium) and calendars; main source for US stocks and funds.",
 });
+
+UEB_MUSTER.en.push([/^Stand (\d{1,2}:\d\d(?:\s?[AP]M)?)$/, "As of $1"]);   // 0.111
+UEB_MUSTER.en.push([/^Hyperliquid erlaubt bei (\S+) höchstens (\S+)× Hebel\.$/, "Hyperliquid allows at most $2× leverage for $1."]);   // 0.111
+UEB_MUSTER.en.push([/^Hyperliquid (\S+): höchstens (\S+)×, Liquidation bei (\S+) % Wartungsmarge \(= halbe Anfangsmarge beim höchsten Hebel\), Gebühr 0,045 % je Seite \(Taker\) – Stand 13\.12\.2026\. Den genauen Liquidationspreis zeigt Hyperliquid beim Eröffnen\.$/, "Hyperliquid $1: at most $2×, liquidation at $3 % maintenance margin (= half the initial margin at maximum leverage), fee 0.045 % per side (taker) – as of 13.12.2026. Hyperliquid shows the exact liquidation price when you open the position."]);   // 0.111
