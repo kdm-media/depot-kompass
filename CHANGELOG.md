@@ -2,6 +2,9 @@
 
 Alle Versionen sind **Alpha** (Testphase). Neueste oben.
 
+## 0.117 – 14.12.2026 – Bestands-Screenshot importierbar
+- 📸 Screenshot einer Bestandsübersicht importierbar – für alle Broker und Depot-Arten (Kraken, Scalable, Trade Republic, comdirect, Smartbroker+, Bitvavo …), offline per Texterkennung: Die App liest je Wert Stückzahl, Wert und Kaufkurs, Einstand oder Gewinn/Verlust, rechnet daraus den Einstand und übernimmt das Euro-Guthaben. Übernommen werden nur Werte, die noch nicht im Depot sind.
+
 ## 0.115 – 13.12.2026 – Realisierte Verluste, Max. Drawdown, Realisiert in % auf den Einstand
 - 📉 Realisierte Verluste sind jetzt sichtbar: Die Kachel „Realisiert“ zeigt unter dem Ergebnis die Summe aller Verlust-Verkäufe – in Euro und in % auf den Einstand.
 - 📊 Neu unter dem Wertverlauf: „Max. Drawdown“ – der größte Rückgang im gewählten Zeitraum, in Euro und in %. Ein- und Auszahlungen sind herausgerechnet.

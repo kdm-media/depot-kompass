@@ -3208,6 +3208,129 @@ function screenshotDatum(t, x) {
   return isoLokal(basis);
 }
 
+/** Screenshot einer BESTANDSÜBERSICHT (Fehler 14.12.2026: Kraken-App „Guthaben“ war nicht importierbar – nur Order-Screenshots gingen).
+ *  Je Wert zwei Zeilen:  „TRON · 11,8 %   0,8658 EUR“  und  „3,366879 TRX   -0,13 EUR (-12,88 %)“.
+ *  Einstand = Wert ÷ (1 + G/V-%), Euro-Guthaben als Kontostand. Wie der Kraken-Balance-Report: nur für Werte, die noch nicht im Depot sind. */
+function screenshotBestand(t, x) {
+  const zahlAus = (s) => { if (s == null) return null; const z = String(s).replace(/[−–]/g, "-").replace(/[^\d.,-]/g, "").replace(/[.,]$/, "");
+    if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(z) || /^-?\d+\.\d+$/.test(z) && !/,/.test(z)) return parseFloat(z.replace(/,/g, ""));
+    return zahl(z); };
+  const zeilen = t.split("\n").map((z) => z.trim()).filter(Boolean);
+  const RE = /^(\d[\d.,]*)\s+([A-Z][A-Z0-9]{1,9})\s+([+\-−–]?\s*€?\s*\d[\d.,]*)\s*(?:EUR|€)?\s*\(\s*([+\-−–]?\s*\d[\d.,]*)\s*%\s*\)/;
+  const treffer = [];
+  zeilen.forEach((z, i) => { const m = z.match(RE); if (m) treffer.push({ i, m }); });
+  if (treffer.length < 2) return screenshotBestandListe(t, x);
+  const broker = /kraken/i.test(t) || /Guthaben[^\n]{0,15}Wallets/i.test(t) || /20x Hebel/i.test(t) ? "Kraken" : /bitvavo/i.test(t) ? "Bitvavo" : /bitpanda/i.test(t) ? "Bitpanda" : "";
+  const tag = isoLokal(screenshotZeit(x));
+  const B = [], fehlt = [];
+  for (const { i, m } of treffer) {
+    const vor = zeilen[i - 1] || "";
+    const w = vor.match(/(\d[\d.,]*)\s*(?:EUR|€)\s*$/);
+    const code = m[2], stueck = zahlAus(m[1]), pz = zahlAus(m[4].replace(/\s/g, "")), gv = zahlAus(m[3].replace(/[\s€]/g, ""));
+    const wert = w ? zahlAus(w[1]) : null;
+    if (!(stueck > 0) || wert == null) { fehlt.push(code); continue; }
+    const einstand = pz != null && pz > -99.5 ? wert / (1 + pz / 100) : gv != null ? wert - gv : wert;
+    // Name: Text vor „·“/Anteil, ohne Logo-Reste der Texterkennung („©“, „X)“, „®@“, einzelne Buchstaben)
+    const roh = vor.replace(/(\d[\d.,]*)\s*(?:EUR|€)\s*$/, "").replace(/[·:\-–]?\s*\d[\d.,]*\s*%.*$/, "").replace(/^(?:[^A-Za-zÄÖÜäöü]+|[A-Za-z]{1,2}\)?\s+|[^\sA-Za-zÄÖÜäöü]+\s*)+/, "").trim();
+    const c = krakenName(code);
+    B.push({ typ: "einbuchung", datum: tag, name: KRYPTO_NAMEN[c.code] || roh || c.name, isin: c.code, art: "Krypto", stueck, kurs: einstand / stueck, einstand,
+             notiz: `Bestand laut Screenshot (Wert ${fEur.format(wert)}, G/V ${pz != null ? fZahl.format(pz) + " %" : "?"} → Einstand ${fEur.format(einstand)})`,
+             ref: "scrb:start:" + c.code, startbestand: true, screenshot: true });
+  }
+  const euro = zeilen.findIndex((z) => /^\W{0,3}Euro\b/i.test(z));
+  if (euro >= 0) { const m = (zeilen[euro + 1] || "").match(/(\d[\d.,]*)\s*EUR\s*$/) || zeilen[euro].match(/(\d[\d.,]*)\s*EUR\s*$/);
+    const b = m ? zahlAus(m[1]) : null;
+    if (b > 0) B.push({ typ: "einzahlung", kontobewegung: true, datum: tag, name: TYPEN.einzahlung, betrag: b, notiz: "Euro-Guthaben laut Screenshot", ref: "scrb:start:EUR", startbestand: true, screenshot: true }); }
+  if (!B.length) return null;
+  for (const b of B) { b.auszug = true; b.weich = true; }
+  return { format: (broker || "Broker") + " – Bestand (Screenshot)", konto: broker, buchungen: B, mitKonto: true,
+           hinweis: `Bestand zum ${datum(tag)}: ${B.filter((b) => b.typ === "einbuchung").length} Werte${B.some((b) => b.typ === "einzahlung") ? " + Euro-Guthaben" : ""}. Einstand aus Wert und G/V-Prozent im Bild. Wird nur für Werte übernommen, die noch nicht im Depot sind.`
+                    + (fehlt.length ? ` Nicht lesbar: ${fehlt.join(", ")} – bitte von Hand ergänzen.` : "") + (broker ? "" : " Broker nicht erkannt – bitte unten das Depot wählen.") };
+}
+
+/** Bestandsübersicht beliebiger Broker (14.12.2026, Wunsch: „für alle Portfolio-Arten“):
+ *  Scalable, Trade Republic, Smartbroker+, comdirect, ING, consorsbank, flatex, Revolut, Bitvavo, Bitpanda …
+ *  Je Position wird eine Stückzahl gesucht („15 Stk.“, „Stück 15“, „0,5 BTC“), dazu im selben Block
+ *  Wert/Kurswert, Einstand/Kaufkurs oder G/V (€ bzw. %). Mindestens 2 Positionen, sonst kein Bestandsbild. */
+function screenshotBestandListe(t, x) {
+  const zahlAus = (s) => { if (s == null) return null; const z = String(s).replace(/[−–]/g, "-").replace(/[^\d.,-]/g, "").replace(/[.,]$/, "");
+    if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(z) || /^-?\d+\.\d+$/.test(z) && !/,/.test(z) && !/^-?\d{1,3}\.\d{3}$/.test(z)) return parseFloat(z.replace(/,/g, ""));
+    return zahl(z); };
+  const N = "(\\d[\\d.,]*)", EUR = "(?:€|EUR)";
+  const zeilen = t.split("\n").map((z) => z.trim()).filter(Boolean);
+  const KRYPTO = Object.keys(KRYPTO_NAMEN).join("|");
+  const reStk = new RegExp("(?:^|[\\s·|])" + N + "\\s*(?:Stk\\.?|Stück|Anteile|Shares|Units)(?=$|[\\s·|,])", "i");
+  const reStkLabel = new RegExp("^(?:Stück(?:zahl)?|Anzahl|Bestand|Nominale?|Menge|Quantity|Anteile)\\s*:?\\s*" + N + "(?:\\s*(?:Stk\\.?|Stück))?\\s*$", "i");
+  const reKrypto = new RegExp("(?:^|[\\s·|])" + N + "\\s*(" + KRYPTO + ")\\b(?!\\s*[/-])");
+  const anker = [];
+  zeilen.forEach((z, i) => {
+    if (/\b(Kauf|Verkauf|gekauft|verkauft|Bought|Sold|Buy|Sell|Sparplan)\b/i.test(z) && !/Kaufkurs|Kaufwert|Kaufpreis/i.test(z)) return;
+    const m = z.match(reStk) || z.match(reStkLabel), k = !m && z.match(reKrypto);
+    if (m) anker.push({ i, stueck: zahlAus(m[1]), code: "" });
+    else if (k && !new RegExp(N + "\\s*" + EUR).test(z.replace(k[0], ""))) anker.push({ i, stueck: zahlAus(k[1]), code: k[2] });
+  });
+  if (anker.length < 2) return null;
+  const LABEL = /^(?:Stück|Anzahl|Bestand|Nominale|Menge|Quantity|Anteile|Kurs|Aktueller Kurs|Kaufkurs|Einstand|Einstandskurs|Einstandswert|Kaufwert|Kaufpreis|Wert|Kurswert|Marktwert|Positionswert|Gesamtwert|Value|G\/V|Gewinn|Verlust|Performance|Rendite|Entwicklung|Durchschnittskurs|Ø|Avg|ISIN|WKN|Börse|Handelsplatz|Depot|Portfolio|Gesamt|Summe|Heute|Seit Kauf|Total)\b/i;
+  const istName = (z) => /[A-Za-zÄÖÜäöü]{3,}/.test(z) && !LABEL.test(z) && !/^\d/.test(z) && !reStk.test(z) && z.length <= 70
+    && !/^(?:Depot|Portfolio|Übersicht|Bestand|Positionen|Wertpapiere|Investments?|Assets?|Holdings|Mein Depot|Guthaben|Krypto|Aktien|ETFs?|Sortieren|Alle)\b/i.test(z);
+  // Blockanfang: Namenszeile direkt über dem Anker (höchstens 3 Zeilen hoch, nicht in den vorigen Block)
+  const starts = anker.map((a, k) => { const unten = k ? anker[k - 1].i + 1 : 0; let s = a.i;
+    for (let j = a.i; j >= Math.max(unten, a.i - 3); j--) if (istName(zeilen[j].replace(reStk, "").replace(reKrypto, ""))) { s = j; break; }
+    return s; });
+  const broker = (() => { for (const [re, n] of [[/scalable/i, "Scalable"], [/trade republic/i, "Trade Republic"], [/smartbroker/i, "Smartbroker"], [/comdirect/i, "comdirect"],
+      [/\bING\b|ing-diba/i, "ING"], [/consors/i, "Consorsbank"], [/flatex/i, "flatex"], [/revolut/i, "Revolut"], [/bitvavo/i, "Bitvavo"], [/bitpanda/i, "Bitpanda"],
+      [/kraken/i, "Kraken"], [/\bokx\b/i, "OKX"], [/coinbase/i, "Coinbase"], [/finanzen\.net zero|\bzero\b/i, "finanzen.net zero"], [/justtrade/i, "justTRADE"], [/dkb/i, "DKB"]]) if (re.test(t)) return n; return ""; })();
+  const tag = isoLokal(screenshotZeit(x));
+  const lab = (blk, labels) => { const m = blk.match(new RegExp("(?:^|\\n)\\s*(?:" + labels + ")\\s*:?\\s*[^\\d\\n+\\-−]{0,3}([+\\-−]?\\s*\\d[\\d.,]*)", "i")); return m ? zahlAus(m[1].replace(/\s/g, "")) : null; };
+  const B = [], fehlt = [];
+  anker.forEach((a, k) => {
+    const ende = k + 1 < anker.length ? starts[k + 1] : Math.min(zeilen.length, a.i + 6);
+    const zl = zeilen.slice(starts[k], Math.max(ende, a.i + 1)), blk = zl.join("\n");
+    const nameZ = zl.find((z) => istName(z.replace(reStk, "").replace(reKrypto, ""))) || "";
+    let name = nameZ.replace(reStk, " ").replace(new RegExp(N + "\\s*" + EUR + ".*$"), "").replace(/[+\-−]?\s*\d[\d.,]*\s*%.*$/, "").replace(/[·|:]+\s*$/, "")
+      .replace(/^(?:[^A-Za-zÄÖÜäöü]+|[A-Za-z]{1,2}\)?\s+)+/, "").trim();
+    const isin = isinAusText(blk), stueck = a.stueck;
+    const code = a.code || (KRYPTO_NAMEN[name.toUpperCase()] ? name.toUpperCase() : "");
+    let wert = lab(blk, "Kurswert|Marktwert|Positionswert|Gesamtwert|Aktueller Wert|Wert|Value|Market value");
+    const kurs = lab(blk, "Aktueller Kurs|Kurs aktuell|Kurs|Preis|Price"), kaufkurs = lab(blk, "Kaufkurs|Einstandskurs|Ø\\s*Kaufkurs|Durchschnittskurs|Durchschnittspreis|Kaufpreis|Avg\\.? ?(?:price|cost)|Einstiegskurs");
+    let einstand = lab(blk, "Einstandswert|Einstand|Kaufwert|Investiert|Investiert|Cost basis|Kosten");
+    if (einstand == null && kaufkurs != null && stueck > 0) einstand = kaufkurs * stueck;
+    if (wert == null && kurs != null && stueck > 0) wert = kurs * stueck;
+    if (wert == null) { // erste Euro-Zahl ohne Vorzeichen, die nicht Kurs/Einstand ist
+      for (const z of zl) { if (/Kurs|Preis|Price|Einstand|Kaufwert|Investiert|G\/V|Gewinn|Verlust/i.test(z)) continue;
+        const m = z.match(new RegExp("(?:^|[^+\\-−\\d])(?:€\\s*)?" + N + "\\s*" + EUR)) || z.match(new RegExp("(?:^|[^+\\-−\\d])€\\s*" + N));
+        if (m) { wert = zahlAus(m[1]); break; } } }
+    const pzM = blk.match(/([+\-−–]\s*\d[\d.,]*)\s*%/) || blk.match(/(?:G\/V|Performance|Rendite|Entwicklung|Seit Kauf)[^\d\n+\-−]{0,4}(\d[\d.,]*)\s*%/i);
+    const pz = pzM ? zahlAus(pzM[1].replace(/\s/g, "")) : null;
+    const gvM = blk.match(new RegExp("([+\\-−–]\\s*€?\\s*\\d[\\d.,]*)\\s*" + EUR + "?(?=\\s*(?:\\(|$|\\n|·))", "m"));
+    const gv = gvM && !/%/.test(blk.slice(gvM.index + gvM[0].length, gvM.index + gvM[0].length + 2)) ? zahlAus(gvM[1].replace(/[\s€]/g, "")) : null;
+    let woher = "";
+    if (einstand != null) woher = kaufkurs != null ? "Kaufkurs × Stück" : "Einstand laut Bild";
+    else if (wert != null && pz != null && pz > -99.5) { einstand = wert / (1 + pz / 100); woher = "Wert ÷ (1 + G/V-%)"; }
+    else if (wert != null && gv != null) { einstand = wert - gv; woher = "Wert − G/V"; }
+    else if (wert != null) { einstand = wert; woher = "kein G/V im Bild – Einstand = heutiger Wert, bitte prüfen"; }
+    const anzeige = name || code || isin;
+    if (!(stueck > 0) || einstand == null || !(einstand > 0) || !anzeige) { fehlt.push(anzeige || "Zeile " + (a.i + 1)); return; }
+    const kr = code ? krakenName(code) : null;
+    const passend = isin ? Object.values(S.depots).map((d) => d.instrumente[isin]).find(Boolean) : null;
+    const nz = passend ? { id: isin, inst: passend } : !kr && name ? wertZuName(name) : null;
+    const nm = kr ? (KRYPTO_NAMEN[kr.code] || name || kr.name) : (nz?.inst?.name || name);
+    const zert = /\b(turbo|knock|ko|call|put|long|short|faktor|optionsschein|mini|zertifikat|bonus|discount)\b/i.test(nm);
+    const art = kr ? "Krypto" : nz?.inst?.art || (zert ? "Zertifikat" : artRaten(nm));
+    const richtung = nz?.inst?.richtung || richtungAusName(nm);
+    const id = kr ? kr.code : isin || nz?.id || "";
+    B.push({ typ: "einbuchung", datum: tag, name: nm, isin: id, art, stueck, kurs: einstand / stueck, einstand,
+             notiz: `Bestand laut Screenshot (${wert != null ? "Wert " + fEur.format(wert) + ", " : ""}Einstand ${fEur.format(einstand)}: ${woher})`,
+             ref: "scrb:start:" + (id || nameNorm(nm)), startbestand: true, screenshot: true, auszug: true, weich: true, ...(richtung ? { richtung } : {}) });
+  });
+  if (B.length < 2) return null;
+  const geraten = B.filter((b) => /bitte prüfen/.test(b.notiz)).length;
+  return { format: (broker || "Broker") + " – Bestand (Screenshot)", konto: broker, buchungen: B, mitKonto: true,
+           hinweis: `Bestand zum ${datum(tag)}: ${B.length} Werte. Einstand aus Kaufkurs, Einstand oder G/V im Bild. Wird nur für Werte übernommen, die noch nicht im Depot sind.`
+                    + (geraten ? ` Bei ${geraten} Wert(en) stand kein G/V im Bild – Einstand = heutiger Wert, bitte prüfen.` : "")
+                    + (fehlt.length ? ` Nicht lesbar: ${fehlt.join(", ")} – bitte von Hand ergänzen.` : "") + (broker ? "" : " Broker nicht erkannt – bitte unten das Depot wählen.") };
+}
+
 /** Screenshot einer ausgefuehrten Order bei anderen Brokern (ab 0.49): Scalable Capital, Smartbroker+, Revolut, Kraken, Bitvavo, OKX ...
  *  Kein festes Layout - gesucht werden die ueblichen Feldnamen (Stück/Anzahl, Ausführungskurs/Kurs, Gesamt/Summe/Kurswert, Gebühr ...),
  *  dazu Kauf/Verkauf, ISIN, Name und Datum. Stück x Kurs wird gegen den Gesamtbetrag geprueft. */
@@ -3265,6 +3388,7 @@ function screenshotAllgemein(t, x) {
 function screenshotErkennen(text, x) {
   const t = String(text || "").replace(/[‘’]/g, "'"), z = (re) => (t.match(re) || [])[1];
   const g = (s) => s == null ? null : zahl(String(s).replace(/[^\d.,-]/g, ""));
+  const bestand = screenshotBestand(t, x); if (bestand) return bestand;   // 14.12.2026: Bestandsübersicht (Kraken „Guthaben“ …)
   const kopf = t.match(/Du hast\s+([\d.,]+)\s*€\s*(erhalten|investiert|gekauft|verkauft)/i);
   const label = z(/^\s*(Verkaufen|Verkauf|Kaufen|Kauf|Sparplan)\b/mi);
   const tr = t.match(/([\d.,]+)\s*[x×X]\s*([\d.,]+)\s*€/);

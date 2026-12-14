@@ -553,6 +553,73 @@ app_screenshot("24d_Screenshot_20261111-080000_Kraken.png", ["Buy BTC", "Bitcoin
                [("Amount", "0.01 BTC"), ("Price", "€60,000.00"), ("Fee", "€1.50"), ("Total", "€601.50"), ("Date", "11 Nov 2026")], dunkel=True)
 app_screenshot("24e_Screenshot_20261112-190000_Bitvavo.png", ["Gekauft", "Cardano"],
                [("Menge", "500 ADA"), ("Preis", "0,40 €"), ("Gebühr", "0,50 €"), ("Gesamt", "200,50 €"), ("Datum", "12.11.2026")])
+# 24f (14.12.2026, Fehlermeldung: Kraken-Bestandsübersicht nicht importierbar): Bestandsliste, erfundene Werte.
+# Soll (rechne): TRX 50/(1-0,20) = 62,50 · XRP 75/(1+0,50) = 50 · ADA 100/(1-0,20) = 125 · Euro 25,00
+def bestand_screenshot(datei):
+    w, h = 903, 1500
+    s = cairo.ImageSurface(cairo.FORMAT_RGB24, w, h)
+    c = cairo.Context(s)
+    c.set_source_rgb(0.03, 0.03, 0.04); c.paint()
+    def text(x, y, tx, groesse, farbe, fett=False, rechts=False):
+        c.select_font_face("DejaVu Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD if fett else cairo.FONT_WEIGHT_NORMAL)
+        c.set_font_size(groesse); c.set_source_rgb(*farbe)
+        if rechts:
+            x = x - c.text_extents(tx).x_advance
+        c.move_to(x, y); c.show_text(tx)
+    weiss, grau, rot, gruen = (1, 1, 1), (0.6, 0.6, 0.65), (0.95, 0.3, 0.35), (0.2, 0.85, 0.5)
+    text(70, 60, "06:09", 26, weiss)
+    text(70, 160, "Pro", 40, weiss, True)
+    text(36, 330, "Guthaben · 4     Wallets     Aktivität", 30, weiss, True)
+    y = 450
+    for name, anteil, wert, menge, gv, f in [("Euro", "10,0 %", "25,00 EUR", "25,00 EUR", "", grau),
+                                          ("TRON", "20,0 %", "50,00 EUR", "200 TRX", "-12,50 EUR (-20,00 %)", rot),
+                                          ("XRP", "30,0 %", "75,00 EUR", "50 XRP", "+25,00 EUR (+50,00 %)", gruen),
+                                          ("Cardano", "40,0 %", "100,00 EUR", "250 ADA", "-25,00 EUR (-20,00 %)", rot)]:
+        text(123, y, name + " · " + anteil, 32, weiss, True); text(866, y, wert, 32, weiss, True, True)
+        text(123, y + 40, menge, 28, weiss)
+        if gv: text(866, y + 40, gv, 28, f, False, True)
+        y += 132
+    s.write_to_png(str(AUS / datei))
+
+
+bestand_screenshot("24f_Screenshot_20261214-060900_Kraken.png")
+# 24g/24h (14.12.2026, Wunsch „für alle Portfolio-Arten“): Bestandslisten anderer Broker, erfundene Werte.
+# 24g Soll (rechne): 630/1,05 = 600 · 740/0,925 = 800 · 1250/1,25 = 1000
+# 24h Soll (rechne): 10 × 20 = 200 · 4 × 125 = 500
+def liste_screenshot(datei, kopf, bloecke, dunkel=True):
+    w, h = 903, 1700
+    s = cairo.ImageSurface(cairo.FORMAT_RGB24, w, h)
+    c = cairo.Context(s)
+    c.set_source_rgb(*((0.04, 0.05, 0.07) if dunkel else (1, 1, 1))); c.paint()
+    haupt = (0.95, 0.95, 0.97) if dunkel else (0.1, 0.1, 0.12)
+    def text(x, y, tx, groesse, fett=False, rechts=False):
+        c.select_font_face("DejaVu Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD if fett else cairo.FONT_WEIGHT_NORMAL)
+        c.set_font_size(groesse); c.set_source_rgb(*haupt)
+        if rechts:
+            x = x - c.text_extents(tx).x_advance
+        c.move_to(x, y); c.show_text(tx)
+    y = 90
+    for k in kopf:
+        text(60, y, k, 38, True); y += 70
+    y += 40
+    for name, zeilen in bloecke:
+        text(60, y, name, 34, True); y += 56
+        for links, rechts in zeilen:
+            text(60, y, links, 30)
+            if rechts: text(843, y, rechts, 30, False, True)
+            y += 50
+        y += 50
+    s.write_to_png(str(AUS / datei))
+
+
+liste_screenshot("24g_Screenshot_20261214-071500_Scalable.png", ["Scalable Capital", "Depot"],
+                 [("Test Industrie AG", [("15 Stk. · 630,00 €", "+5,00 %")]),
+                  ("Test Pharma SE", [("40 Stk. · 740,00 €", "-7,50 %")]),
+                  ("Test Welt ETF", [("12,5 Stk. · 1.250,00 €", "+25,00 %")])])
+liste_screenshot("24h_Screenshot_20261214-072000_comdirect.png", ["comdirect", "Depotübersicht"],
+                 [("Test Energie AG", [("Stück", "10"), ("Kaufkurs", "20,00 EUR"), ("Aktueller Kurs", "25,00 EUR"), ("Kurswert", "250,00 EUR")]),
+                  ("Test Chemie AG", [("Stück", "4"), ("Kaufkurs", "125,00 EUR"), ("Aktueller Kurs", "112,50 EUR"), ("Kurswert", "450,00 EUR")])],
+                 dunkel=False)
 app_screenshot("24c_Screenshot_20261110-091200_Revolut.png", ["Bought", "Test Robotics Inc"],
                [("Quantity", "3"), ("Price", "€150.00"), ("Fees", "€0.00"), ("Total", "€450.00"), ("Date", "10 Nov 2026")], dunkel=True)
 # Wochen-Export mit denselben Trades (mit ISIN, TR-Format)

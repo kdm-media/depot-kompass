@@ -3,6 +3,9 @@
  * Neue Texte: tests/texte_sammeln.sh zeigt, was noch fehlt. Eigene Namen nicht eintragen. */
 const NB = " ";
 Object.assign(UEB.en, {
+  // 0.117 Bestands-Screenshot
+  "📸 Screenshot einer Bestandsübersicht importierbar – für alle Broker und Depot-Arten (Kraken, Scalable, Trade Republic, comdirect, Smartbroker+, Bitvavo …), offline per Texterkennung: Die App liest je Wert Stückzahl, Wert und Kaufkurs, Einstand oder Gewinn/Verlust, rechnet daraus den Einstand und übernimmt das Euro-Guthaben. Übernommen werden nur Werte, die noch nicht im Depot sind.": "📸 Screenshots of a holdings overview can now be imported – for all brokers and portfolio types (Kraken, Scalable, Trade Republic, comdirect, Smartbroker+, Bitvavo …), offline via text recognition: the app reads quantity, value and buy price, cost basis or profit/loss for each asset, works out the cost basis and takes over the euro balance. Only assets not yet in the portfolio are added.",
+  "📸 Bestands-Screenshot importierbar – alle Broker, offline": "📸 Holdings screenshots can be imported – all brokers, offline",
   // 0.115 Verluste, Max. Drawdown, Realisiert in % auf den Einstand
   "📉 Realisierte Verluste sind jetzt sichtbar: Die Kachel „Realisiert“ zeigt unter dem Ergebnis die Summe aller Verlust-Verkäufe – in Euro und in % auf den Einstand.": "📉 Realised losses are now visible: the “Realised” tile shows the total of all losing sales below the result – in euros and in % on cost basis.",
   "📊 Neu unter dem Wertverlauf: „Max. Drawdown“ – der größte Rückgang im gewählten Zeitraum, in Euro und in %. Ein- und Auszahlungen sind herausgerechnet.": "📊 New below the performance chart: “Max. drawdown” – the largest decline in the selected period, in euros and in %. Deposits and withdrawals are excluded.",

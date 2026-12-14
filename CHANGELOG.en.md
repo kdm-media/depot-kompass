@@ -2,6 +2,9 @@
 
 All versions are **alpha** (test phase). Newest first.
 
+## 0.117 – 14 Dec 2026 – Holdings screenshot import
+- 📸 Screenshots of a holdings overview can now be imported – for all brokers and portfolio types (Kraken, Scalable, Trade Republic, comdirect, Smartbroker+, Bitvavo …), offline via text recognition: the app reads quantity, value and buy price, cost basis or profit/loss for each asset, works out the cost basis and takes over the euro balance. Only assets not yet in the portfolio are added.
+
 ## 0.115 – 13 Dec 2026 – Realised losses, max. drawdown, realised in % on cost basis
 - 📉 Realised losses are now visible: the “Realised” tile shows the total of all losing sales below the result – in euros and in % on cost basis.
 - 📊 New below the performance chart: “Max. drawdown” – the largest decline in the selected period, in euros and in %. Deposits and withdrawals are excluded.

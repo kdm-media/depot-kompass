@@ -3246,6 +3246,25 @@ async function screenshotTest() {
     pruefe(b && b.typ === typ && namePasst(name, b.name) && nah(b.stueck, st, 1e-9) && nah(b.kurs, kurs) && nah(b.kasse, kasse) && b.datum === datum && (!isin || b.isin === isin) && /stimmt/.test(v.hinweis || ""),
            `Fall 24 ${n}: ${JSON.stringify(b)} „${v?.hinweis}“ ${document.getElementById("meldung").textContent}`);
   }
+  // 24f (14.12.2026): Bestandsübersicht (Kraken „Guthaben“) – Einstand = Wert ÷ (1 + G/V-%), Euro als Kontostand
+  ui.vorschau = null;
+  await dateienEinlesen([await bild("24f_Screenshot_20261214-060900_Kraken.png")]);
+  { const v = ui.vorschau, B = v?.buchungen || [], e = (c) => B.find((b) => b.typ === "einbuchung" && b.isin === c);
+    const soll = [["TRX", 200, 62.5], ["XRP", 50, 50], ["ADA", 250, 125]];
+    pruefe(v && /Bestand/.test(v.format) && v.konto === "Kraken" && soll.every(([c, st, ein]) => e(c) && nah(e(c).stueck, st, 1e-9) && nah(e(c).einstand, ein) && e(c).datum === "2026-12-14" && e(c).startbestand)
+           && B.some((b) => b.typ === "einzahlung" && nah(b.betrag, 25)) && B.length === 4,
+           `Fall 24f Bestand: ${v?.format} ${v?.konto} ${JSON.stringify(B.map((b) => [b.typ, b.isin, b.stueck, b.einstand, b.betrag]))} „${v?.hinweis}“ ${document.getElementById("meldung").textContent}`); }
+  ui.vorschau = null;
+  // 24g/24h (14.12.2026): Bestandslisten anderer Broker – Scalable (Stk. + %), comdirect (Stück, Kaufkurs, Kurswert)
+  for (const [datei, broker, soll] of [["24g_Screenshot_20261214-071500_Scalable.png", "Scalable", [["Test Industrie AG", 15, 600], ["Test Pharma SE", 40, 800], ["Test Welt ETF", 12.5, 1000]]],
+                                       ["24h_Screenshot_20261214-072000_comdirect.png", "comdirect", [["Test Energie AG", 10, 200], ["Test Chemie AG", 4, 500]]]]) {
+    ui.vorschau = null;
+    await dateienEinlesen([await bild(datei)]);
+    const v = ui.vorschau, B = v?.buchungen || [], e = (n) => B.find((b) => b.typ === "einbuchung" && b.name === n);
+    pruefe(v && /Bestand/.test(v.format) && v.konto === broker && B.length === soll.length
+           && soll.every(([n, st, ein]) => e(n) && nah(e(n).stueck, st, 1e-9) && nah(e(n).einstand, ein) && e(n).datum === "2026-12-14" && e(n).startbestand),
+           `Fall ${datei.slice(0, 3)} Bestand: ${v?.format} ${v?.konto} ${JSON.stringify(B.map((b) => [b.name, b.stueck, b.einstand]))} „${v?.hinweis}“ ${document.getElementById("meldung").textContent}`);
+  }
   ui.vorschau = null;
   // Short-Zertifikat per Screenshot (0.43): Art Zertifikat, Richtung short, KI sagt "Short"
   await dateienEinlesen([await bild("22d_Screenshot_20260321-101500_Trade Republic.png")]);
