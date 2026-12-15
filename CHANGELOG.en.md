@@ -2,6 +2,10 @@
 
 All versions are **alpha** (test phase). Newest first.
 
+## 0.120 – 16 Dec 2026 – Quarterly results: the catch, outlook, warning
+- 📊 Quarterly results with “the catch”: after the results, the calendar card shows right away what was not good – missed estimate, revenue or profit below last year, negative free cash flow, lowered estimates. Below it: the analysts’ outlook for the next quarters and financial years.
+- ⏰ Earnings warning: if a holding reports within the next 7 days, it is shown at the top of the overview. Leveraged products come first – with the distance to the knock-out.
+
 ## 0.119 – 15 Dec 2026 – Trade image with all details, error log
 - 📷 Share a trade as an image: it now shows profit/loss in %, average cost and break-even with currency, a price axis, dates at the buy and sell arrows, the latest buys and sells with price, high and low, period, candle type, time of data and source. No quantities or amounts are included, and “Hide amounts” also applies to the image.
 - 🐞 Error log: switching on an alert no longer logs an error while Android is still asking for permission. Importing screenshots no longer logs a false error (DK-99) either. Hints such as “The PINs do not match” no longer count as technical errors.

@@ -374,7 +374,7 @@ def netz_abruf(art: str, a: list) -> str:
         for versuch in (1, 2):
             try:
                 u = (f"https://query2.finance.yahoo.com/v10/finance/quoteSummary/{q(a[0], safe='')}"
-                     f"?modules=calendarEvents,earnings,earningsHistory,summaryDetail,financialData,recommendationTrend,upgradeDowngradeHistory&crumb={q(crumb())}")
+                     f"?modules=calendarEvents,earnings,earningsHistory,summaryDetail,financialData,recommendationTrend,upgradeDowngradeHistory,earningsTrend,defaultKeyStatistics&crumb={q(crumb())}")
                 st, t = holen(u)
                 if st < 400:
                     return t

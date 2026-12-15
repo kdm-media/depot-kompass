@@ -1387,7 +1387,7 @@ public class MainActivity extends Activity {
 
     private static String termineAdresse(String ticker) throws Exception {
         return "https://query2.finance.yahoo.com/v10/finance/quoteSummary/" + Uri.encode(ticker)
-                + "?modules=calendarEvents,earnings,earningsHistory,summaryDetail,financialData,recommendationTrend,upgradeDowngradeHistory&crumb=" + Uri.encode(crumb());
+                + "?modules=calendarEvents,earnings,earningsHistory,summaryDetail,financialData,recommendationTrend,upgradeDowngradeHistory,earningsTrend,defaultKeyStatistics&crumb=" + Uri.encode(crumb());
     }
 
     private static synchronized String crumb() throws Exception {

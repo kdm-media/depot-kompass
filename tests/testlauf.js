@@ -1663,6 +1663,44 @@ async function neu0103Test() {
 
 // 0.115 (Wunsch 13.12.2026): realisierte Verluste in der Kachel „Realisiert“ + Max. Drawdown unter dem Wertverlauf.
 // Sollwerte Drawdown: Python/Decimal (Testreihe erfunden, nur Rechenprüfung): ddP 0,2 · ddE 220. Verluste: aus den Testdateien unabhängig nachgerechnet.
+// 0.120: Haar in der Suppe + Ausblick (Werte wie Yahoo für Oracle am 15.12.2026), Warnung vor Quartalszahlen.
+// Sollwerte (Python): 2,18012/2,30643−1 = −5,48 % · 2,06462/1,79−1 = +15,34 % · 10,89771/11,05881−1 = −1,46 % (kein Haken)
+async function neu0120Test() {
+  const f = [], pruefe = (ok, t) => { if (!ok) f.push(t); };
+  localStorage.clear(); S = leererGesamtstand(); S.einstellungen.einfuehrung = 99; oeffnen("d1"); ui.einfuehrung = null; ui.verdeckt = false;
+  const h = heute(), plus = (n) => new Date(Date.parse(h) + n * 864e5).toISOString().slice(0, 10), w = (x) => ({ raw: x });
+  const q = plus(-15), tr2 = (period, endDate, c, a30, vj, um) => ({ period, endDate, epsTrend: { current: w(c), "30daysAgo": w(a30), epsTrendCurrency: "USD" }, earningsEstimate: { yearAgoEps: w(vj) }, revenueEstimate: { growth: w(um) } });
+  D.instrumente = { O: { name: "Test Orakel", art: "Aktie", ticker: "TORA", kurs: 200, waehrung: "USD", termine: { earnings: [], earningsGewesen: [plus(-1)], quartale: [{ quartal: q, eps: 2.04, erwartet: 1.82, ueberraschung: 0.1209 }], finanzen: [], stand: h } },
+    K: { name: "Long 100 $", art: "Knock-out", kurs: 4.55, derivat: { richtung: "long", basispreis: 100, ko: 100, basisKurs: 125, fx: 1.1, bv: 0.1, geld: 4.55, basisTicker: "TUND", basisWaehrung: "USD" } },
+    W: { name: "Weit Weg AG", art: "Aktie", kurs: 10, termine: { earnings: [plus(8)], quartale: [], finanzen: [] } }, N: { name: "Nah Dran AG", art: "Aktie", kurs: 10, termine: { earnings: [plus(1)], quartale: [], finanzen: [] } } };
+  D.buchungen = ["O", "K", "W", "N"].map((i, n) => ({ nr: n + 1, typ: "kauf", datum: "2026-08-03", instrument: i, konto: "K", stueck: 5, kurs: 4, gebuehr: 0 }));
+  S.watchlist = [{ id: "u", name: "Test Under", ticker: "TUND", art: "Aktie", termine: { earnings: [plus(3)], quartale: [], finanzen: [] } }];
+  const I = D.instrumente.O, e = { did: S.aktiv, iid: "O", datum: plus(-1) }, html = () => { const b = document.createElement("div"); ui.earnings = e; b.innerHTML = earningsKarte(); return b; };
+  pruefe(earningsHaken(I, earningsErgebnis(I, e.datum)) === null && /einmal „Aktualisieren“/.test(html().textContent), "alter Stand: Hinweis fehlt");
+  window.__earnings = { quartale: [{ quarter: { fmt: q }, epsActual: w(2.04), epsEstimate: w(1.82), surprisePercent: w(0.1209) }], mehr: {
+    financialData: { revenueGrowth: w(0.376), earningsGrowth: w(-0.249), freeCashflow: w(-48.37e9), financialCurrency: "USD" }, defaultKeyStatistics: { mostRecentQuarter: { fmt: q } },
+    earningsTrend: { trend: [tr2("0q", plus(75), 2.06462, 2.02056, 1.79, 0.3836), tr2("+1q", plus(167), 2.18012, 2.30643, 2.11, 0.3547), tr2("0y", plus(167), 8.17949, 8.15047, 7.63, 0.348), tr2("+1y", plus(532), 10.89771, 11.05881, 8.17949, 0.4506), tr2("-1q", q, 9, 1, 1, 1)] } } };
+  await zusatzdaten("TORA", [I]);
+  const ha = earningsHaken(I, earningsErgebnis(I, e.datum)), au = earningsAusblick(I, earningsErgebnis(I, e.datum)), b = html();
+  pruefe(ha?.length === 3 && /Gewinn 24,90 % niedriger/.test(ha[0]) && /Cashflow/.test(ha[1]) && /Quartal bis .* um 5,48 %/.test(ha[2]), "Haken: " + JSON.stringify(ha));
+  pruefe(au.length === 4 && au.map((x) => x.art).join("") === "qqyy" && Math.abs(au[0].plusVj - 15.34) < 0.01 && Math.abs(au[3].aend + 1.46) < 0.01, "Ausblick: " + JSON.stringify(au));
+  pruefe(b.querySelectorAll(".earn-haken li").length === 3 && /2,06 USD/.test(b.textContent) && /nicht die Prognose der Firma/.test(b.textContent), "Karte: " + b.textContent);
+  // verfehlt + Verlust; keine Prozente bei negativer Schätzung; Vorjahr nur beim selben Quartal
+  const v = JSON.parse(JSON.stringify(I)); Object.assign(v.termine.quartale[0], { eps: -0.1, erwartet: 0.05 }); v.termine.lage = { quartal: plus(-110), umsatzVj: -0.2, gewinnVj: -0.3, fcf: null }; v.termine.schaetzung = [{ art: "q", bis: plus(75), eps: -0.2, vor30: 0.1, vorjahr: 1 }];
+  const hv = earningsHaken(v, v.termine.quartale[0]); pruefe(hv.length === 2 && /unter der Erwartung/.test(hv[0]) && /Verlust je Aktie/.test(hv[1]), "Verlust-Fall: " + JSON.stringify(hv));
+  pruefe(earningsAusblick(v, v.termine.quartale[0])[0].aend === null, "Prozent bei Verlust-Schätzung");
+  v.termine.quartale = [{ quartal: q, eps: 1, erwartet: 1 }]; v.termine.schaetzung = []; pruefe(earningsHaken(v, v.termine.quartale[0]).length === 0, "Haken ohne Grund");
+  v.termine.quartale.push({ quartal: plus(-105), eps: 1, erwartet: 2 }); pruefe(earningsHaken(v, v.termine.quartale[1]) === null, "älteres Quartal darf keine heutigen Haken zeigen");
+  // Warnung: Hebel zuerst (über den Basiswert der Watchlist), 8 Tage = noch nicht; Abstand (125−100)/125 = 20 %
+  const wb = zahlenBald(positionen().liste); pruefe(wb.map((x) => x.name + x.tage).join("|") === "Long 100 $3|Nah Dran AG1" && Math.abs(wb[0].ko - 20) < 1e-9, "Warnung: " + JSON.stringify(wb));
+  ui.earnings = null; ui.detail = null; ui.formular = null; ui.seite = "uebersicht"; zeichnen();
+  const k = document.querySelector("#inhalt .zahlen-warnung"); pruefe(k && /20,00\s%/.test(k.textContent) && /morgen/.test(k.textContent), "Warnkarte: " + k?.textContent);
+  // Hebelprodukt ohne Basiswert in der Watchlist: Termin kommt von Yahoo (Attrappe: 2099) und wird gemerkt
+  S.watchlist = []; window.__zeitraum = {}; await derivatAktualisieren(D.instrumente.K); pruefe(D.instrumente.K.derivat.basisTermine?.earnings?.[0] === "2099-02-05" && D.instrumente.K.derivat.basisTermine.stand === h, "Basiswert-Termin: " + JSON.stringify(D.instrumente.K.derivat.basisTermine));
+  if (typeof trKern === "function") for (const t of [...ha, ...hv, "🔭 Ausblick der Analysten", "Schätzung in 30 Tagen", "in 3 Tagen", "📊 Bald Quartalszahlen in deinem Bestand", ...WAS_NEU["0.120"], ...WAS_NEU_KURZ["0.120"]]) if (trKern(t, "en") == null) f.push("Englisch fehlt: " + t);
+  window.__earnings = null; S.watchlist = []; ui.earnings = null;
+  return f;
+}
 async function neu0118Test() {
   const f = [], pruefe = (ok, t) => { if (!ok) f.push(t); };
   localStorage.clear(); S = leererGesamtstand(); S.einstellungen.einfuehrung = 99; S.einstellungen.nachkaufGebuehr = "1"; oeffnen("d1"); ui.einfuehrung = null; ui.verdeckt = false;
@@ -3462,6 +3500,9 @@ async function seitePruefen(q) {
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "screenshot") {
       const f = await screenshotTest();
+      text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
+    } else if (q.get("modus") === "neu0120") {
+      const f = await neu0120Test();
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "neu0118") {
       const f = await neu0118Test();

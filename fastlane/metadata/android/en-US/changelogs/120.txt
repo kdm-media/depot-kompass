@@ -1,0 +1,3 @@
+Quarterly results: the catch, outlook, warning
+- 📊 After the results, the calendar card shows right away what was not good: missed estimate, revenue or profit below last year, negative free cash flow, lowered estimates. Below it: the analysts’ outlook.
+- ⏰ If a holding reports within the next 7 days, it is shown at the top of the overview. Leveraged products first, with the distance to the knock-out.

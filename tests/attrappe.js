@@ -21,7 +21,7 @@ if (new URLSearchParams(location.search).get("attrappe")) {
     tageskurse: (t, von, id) => { window.__aufrufe.push("tageskurse:" + t + ":" + von); antwort(id, (window.__tageskurse || {})[t] || null); },   // 0.94
     verlauf: (t, id) => { window.__aufrufe.push("verlauf:" + t); antwort(id, (window.__verlauf || {})[t] || null); },   // 0.94: Notiz-Charts
     termine: (t, id) => { window.__aufrufe.push("termine:" + t); const e = window.__earnings;
-      antwort(id, e ? { quoteSummary: { result: [{ calendarEvents: { earnings: { earningsDate: [{ raw: 4074000000 }] } }, earningsHistory: { history: e.quartale }, earnings: { financialsChart: { quarterly: [] } }, summaryDetail: {} }] } } : null); },
+      antwort(id, e ? { quoteSummary: { result: [{ calendarEvents: { earnings: { earningsDate: [{ raw: 4074000000 }] } }, earningsHistory: { history: e.quartale }, earnings: { financialsChart: { quarterly: [] } }, summaryDetail: {}, ...(e.mehr || {}) }] } } : null); },
     originalAblegen: (b64) => { const id = "o" + (++window.__ablageNr) + "abcdef12"; window.__ablage[id] = b64; return id; },
     originalLesen: (id) => window.__ablage[id] || "", originalLoeschen: (id) => { delete window.__ablage[id]; },
     schluessel: () => "", zipExport: (index, name, liesmich) => { window.__zip = { index: JSON.parse(index), name, liesmich }; return "ok"; },

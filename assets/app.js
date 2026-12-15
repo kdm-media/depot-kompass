@@ -468,6 +468,61 @@ function earningsZeitText(t, tag) {
   if (t?.earningsGeschaetzt) teile.push("Termin geschätzt");
   return teile.join(" · ");
 }
+/** 0.120: Schätzungen für die Zeit NACH dem gemeldeten Quartal. aend = Änderung der Gewinnschätzung in 30 Tagen (%), plusVj = gegen Vorjahr (%).
+ *  Bei Verlusten oder Null ist ein Prozentvergleich sinnlos – dann null. */
+function earningsAusblick(i, q) {
+  const ab = new Date(Date.parse(q.quartal) + 20 * 864e5).toISOString().slice(0, 10), pz = (a, b) => a > 0 && b > 0 ? (a / b - 1) * 100 : null;
+  return (i.termine?.schaetzung || []).filter((s) => s.bis > ab && s.eps != null).map((s) => ({ ...s, aend: pz(s.eps, s.vor30), plusVj: pz(s.eps, s.vorjahr) }))
+    .sort((a, b) => (a.art === b.art ? a.bis.localeCompare(b.bis) : a.art === "q" ? -1 : 1));
+}
+/** 0.120 (Wunsch 15.12.): alles, was an den Zahlen nicht gut war – nur aus geladenen Yahoo-Daten, nichts geraten.
+ *  null = für diesen Termin nicht prüfbar (älteres Quartal oder noch mit einer alten Version geladen). */
+function earningsHaken(i, q) {
+  const t = i.termine || {}, l = t.lage, neuestes = (t.quartale || []).map((x) => x.eps != null && x.quartal || "").sort().at(-1);
+  if (!l || !q || q.quartal !== neuestes) return null;
+  const h = [], p = (x) => fPct.format(Math.abs(x)) + " %", passt = l.quartal && Math.abs(Date.parse(l.quartal) - Date.parse(q.quartal)) < 20 * 864e5;
+  if (q.erwartet != null && q.eps < q.erwartet) h.push("Gewinn je Aktie unter der Erwartung");
+  if (q.eps < 0) h.push("Verlust je Aktie im Quartal");
+  if (passt && l.umsatzVj < 0) h.push(`Umsatz ${p(l.umsatzVj * 100)} niedriger als im Vorjahresquartal`);
+  if (passt && l.gewinnVj < 0) h.push(`Gewinn ${p(l.gewinnVj * 100)} niedriger als im Vorjahresquartal (unbereinigt)`);
+  if (l.fcf < 0) h.push("Freier Cashflow der letzten 12 Monate negativ – es fließt mehr Geld ab als rein");
+  for (const s of earningsAusblick(i, q)) if (s.aend != null && s.aend <= -2) h.push(`Analysten senken die Gewinnschätzung für das ${s.art === "q" ? "Quartal" : "Geschäftsjahr"} bis ${datum(s.bis)} um ${p(s.aend)}`);
+  return h;
+}
+function earningsHakenText(i, q) {
+  const h = earningsHaken(i, q), a = h ? earningsAusblick(i, q) : [];
+  if (!h) return i.termine?.lage ? "" : `<p class="klein" style="margin:8px 0 0">Für „Haar in der Suppe“ und Ausblick einmal „Aktualisieren“ tippen.</p>`;
+  const vz2 = (x) => `<b class="${vz(x)}-t">${pct(x)}</b>`;
+  return `<div class="earn-haken" style="margin:10px 0 0;padding:8px 10px;border-left:4px solid var(${h.length ? "--minus" : "--plus"})"><b>⚠️ Haar in der Suppe</b>
+      ${h.length ? `<ul style="margin:4px 0 0;padding-left:18px">${h.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : `<p class="klein" style="margin:4px 0 0">In den Yahoo-Daten nichts Auffälliges gefunden.</p>`}</div>
+    <div class="earn-ausblick" style="margin:8px 0 10px;padding:8px 10px;border-left:4px solid var(--akzent)"><b>🔭 Ausblick der Analysten</b>
+      ${a.length ? a.map((s) => `<div style="margin-top:6px"><span>${s.art === "q" ? "Quartal" : "Geschäftsjahr"} bis ${datum(s.bis)}</span>: <b>${fPct.format(s.eps)} ${esc(s.waehrung)}</b> <span>je Aktie</span>
+        <div class="klein">${[s.plusVj != null ? `<span>Gewinn zum Vorjahr</span> ${vz2(s.plusVj)}` : "", s.umsatzPlus != null ? `<span>Umsatz zum Vorjahr</span> ${vz2(s.umsatzPlus * 100)}` : "", s.aend != null ? `<span>Schätzung in 30 Tagen</span> ${vz2(s.aend)}` : ""].filter(Boolean).join(" · ")}</div></div>`).join("")
+        : `<p class="klein" style="margin:4px 0 0">Keine Schätzungen bei Yahoo.</p>`}
+      <p class="klein" style="margin:6px 0 0">Das sind Schätzungen, nicht die Prognose der Firma selbst – die steht in der Firmenmeldung. Keine Anlageberatung.</p></div>`;
+}
+/** 0.120 (Wunsch 0.101): Werte im Bestand, die in den nächsten 7 Tagen Quartalszahlen melden. Hebelprodukte zuerst – über den Basiswert. */
+function zahlenBald(liste, tage = 7) {
+  const h = heute(), bis = new Date(Date.parse(h) + tage * 864e5).toISOString().slice(0, 10), aus = [];
+  const alle = [...Object.values(S.depots).flatMap((d) => Object.values(d.instrumente)), ...(S.watchlist || [])];
+  for (const p of liste) {
+    const d = p.inst?.derivat, t = d ? (d.basisTermine || alle.find((x) => x.ticker && x.ticker === d.basisTicker && x.termine)?.termine) : p.inst?.termine;
+    const e = (t?.earnings || []).filter((x) => x >= h && x <= bis).sort()[0];
+    if (!e) continue;
+    const ko = d ? derivatRechnung(p.inst, null)?.koAbst ?? null : null;
+    aus.push({ name: p.name, datum: e, tage: Math.round((Date.parse(e) - Date.parse(h)) / 864e5), zeit: earningsZeitText(t, e), hebel: !!d, ko });
+  }
+  return aus.sort((a, b) => b.hebel - a.hebel || a.datum.localeCompare(b.datum));
+}
+function zahlenWarnung() {
+  const l = zahlenBald((gesamtAnsicht() ? gesamtDaten() : positionen()).liste);
+  if (!l.length) return "";
+  return `<section class="karte zahlen-warnung" style="border-color:var(--warn)"><b>📊 Bald Quartalszahlen in deinem Bestand</b>
+    ${l.slice(0, 5).map((x) => `<div style="margin-top:8px"><b>${esc(x.name)}</b> · <span>${x.tage === 0 ? "heute" : x.tage === 1 ? "morgen" : `in ${x.tage} Tagen`}</span><div class="klein">${datum(x.datum)} · <span>${esc(x.zeit)}</span></div>
+      ${x.hebel ? `<div class="klein warn-t"><span>Hebelprodukt: Ein Kurssprung nach den Zahlen kann den Knock-out auslösen.</span>${x.ko != null ? ` <span>Abstand zum Knock-out:</span> ${fPct.format(x.ko)} %` : ""}</div>` : ""}</div>`).join("")}
+    ${l.length > 5 ? `<p class="klein" style="margin:8px 0 0">und ${l.length - 5} weitere – alle im Kalender</p>` : ""}
+  </section>`;
+}
 function earningsKarte() {
   const e = ui.earnings, i = earningsInstrument(e);
   if (!i) return "";
@@ -482,7 +537,7 @@ function earningsKarte() {
           <div><small>Ergebnis je Aktie</small><b>${fZahl.format(q.eps)}${w}</b></div>
           <div><small>Erwartet</small><b>${q.erwartet != null ? fZahl.format(q.erwartet) + w : "–"}</b></div>
           <div><small>Überraschung</small><b class="${vz(q.ueberraschung)}-t">${q.ueberraschung != null ? pct(q.ueberraschung * 100) : "–"}</b></div>
-        </div><p class="klein" style="margin:6px 0 0">Quartal bis ${datum(q.quartal)} · Quelle Yahoo Finance</p>`
+        </div>${earningsHakenText(i, q)}<p class="klein" style="margin:6px 0 0">Quartal bis ${datum(q.quartal)} · Quelle Yahoo Finance</p>`
       : `<p style="margin:0">Noch keine Auswertung für diesen Termin geladen. Die Zahlen sind meist am Abend des Termins oder am nächsten Tag da.</p>`}
     ${fin.length ? `<table class="tabelle" style="margin-top:8px">${fin.map((f) => `<tr><td>${esc(f.quartal)}</td><td>Umsatz ${gross(f.umsatz)}${w}</td><td>Gewinn ${gross(f.gewinn)}${w}</td></tr>`).join("")}</table>` : ""}
     <button class="knopf haupt" data-earnings-neu="1" style="width:100%;margin-top:10px">🔄 Aktualisieren</button>
@@ -1602,7 +1657,7 @@ function plusMenue() {
 
 function uebersicht() {
   const plus = (ui.plus ? plusMenue() : "") + (ui.depotEdit ? depotBearbeiten(ui.depotEdit) : "") + (ui.depotTeilen ? depotTeilenKarte(ui.depotTeilen) : "");
-  const neu = (typeof wasNeuKarte === "function" ? wasNeuKarte() : "") + (typeof startHinweise === "function" ? startHinweise() : "");
+  const neu = (typeof wasNeuKarte === "function" ? wasNeuKarte() : "") + (typeof startHinweise === "function" ? startHinweise() : "") + zahlenWarnung();
   if (gesamtAnsicht()) return plus + neu + sichtLeiste() + gesamtUebersicht();
   const { liste, summe } = positionen();
   if (!D.buchungen.length) return plus + (sichtLeiste() || depotReiter()) + `
@@ -4108,6 +4163,12 @@ async function zusatzdaten(ticker, instrumente) {
         divRendite: roh(r.summaryDetail?.dividendYield), kgv: roh(r.summaryDetail?.trailingPE),
         kgvErwartet: roh(r.summaryDetail?.forwardPE), stand: heute(),
         analysten: analystenAus(r),
+        // 0.120: Lage im gemeldeten Quartal + Schätzungen der Analysten (Haar in der Suppe, Ausblick)
+        lage: { quartal: r.defaultKeyStatistics?.mostRecentQuarter?.fmt || tag(r.defaultKeyStatistics?.mostRecentQuarter), umsatzVj: roh(r.financialData?.revenueGrowth),
+          gewinnVj: roh(r.financialData?.earningsGrowth), fcf: roh(r.financialData?.freeCashflow), waehrung: r.financialData?.financialCurrency || "" },
+        schaetzung: (r.earningsTrend?.trend || []).filter((t) => /^(0|\+1)[qy]$/.test(t.period) && t.endDate).map((t) => ({
+          art: t.period.slice(-1), bis: t.endDate, eps: roh(t.epsTrend?.current), vor30: roh(t.epsTrend?.["30daysAgo"]), vorjahr: roh(t.earningsEstimate?.yearAgoEps),
+          umsatzPlus: roh(t.revenueEstimate?.growth), waehrung: t.epsTrend?.epsTrendCurrency || "" })),
       };
     }
   }
