@@ -1,0 +1,3 @@
+Bug fix: cash after IPO subscription, calendar total
+- 💶 Trade Republic import: shares from a subscription (IPO) are now booked correctly – the prepayment and the refund are no longer a withdrawal and a deposit but the purchase itself. The cash balance is now right (it was deducted twice before). Subscriptions already imported are repaired automatically when opening.
+- 🎯 Profit calendar: hit rate, profit and loss days also over the whole history (“total”), not only for the month.

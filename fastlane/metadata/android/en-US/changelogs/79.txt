@@ -1,0 +1,2 @@
+AI only visible on request
+- ✨ AI hidden by default: without the switch there is no AI button in the bottom bar and no AI tile under *More* – nothing is ever sent. Switch it on under *Settings → Add-on modules → AI summary*, then “AI” appears in the bottom bar. If you already had AI on, it stays on.

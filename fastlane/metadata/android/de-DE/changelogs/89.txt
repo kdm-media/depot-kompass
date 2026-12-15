@@ -1,0 +1,4 @@
+Rechner-Währungen, Binance, Ad-hoc
+- 💱 Rechner in Franken, Pfund, Kanada-Dollar und USDT: rechnen jetzt mit eigenem Zeichen und eigenem Kurs zum Euro statt als Dollar.
+- 📥 Binance-Import: Käufe und Verkäufe gegen USDT/USDC lassen sich per Knopf in Euro umrechnen (Tageskurs vom Handelstag, nur auf Knopfdruck).
+- ⚡ Ad-hoc-Meldungen: höchstens 3 je Prüfung, der Rest kommt als eine Sammelmeldung. Dieselbe Meldung aus zwei Quellen kommt nur einmal.

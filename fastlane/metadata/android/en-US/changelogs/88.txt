@@ -1,0 +1,3 @@
+Bug fixes
+- 🌍 Dividend month correct in English: the dividend calendar now translates the month in every month (“Dividends December” instead of a German rest).
+- 📰 News from all your own portfolios: news and ad-hoc subscriptions now use holdings from all your own portfolios, not just the open one. Watched portfolios stay out (except the open one).

@@ -1,0 +1,3 @@
+Fehlerbehebungen
+- 🌍 Dividenden-Monat in Englisch richtig: Der Dividenden-Kalender zeigt den Monat jetzt in jedem Monat übersetzt („Dividends December“ statt „Dividenden December“).
+- 📰 News aus allen eigenen Depots: News und Ad-hoc-Abos nehmen jetzt Werte aus allen eigenen Depots, nicht nur aus dem gerade offenen. Beobachtete Depots bleiben außen vor (außer das offene).

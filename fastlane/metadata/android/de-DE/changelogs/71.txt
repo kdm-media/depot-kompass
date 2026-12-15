@@ -1,0 +1,2 @@
+Zeitraum auch im Positions-Chart
+- 📈 Positionsgrößen-Rechner: Wer unter „Schwankung prüfen“ einen Wert wählt, bekommt über dem Positions-Chart dieselben Knöpfe 1M · 3M · 6M · 1J · 5J wie im Hebel-Chart, darunter Datum von–bis, Hoch und Tief. Die Schwankungs-Rechnung bleibt bei den Wochenkursen.

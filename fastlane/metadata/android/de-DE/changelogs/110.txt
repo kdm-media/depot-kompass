@@ -1,0 +1,4 @@
+Alarme nach Depot getrennt, Passwort-Kopieren robust
+- 🔑 Sicherung einlesen: Leerzeichen oder ein Zeilenumbruch, die beim Kopieren des Passworts mitrutschen, stören nicht mehr.
+- 🏷️ Eine Position ohne Wertpapier-Namen zeigt nicht mehr eine leere Zeile, sondern „Wertpapier ohne Namen“.
+- 🔔 Alarme sind jetzt nach Herkunft getrennt: je Depot und Watchlist ein eigener Block, und jeder Alarm trägt sein Depot bzw. „Watchlist“ als Marke.

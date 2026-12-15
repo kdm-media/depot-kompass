@@ -1,0 +1,2 @@
+Aufgeräumt für die Veröffentlichung
+- Gleiche Funktionen wie 0.71. Interne Sicherungskopien sind nicht mehr im App-Paket, Texte und Kommentare bereinigt.

@@ -1,0 +1,2 @@
+Calendar: distributions, interest, staking
+- 📅 Calendar: distributions of ETFs/funds are shown as “distribution”, plus new interest on your account (🏦) and staking/reward income (🪙, crypto, units) on the day it is credited. The euro totals “dividends” stay as before.

@@ -1,0 +1,2 @@
+Contact only via Discord ticket
+- 🎫 Discord ticket only: questions, bugs and wishes exclusively via a ticket on our Discord server. The app no longer opens e-mail (also blocked technically). Please report security issues confidentially via ticket or privately on GitHub (*Security → Report a vulnerability*).

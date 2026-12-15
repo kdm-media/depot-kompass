@@ -1,0 +1,4 @@
+Alerts grouped by portfolio, robust password pasting
+- 🔑 Importing a backup: spaces or a line break copied along with the password no longer cause a failure.
+- 🏷️ A position without a security name no longer shows an empty row but “Security without name”.
+- 🔔 Alerts are now grouped by origin: one block per portfolio and for the watchlist, and each alert shows its portfolio or “Watchlist” as a tag.

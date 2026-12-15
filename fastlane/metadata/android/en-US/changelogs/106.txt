@@ -1,0 +1,4 @@
+Earnings with time of day
+- 🕘 Calendar: quarterly results now show whether they come pre-market, during market hours or after hours – with the time in German time (CET/CEST) and New York time.
+- 📞 If known, the time of the conference call is shown too; estimated dates are marked “date estimated”.
+- ℹ️ The time appears after the next price update.

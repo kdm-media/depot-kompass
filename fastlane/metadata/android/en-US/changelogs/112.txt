@@ -1,0 +1,2 @@
+Candle/line charts, Hyperliquid per coin, dollar alerts, image as note, weekend fix
+- 🕯️ Charts: choose candles or line – the choice applies to all price charts and is remembered. The line now works in every interval (15m, 1h, 4h, 1D), 1Y and 5Y show candles too (bundled into weeks or 4 weeks). Loaded prices refresh themselves when shown (intraday after 2 minutes, daily prices after 15 minutes), with “As of hh:mm” below the chart.

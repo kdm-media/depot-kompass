@@ -1,0 +1,2 @@
+Sicherung einlesen ohne Datenverlust
+- 🗂️ Eine komplette Sicherung (.dksafe) überschreibt nichts mehr von selbst: Standard ist jetzt „Hinzufügen“ – die Depots aus der Sicherung kommen als neue Depots dazu (Name mit „Sicherung“ und Datum), Watchlist, Alarme, Notizen und Sachwerte werden ergänzt. „Alles ersetzen“ gibt es nur noch auf ausdrücklichen Wunsch, z. B. beim Umzug auf ein neues Handy.

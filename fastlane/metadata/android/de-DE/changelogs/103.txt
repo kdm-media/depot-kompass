@@ -1,0 +1,3 @@
+Prozente zu jedem Betrag, stocknear als Haupt-Quelle
+- 📊 Prozente überall: Zu jedem Betrag steht jetzt auch, wie viel Prozent das ist – in der Übersicht, im Konto, in Kalender und Gewinn-Kalender, bei der Steuer, auf der Detailseite und in allen Rechnern und Notizen (z. B. Nachkauf, Gewinnmitnahme, Tranchen, Hebel).
+- 🔢 Gut zu wissen: Bei „Zahlen verstecken“ werden die Prozente wie bisher mit versteckt.

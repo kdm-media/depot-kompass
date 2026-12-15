@@ -1,0 +1,3 @@
+Position size relative to your whole portfolio
+- ⚖️ Share of total portfolio: The position size calculator now automatically shows what percentage of your entire portfolio (all your own portfolios incl. cash) the planned position would be – no need to enter your capital. From 20 % a concentration-risk notice appears. Calculation only, not investment advice.
+- Find it under Notes → ⚖️ Position size calculator or directly in any position via “⚖️ Position size”.

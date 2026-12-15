@@ -1,0 +1,2 @@
+Marktstimmung & Hilfe
+- 🌡️ Marktstimmung in der Übersicht: passend zu deinem Depot – Krypto mit dem Crypto Fear & Greed Index (alternative.me), Aktien mit dem VIX (offizieller Volatilitätsindex der Cboe, „Angstbarometer“). Lädt nur auf Knopfdruck, danach offline gespeichert. Hinweis: Angst ist für viele ein Verkaufssignal – oft liegen gerade dort Chancen; Gier ist eher ein Warnsignal. Keine Anlageberatung.

@@ -1,0 +1,4 @@
+Checks from every minute, own headline interval, WAV sounds, sharing from Signal, “More” reordered
+- ⏱️ Notifications: prices and alarms can now be checked every 1, 5, 15, 30 or 45 minutes (previously hourly at most). At 1 and 5 minutes the app shows a note about data and battery.
+- 📰 Headlines have their own interval – set it right under News. They need much more data than prices.
+- 🎵 Your own alarm sounds: besides MP3 also WAV, M4A, OGG – up to 8 MB.

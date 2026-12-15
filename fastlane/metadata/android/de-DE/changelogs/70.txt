@@ -1,0 +1,2 @@
+Hebel-Chart mit Zeitraum, Bild wird gespeichert
+- 📈 Zeitraum im Hebel-Chart: Knöpfe 1M · 3M · 6M · 1J · 5J. Bis 1 Jahr Tageskurse, 5 Jahre Wochenkurse – nur auf Knopfdruck geladen. Unter dem Chart Datum von–bis, Hoch und Tief im Zeitraum (für Support-Zonen). Ohne Verbindung bleiben die gespeicherten Wochenkurse, der Text sagt das.

@@ -1,0 +1,2 @@
+Fehlerbehebung: Basiswert und Hebel bei allen Hebelprodukten
+- 🎯 Hebelprodukte zeigen den Basiswert jetzt auch, wenn Trade Republic ihn nicht mitliefert – dann aus dem Onvista-Namen (z. B. „Space Exploration Technologies Long 48,85 $“), in Liste, Heatmap und Detailseite. Turbos, die als „Zertifikat“ ankamen, heißen jetzt richtig „Knock-out“.

@@ -1,0 +1,2 @@
+Krypto-Markt, Binance-Import, Dollar-Anzeige
+- 📊 Krypto-Markt im Detail: bei Krypto-Werten auf Knopfdruck Long/Short (Anteil der Konten) und Open Interest von Kraken Futures und Binance Futures, Funding von Kraken – öffentliche Marktdaten ohne Konto, danach offline gespeichert.

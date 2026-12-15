@@ -1,0 +1,3 @@
+Realisierte Verluste, Max. Drawdown, Realisiert in % auf den Einstand
+- 📉 Realisierte Verluste sind jetzt sichtbar: Die Kachel „Realisiert“ zeigt unter dem Ergebnis die Summe aller Verlust-Verkäufe – in Euro und in % auf den Einstand.
+- 📊 Neu unter dem Wertverlauf: „Max. Drawdown“ – der größte Rückgang im gewählten Zeitraum, in Euro und in %. Ein- und Auszahlungen sind herausgerechnet.

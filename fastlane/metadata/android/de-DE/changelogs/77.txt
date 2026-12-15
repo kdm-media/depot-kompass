@@ -1,0 +1,3 @@
+Spot, neue Börsen, Beträge aus im Chart
+- 🪙 Spot ohne Hebel: Kraken, Bitvavo, Binance und Bitunix. Kein Knock-out, nur kaufen; Gebühr je Seite als Vorgabe (kleinste Stufe, Stand 23.11.2026) und änderbar. Damit lässt sich z. B. BTC/CAD nachrechnen.
+- 📈 Neue Perps: Binance Futures (USDⓈ-M) und Bitunix Futures, Wartungsmarge und Gebühr als änderbare Vorgabe mit Hinweis „beim Broker prüfen“.

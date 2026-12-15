@@ -2,6 +2,10 @@
 
 Alle Versionen sind **Alpha** (Testphase). Neueste oben.
 
+## 0.119 – 15.12.2026 – Trade als Bild mit allen Angaben, Fehlerprotokoll
+- 📷 Trade als Bild teilen: Das Bild zeigt jetzt Gewinn/Verlust in %, Ø Einstand und Break-even mit Währung, Preisachse, Datum am Kauf- und Verkaufspfeil, die letzten Käufe und Verkäufe mit Kurs, Hoch und Tief, Zeitraum, Kerzenart, Stand und Quelle. Stückzahlen und Beträge stehen nicht drin, und „Beträge aus“ gilt auch im Bild.
+- 🐞 Fehlerprotokoll: Beim Einschalten eines Alarms erscheint kein Fehler mehr, solange Android noch nach der Erlaubnis fragt. Auch beim Einlesen von Screenshots steht kein falscher Fehler (DK-99) mehr im Protokoll. Hinweise wie „Die PINs sind nicht gleich“ zählen nicht mehr als technischer Fehler.
+
 ## 0.117 – 14.12.2026 – Bestands-Screenshot importierbar
 - 📸 Screenshot einer Bestandsübersicht importierbar – für alle Broker und Depot-Arten (Kraken, Scalable, Trade Republic, comdirect, Smartbroker+, Bitvavo …), offline per Texterkennung: Die App liest je Wert Stückzahl, Wert und Kaufkurs, Einstand oder Gewinn/Verlust, rechnet daraus den Einstand und übernimmt das Euro-Guthaben. Übernommen werden nur Werte, die noch nicht im Depot sind.
 

@@ -1,0 +1,2 @@
+Alarm settings with your own sounds, quarterly results at a tap, watchlist import
+- 🔔 Alarm settings in Settings: volume, vibration (off, light, normal, strong), default sound and your own sounds – “🎵 Add MP3” (up to 5, max. 2 MB each, stay on the phone only). All alarms are there too: on/off, edit, delete, new.

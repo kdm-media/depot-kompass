@@ -1,0 +1,2 @@
+“What’s new” with the big points only
+- ✨ “What’s new” tidied up: after an update this card now shows only the big points of the new version – all details are on the website under “Changes”.

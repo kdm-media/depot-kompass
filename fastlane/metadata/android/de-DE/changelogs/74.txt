@@ -1,0 +1,3 @@
+Discount-Zertifikat
+- 🎯 Discount-Zertifikat im Derivate-Rechner: Basiswert-Kurs, Cap, Preis je Zertifikat, Bezugsverhältnis, Verfall. Ergebnis am Verfall: Abschlag in %, Break-even (Puffer nach unten), höchster Ertrag (Seitwärtsrendite) in € und %, Ergebnis am Take-Profit, Restlaufzeit; Chart mit Cap und Break-even.
+- Mini-Future erklärt: ohne Laufzeit, jederzeit zum aktuellen Kurs verkaufbar – anders als ein Future mit festem Verfall.

@@ -1,0 +1,3 @@
+Crypto pair, spot choice, news without spam, ad hoc announcements
+- 🪙 Leverage calculator: choose “Leverage & derivatives” or “Spot (no leverage)” right at the top – now also spot directly at your broker (stock, ETF, crypto). Your choice is kept for new calculations.
+- 💱 Choose the crypto pair: after searching, tap e.g. XRP/EUR, XRP/USD or XRP/CHF – price, chart and calculator currency follow the pair.

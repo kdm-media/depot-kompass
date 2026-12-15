@@ -1,0 +1,2 @@
+New leverage calculator: stop-loss from max. loss, certificate finder
+- 🎯 Stop-loss from your max. loss: enter the stake (what the certificates cost) and the max. loss in euros – the calculator works out the matching stop-loss price, draws it and compares 1×, 1.5× and 2× (e.g. 50 / 75 / 100 €). Example: Bitcoin 42,000, leverage 5, €500, max. €50 → stop-loss 41,160 (−2 %). If an entered stop-loss does not fit the max. loss, you get a notice with “apply”.

@@ -1,0 +1,3 @@
+Realised losses, max. drawdown, realised in % on cost basis
+- 📉 Realised losses are now visible: the “Realised” tile shows the total of all losing sales below the result – in euros and in % on cost basis.
+- 📊 New below the performance chart: “Max. drawdown” – the largest decline in the selected period, in euros and in %. Deposits and withdrawals are excluded.

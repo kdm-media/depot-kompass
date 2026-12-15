@@ -3503,18 +3503,20 @@ const PROTOKOLL_URSACHEN = [
   [/JobScheduler|JobInfo|schedule|IllegalStateException|IllegalArgumentException/i, "Android hat die Hintergrund-Prüfung (JobScheduler) abgelehnt – Akku-Optimierung für die App prüfen."],
   [/geplant=false/i, "Die Hintergrund-Prüfung ist nicht eingeplant."],
   [/JSONException|Unterminated|SyntaxError/i, "Die Liste für den Wächter war fehlerhaft (JSON) – bitte an uns schicken."],
-  [/Failed to fetch|NetworkError|timeout|Timeout|UnknownHost|HTTP \d|SocketException/i, "Datenquelle nicht erreichbar (Netz, Yahoo/Onvista) – meist vorübergehend."],
+  [/Keine Verbindung|Failed to fetch|NetworkError|timeout|Timeout|UnknownHost|HTTP \d|SocketException/i, "Datenquelle nicht erreichbar (Netz, Yahoo/Onvista) – meist vorübergehend."],
   [/OutOfMemory/i, "Zu wenig Arbeitsspeicher – sehr große Daten oder viele Screenshots."],
   [/SecurityException|permission\./i, "Der App fehlt eine Android-Berechtigung – das ist ein Fehler der App (z. B. ACCESS_NETWORK_STATE, behoben in 0.60). Bitte Fehlercode an uns schicken."],
 ];
 // 0.94 (Bugliste 05.12.): reine Erfolgsmeldungen (z. B. „Bild gespeichert in Bilder/Depot-Kompass“) sind keine Fehler
+// 0.118: Hinweise zur Bedienung (Tippfehler, falsches Passwort, nichts ausgewählt) sind auch keine technischen Fehler
+const PROTOKOLL_HINWEIS = /^(Die (PINs|Passwörter) sind nicht gleich|Falsches Passwort|Dies(en|es) .* gibt es in der App nicht mehr|Nicht erkannt – bitte)/;
 const PROTOKOLL_INFO = /^Bild gespeichert in |setzen=true .*erlaubt=true .*geplant=true/;
 /** Gruppiert gleiche Fehler (Zeit und Zahlen raus), zaehlt sie und nennt bekannte Ursachen. */
 function protokollAuswerten(text) {
   const g = new Map();
   for (const z of String(text || "").split("\n").filter((x) => x.includes(" | "))) {
     const [zeit, bereich, ...rest] = z.split(" | "), msg = rest.join(" | ");
-    if (PROTOKOLL_INFO.test(bereich + " " + msg)) continue;      // 0.94: Erfolgsmeldung, kein Fehler (war DK-99)
+    if (PROTOKOLL_INFO.test(bereich + " " + msg) || bereich === "Meldung" && PROTOKOLL_HINWEIS.test(msg)) continue;      // 0.94: Erfolgsmeldung, kein Fehler (war DK-99)
     const k = bereich + " | " + msg.replace(/\d[\d.,:]*/g, "#").slice(0, 160);
     const e = g.get(k) || { bereich, msg, anzahl: 0, erst: zeit, zuletzt: zeit };
     e.anzahl++; e.zuletzt = zeit; g.set(k, e);
@@ -4396,6 +4398,7 @@ const WAS_NEU = {
            "🕯️ Chart mit Kerzen und Volumen, neue Wochenansicht 1W, 5J zeigt Jahre, 1J Monate. Preisskala links, Einstieg lässt sich wie SL und TP mit dem Finger ziehen.",
            "💱 Neu in den Einstellungen: „Währung der Rechner“ (EUR, USD, CAD, CHF, GBP, USDT) – damit starten alle Rechner. Bei „Beträge aus + Kurse“ verbirgt der Hebel-Chart auch die Kurse."],
   "0.112": ["🎯 Hyperliquid je Coin: Der Hebel-Rechner nimmt die Wartungsmarge des Coins (halbe Anfangsmarge beim höchsten Hebel) – BTC bis 40× (1,25 %), ETH 25× (2 %), SOL und XRP 20× (2,5 %), HYPE und viele andere 10× (5 %), Stand 13.12.2026. Bisher galten für alle 2,5 %. Mit Hinweis, wenn der Hebel über dem Erlaubten liegt.", "🕯️ Charts: Kerzen oder Linie frei wählbar – die Wahl gilt für alle Kurs-Charts und bleibt gemerkt. Die Linie gibt es jetzt in jedem Takt (15m, 1h, 4h, 1D), und auch 1J und 5J zeigen Kerzen (gebündelt zu Wochen bzw. 4 Wochen). Geladene Kurse frischen sich beim Anzeigen selbst auf (Intraday nach 2 Minuten, Tageskurse nach 15 Minuten) – mit „Stand hh:mm“ unter dem Chart.", "💵 Alarme wahlweise in Euro oder US-Dollar: Bei „Kurs unter/über“, Zone und Stufen-Alarm wählst du die Währung der Marken. Ein Dollar-Alarm wird am Dollar-Kurs geprüft (Euro-Kurs × EUR/USD vom letzten Aktualisieren) – angezeigt werden $, der Euro-Betrag und der Abstand in %. Gilt auch für die Benachrichtigung im Hintergrund.", "📅 Wochenend-Korrektur: Die Meldung „±x % seit dem letzten Schlusskurs“ kommt nur noch einmal je Handelstag – nicht mehr am Samstag und Sonntag erneut mit derselben Freitags-Bewegung.", "🖼️ Bild als Notiz: Ein Chart-Bild (z. B. mit eingezeichnetem Doppeltop, Einstieg, Take-Profit und Knock-out) über „Teilen“ → Depot-Kompass schicken und „Als Notiz speichern“ wählen – oder in einer Notiz „Bild anhängen“. Das Bild wird verkleinert gespeichert, kommt mit in die Sicherung und lässt sich wieder teilen. Order-Screenshots lassen sich wie bisher auslesen.", "📤 Dollar-Alarme lassen sich als Text teilen und einfügen („unter 54 $“)."],
+  "0.119": ["📷 Trade als Bild teilen: Das Bild zeigt jetzt Gewinn/Verlust in %, Ø Einstand und Break-even mit Währung, Preisachse, Datum am Kauf- und Verkaufspfeil, die letzten Käufe und Verkäufe mit Kurs, Hoch und Tief, Zeitraum, Kerzenart, Stand und Quelle. Stückzahlen und Beträge stehen nicht drin, und „Beträge aus“ gilt auch im Bild.", "🐞 Fehlerprotokoll: Beim Einschalten eines Alarms erscheint kein Fehler mehr, solange Android noch nach der Erlaubnis fragt. Auch beim Einlesen von Screenshots steht kein falscher Fehler (DK-99) mehr im Protokoll. Hinweise wie „Die PINs sind nicht gleich“ zählen nicht mehr als technischer Fehler."],
   "0.117": ["📸 Screenshot einer Bestandsübersicht importierbar – für alle Broker und Depot-Arten (Kraken, Scalable, Trade Republic, comdirect, Smartbroker+, Bitvavo …), offline per Texterkennung: Die App liest je Wert Stückzahl, Wert und Kaufkurs, Einstand oder Gewinn/Verlust, rechnet daraus den Einstand und übernimmt das Euro-Guthaben. Übernommen werden nur Werte, die noch nicht im Depot sind."],
   "0.115": ["📉 Realisierte Verluste sind jetzt sichtbar: Die Kachel „Realisiert“ zeigt unter dem Ergebnis die Summe aller Verlust-Verkäufe – in Euro und in % auf den Einstand.", "📊 Neu unter dem Wertverlauf: „Max. Drawdown“ – der größte Rückgang im gewählten Zeitraum, in Euro und in %. Ein- und Auszahlungen sind herausgerechnet.", "📊 Realisiert zeigt jetzt „% auf den Einstand“ – wie die Dividenden, damit beide Prozentzahlen vergleichbar sind. Bisher stand dort die Rendite auf den verkauften Einstand, die bei viel Daytrading winzig ausfiel."],
   "0.113": ["✨ „Was ist neu“ aufgeräumt: Nach einem Update zeigt diese Karte nur noch die großen Punkte der neuen Version – alle Details stehen auf der Webseite unter „Änderungen“."],
@@ -4439,6 +4442,7 @@ const versionZahl = (v) => String(v).split(".").map((x) => +x || 0).reduce((a, x
 // 0.113 (Wunsch Team 13.12.2026): nur die großen Punkte der AKTUELLEN Version, alle Details auf der Webseite.
 // Kurzfassung je Version in WAS_NEU_KURZ (ohne Eintrag: die Punkte aus WAS_NEU). Ältere Versionen werden nicht mehr gestapelt.
 const WAS_NEU_KURZ = {
+  "0.119": ["📷 Trade als Bild: mit Gewinn/Verlust in %, Preisachse, Kaufdaten, Stand und Quelle", "🐞 Kein falscher Fehlercode mehr beim Einschalten von Alarmen"],
   "0.117": ["📸 Bestands-Screenshot importierbar – alle Broker, offline"],
   "0.115": ["📉 Realisierte Verluste und Max. Drawdown – in € und %", "📊 Realisiert jetzt in % auf den Einstand – wie die Dividenden"],
   "0.113": ["✨ „Was ist neu“ zeigt nur noch die großen Punkte – Details auf der Webseite"],
@@ -5465,24 +5469,44 @@ function tradeDaten(p, i, id) {
   if (ui.tradeTipp?.id === id && ui.tradeTipp.kurs > 0) linien.push({ t: "Neu", v: ui.tradeTipp.kurs, f: "var(--warn)", strich: 1 });
   return { q, buch, z, r, pk, jetzt, marken, linien, kerze };
 }
+/** 0.118: Kurs mit Währung fürs Bild (139,7 -> 139,70 €), ab 1 mit zwei, darunter mit bis zu vier Stellen. */
+function tradeKursText(v, einheit = "€", achse = false) {
+  const n = v >= 1 || achse && v >= 0.1 ? 2 : 4;
+  return fmt(achse && v >= 10 && Number.isInteger(rund(v, 4)) ? { maximumFractionDigits: 0 } : { minimumFractionDigits: 2, maximumFractionDigits: n }).format(v) + (einheit ? " " + einheit : "");
+}
+/** 0.118: runde Preisstufen (1/2/2,5/5 × 10^n) für die Preisachse im Bild. */
+function tradeStufen(lo, hi) {
+  const roh = (hi - lo) / 5; if (!(roh > 0)) return [];
+  const m = 10 ** Math.floor(Math.log10(roh)), st = m * ([1, 2, 2.5, 5, 10].find((f) => f * m >= roh) || 10), aus = [];
+  for (let k = Math.ceil(lo / st); k * st <= hi; k++) aus.push(rund(k * st, 8));
+  return aus;
+}
+/** 0.118: Ausschnitt fürs Bild – bei Kerzen die letzten 90, sonst alles. */
+function tradeBildPunkte(x) {
+  const kerzen = chartModell() !== "linie" && x.pk.length > 1 && x.pk.every((p) => p[2] > 0 && p[3] > 0 && p[4] > 0);
+  return kerzen && x.pk.length > 90 ? x.pk.slice(-90) : x.pk;
+}
 function tradeSvg(x, id, bild = false) {
-  const { marken, linien, jetzt } = x, zu = verstecktAuch("kurse");
+  const { linien, jetzt } = x, zu = verstecktAuch("kurse");
   // 0.99: Kerzen (Eroeffnung/Hoch/Tief geladen) statt Linie; viele Kerzen -> breiter Chart zum Wischen, im Bild die letzten 90
   const kerzen = chartModell() !== "linie" && x.pk.length > 1 && x.pk.every((p) => p[2] > 0 && p[3] > 0 && p[4] > 0);
-  const pk = bild && kerzen && x.pk.length > 90 ? x.pk.slice(-90) : x.pk;
+  const pk = bild ? tradeBildPunkte(x) : x.pk;
+  // 0.118: im Bild nur Käufe/Verkäufe, die im gezeigten Ausschnitt liegen (sonst säßen sie falsch am linken Rand)
+  const marken = bild && pk.length ? x.marken.filter((m) => m.tag >= pk[0][0] || m.tag.slice(0, 10) >= pk[0][0].slice(0, 10)) : x.marken;
   const hochs = kerzen ? pk.map((p) => p[3]) : pk.map((p) => p[1]), tiefs = kerzen ? pk.map((p) => p[4]) : pk.map((p) => p[1]);
   const alle = [...hochs, ...tiefs, ...marken.map((m) => m.v), ...linien.map((l) => l.v), ...(jetzt ? [jetzt] : [])].filter((v) => v > 0);
   if (alle.length < 2) return "";
-  const n = pk.length, PW = kerzen ? Math.max(236, n * 6) : 236, W = PW + 104, H = 180;
+  const n = pk.length, PW = bild ? 360 : kerzen ? Math.max(236, n * 6) : 236, W = PW + (bild ? 132 : 104), H = bild ? 230 : 180;
   const mitVol = kerzen && pk.some((p) => p[5] > 0), VH = mitVol ? 26 : 0, AH = pk.length > 1 ? 13 : 0, HT = H + VH + AH;
   const lo0 = Math.min(...alle), hi0 = Math.max(...alle), pad = (hi0 - lo0) * 0.08 || hi0 * 0.05;
   const lo = lo0 - pad, sp = hi0 - lo0 + 2 * pad, y = (v) => (H - 8 - (v - lo) / sp * (H - 16)).toFixed(1);
   const bw = kerzen ? Math.max(1, Math.min(8, PW / Math.max(n, 1) * 0.7)) : 0;
   const xi = (k) => (n > 1 ? bw / 2 + k / (n - 1) * (PW - bw) : PW / 2).toFixed(1);
   const xTag = (tag) => { let k = pk.findIndex((p) => p[0] >= tag); if (k < 0) k = n - 1; return xi(k); };
-  const z = (v) => zu ? "•••" : fZahl.format(rund(v, v >= 1000 ? 0 : v >= 100 ? 1 : v >= 1 ? 2 : 4));
-  const lab = linien.map((l) => ({ l, yy: +y(l.v) })).sort((a, b) => a.yy - b.yy);
+  const z = (v) => zu ? "•••" : bild ? tradeKursText(v, x.q.einheit) : fZahl.format(rund(v, v >= 1000 ? 0 : v >= 100 ? 1 : v >= 1 ? 2 : 4));
+  const lab = [...linien, ...(bild && jetzt ? [{ t: "Jetzt", v: jetzt, f: "var(--akzent)" }] : [])].map((l) => ({ l, yy: +y(l.v) })).sort((a, b) => a.yy - b.yy);
   for (let k = 1; k < lab.length; k++) if (lab[k].yy - lab[k - 1].yy < 11) lab[k].yy = lab[k - 1].yy + 11;
+  if (bild) for (let k = lab.length - 1, grenze = H - 6; k >= 0; k--, grenze -= 11) { if (lab[k].yy > grenze) lab[k].yy = grenze; else break; }
   const intraday = pk.length > 0 && String(pk[0][0]).length > 10;
   const zeitText = (t) => intraday ? new Date(t + ":00Z").toLocaleString(LOC_DATUM(), { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : hebelTagKurz(t);
   const ortTag = (t) => intraday ? new Date(t + ":00Z").toLocaleDateString(LOC_DATUM()) : "";
@@ -5503,14 +5527,18 @@ function tradeSvg(x, id, bild = false) {
     verlauf = `<polyline class="tradelinie" points="${pk.map((p, k) => `${xi(k)},${y(p[1])}`).join(" ")}" fill="none" stroke="var(--akzent)" stroke-width="1.6"/>`
       + ix.map((k) => `<text class="achse" x="${xi(k)}" y="${HT - 2}" font-size="8" fill="var(--leise)" text-anchor="${k ? "middle" : "start"}">${zeitText(pk[k][0])}</text>`).join("");
   }
-  const svg = `<svg viewBox="0 0 ${W} ${HT}" width="${bild || PW <= 236 ? "100%" : (W / 340 * 100).toFixed(1) + "%"}" class="tradechart${kerzen ? " mitkerzen" : ""}" data-trade-svg="${esc(id)}" data-lo="${lo}" data-sp="${sp}" data-h="${H}" data-ht="${HT}" data-w="${W}" data-pw="${PW}" role="img" aria-label="Mein Trade">
+  const svg = `<svg viewBox="0 0 ${W} ${HT}" ${bild && pk.length ? `data-von="${pk[0][0]}" data-bis="${pk.at(-1)[0]}" ` : ""}width="${bild || PW <= 236 ? "100%" : (W / 340 * 100).toFixed(1) + "%"}" class="tradechart${kerzen ? " mitkerzen" : ""}" data-trade-svg="${esc(id)}" data-lo="${lo}" data-sp="${sp}" data-h="${H}" data-ht="${HT}" data-w="${W}" data-pw="${PW}" role="img" aria-label="Mein Trade">
     <rect x="0" y="0" width="${PW}" height="${H}" fill="transparent"/>
+    ${bild && !zu ? tradeStufen(lo0, hi0).map((v) => `<line x1="0" x2="${PW}" y1="${y(v)}" y2="${y(v)}" stroke="var(--leise)" stroke-width=".5" opacity=".35"/>`).join("") : ""}
     ${linien.map((l) => `<line x1="0" x2="${PW}" y1="${y(l.v)}" y2="${y(l.v)}" stroke="${l.f}" stroke-width="1.3" ${l.strich ? 'stroke-dasharray="4 3"' : ""}/>`).join("")}
     ${verlauf}
     ${marken.filter((m) => m.v > 0).map((m) => { const cx = +(n > 1 ? xTag(m.tag) : PW / 2), cy = +y(m.v);
       return m.kauf ? `<path class="trademarke-kauf" d="M${cx - 5},${cy + 8} L${cx + 5},${cy + 8} L${cx},${cy} Z" fill="var(--plus)" stroke="var(--grund, #000)" stroke-width=".7"/>` : `<path class="trademarke-verkauf" d="M${cx - 5},${cy - 8} L${cx + 5},${cy - 8} L${cx},${cy} Z" fill="var(--minus)" stroke="var(--grund, #000)" stroke-width=".7"/>`; }).join("")}
+    ${bild && !zu ? tradeStufen(lo0, hi0).map((v) => `<text class="preisachse" x="2" y="${(+y(v) - 2).toFixed(1)}" font-size="8.5" fill="var(--leise)" stroke="var(--grund)" stroke-width="2" paint-order="stroke">${tradeKursText(v, "", true)}</text>`).join("") : ""}
+    ${bild && marken.length <= 4 ? marken.filter((m) => m.v > 0).map((m) => { const cx = +(n > 1 ? xTag(m.tag) : PW / 2), cy = +y(m.v);
+      return `<text class="markendatum" x="${Math.max(16, Math.min(PW - 16, cx)).toFixed(1)}" y="${(m.kauf ? Math.min(H - 1, cy + 18) : Math.max(9, cy - 11)).toFixed(1)}" font-size="9" font-weight="bold" text-anchor="middle" fill="${m.kauf ? "var(--plus)" : "var(--minus)"}" stroke="var(--grund)" stroke-width="2.5" paint-order="stroke">${m.b.datum.slice(8, 10)}.${m.b.datum.slice(5, 7)}.</text>`; }).join("") : ""}
     ${jetzt ? `<circle cx="${PW}" cy="${y(jetzt)}" r="3.5" fill="var(--akzent)"/>` : ""}
-    ${lab.map(({ l, yy }) => `<text x="${PW + 5}" y="${(yy + 3.5).toFixed(1)}" font-size="9.5" fill="${l.f}">${l.t} ${z(l.v)}</text>`).join("")}
+    ${lab.map(({ l, yy }) => `<text x="${PW + 5}" y="${(yy + 3.5).toFixed(1)}" font-size="9.5" fill="${l.f}">${bild ? tr(l.t) : l.t} ${z(l.v)}</text>`).join("")}
   </svg>`;
   return !bild && PW > 236 ? `<div class="trade-scroll" data-trade-scroll="${esc(id)}">${svg}</div>` : svg;
 }
@@ -5621,6 +5649,10 @@ function gvTradeKarte(tag, liste) {
     </div>`;
 }
 
+function tradeKerzenArt({ kerze, pk, z, r }) {
+  return tradeIntraday(kerze) ? { "15m": "15-Min.-Kerzen", "1h": "Stundenkerzen", "4h": "4-Std.-Kerzen" }[kerze] + " (mit vor- und nachbörslich)"
+    : kerze === "1d" && pk.every((p) => p[2] > 0) ? (z === "5j" ? "Wochenkerzen" : "Tageskerzen") : r.art;
+}
 function tradeChartKarte(p, i, id) {
   if (!p) return "";
   const x = tradeDaten(p, i, id), { q, z, r, jetzt, kerze } = x, key = tradeSchluessel(q.ticker, z, kerze), intra = tradeIntraday(kerze);
@@ -5657,7 +5689,7 @@ function tradeChartKarte(p, i, id) {
         : intra && fehlt ? "Kerzen konnten nicht geladen werden (keine Verbindung?). Neuer Versuch in 30 Sekunden oder „🔄 Neu laden“."
         : intra && r.leer ? "Für diesen Zeitraum liefert die Kursquelle keine Kerzen. 15-Min.-Kerzen gibt es nur für die letzten 60 Tage, Stundenkerzen für etwa 2 Jahre."
         : intra && !APP ? "Kerzen gibt es nur in der App mit Internet." : q.basis || intra ? "Kerzen werden geladen …" : "Noch keine Kurse – „Kurse & Daten aktualisieren“."}</p>`}
-      ${svg ? `<p class="klein" style="margin:2px 0 0"><span>${q.basis ? "Basiswert" : "Kurs"}</span>${chartModell() === "linie" ? " · <span>📈 Linie aus den Schlusskursen</span>" : ""}${ui.tradeStand?.[key] ? ` · <span>Stand ${chartUhr(ui.tradeStand[key])}</span>` : ""} · <span>${intra ? { "15m": "15-Min.-Kerzen", "1h": "Stundenkerzen", "4h": "4-Std.-Kerzen" }[kerze] + " (mit vor- und nachbörslich)" : kerze === "1d" && x.pk.every((p) => p[2] > 0) ? (z === "5j" ? "Wochenkerzen" : "Tageskerzen") : r.art}</span>${nNacht ? ` · <span>hohl = Nachtsitzung Nasdaq (ohne Volumen)</span>` : ""} · <span>▲ Kauf · ▼ Verkauf · Linie antippen = eigene Marke</span></p>` : ""}
+      ${svg ? `<p class="klein" style="margin:2px 0 0"><span>${q.basis ? "Basiswert" : "Kurs"}</span>${chartModell() === "linie" ? " · <span>📈 Linie aus den Schlusskursen</span>" : ""}${ui.tradeStand?.[key] ? ` · <span>Stand ${chartUhr(ui.tradeStand[key])}</span>` : ""} · <span>${tradeKerzenArt(x)}</span>${nNacht ? ` · <span>hohl = Nachtsitzung Nasdaq (ohne Volumen)</span>` : ""} · <span>▲ Kauf · ▼ Verkauf · Linie antippen = eigene Marke</span></p>` : ""}
       ${(q.basis ? nasdaqSymbol({ art: "Aktie" }, q.ticker) : nasdaqSymbol(i, q.ticker) || (i.usTicker && nasdaqSymbol(i, i.usTicker))) ? usZeitenZeile() : ""}
       ${fehlt ? `<p class="klein" style="margin:4px 0 0">${intra ? "" : "<span>Tageskerzen konnten nicht geladen werden – gezeigt werden gespeicherte Kurse.</span> "}<button class="knopf klein" type="button" data-trade-neu="${esc(key)}">🔄 Neu laden</button></p>` : ""}
       <div class="kennzahlen">
@@ -5703,7 +5735,7 @@ function tradeAlarm(id, a) {
 function tradeText(id) {
   const i = tradeInstrument(id), p = tradePosition(id); if (!i || !p) return "";
   const q = tradeQuelle(i), jetzt = tradeJetzt(p, i), e = q.einheit ? " " + q.einheit : "";
-  const z = (v) => fZahl.format(rund(v, v >= 100 ? 2 : 4)) + e;
+  const z = (v) => (verstecktAuch("kurse") ? "•••" : fZahl.format(rund(v, v >= 100 ? 2 : 4))) + e;   // 0.118: Verstecken gilt auch beim Teilen
   const l = [tr("Depot-Kompass – Ausstiegsplan") + ": " + (i.name || id)];
   if (q.basis) l.push(tr("Basiswert") + ": " + (i.derivat?.basisName || q.ticker));
   if (jetzt) l.push(tr("Kurs jetzt") + ": " + z(jetzt));
@@ -5713,27 +5745,77 @@ function tradeText(id) {
   l.push(tr("Nur eigene Marken, keine Prognose, keine Anlageberatung."));
   return l.join("\n");
 }
+/** 0.118 (Wunsch 15.12.: „im Bild fehlen einige Infos“): alle Angaben für das Trade-Bild. Nur Kurse, Prozente und Daten –
+ *  keine Stückzahl, kein Betrag. „Beträge aus“ gilt auch hier. */
+function tradeBildDaten(id) {
+  const i = tradeInstrument(id), p = tradePosition(id); if (!i || !p) return null;
+  const x = tradeDaten(p, i, id), { q, jetzt, buch } = x, zu = verstecktAuch("kurse"), pk = tradeBildPunkte(x);
+  const k = (v, e = q.einheit) => !(v > 0) ? "–" : zu ? "•••" : tradeKursText(v, e);
+  const abst = (v) => jetzt > 0 && v > 0 ? `${pct((v / jetzt - 1) * 100)} ${tr("vom Kurs jetzt")}` : "";
+  const hoch = pk.length ? Math.max(...pk.map((y) => y[3] > 0 ? y[3] : y[1])) : null, tief = pk.length ? Math.min(...pk.map((y) => y[4] > 0 ? y[4] : y[1])) : null;
+  const erst = buch.find((b) => b.typ === "kauf"), linie = (t) => x.linien.find((l) => l.t === t && !l.plan)?.v;
+  const tage = erst ? Math.max(0, Math.round((Date.parse(heute()) - Date.parse(erst.datum)) / 864e5)) : null;
+  const zeit = (t) => t ? new Date(t).toLocaleString(LOC_DATUM(), { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+  const standKurs = q.basis ? "" : i.kursZeit ? zeit(i.kursZeit) : datumKurz(i.kursDatum);
+  const offen = p.stueck > 0 && !p.ohneKurs && p.gvPct != null;
+  const kacheln = [
+    [tr(q.basis ? "Basiswert jetzt" : "Kurs jetzt"), k(jetzt), standKurs ? tr("Stand") + " " + standKurs : ""],
+    [tr("Gewinn/Verlust"), offen ? pct(p.gvPct) : "–", tr("auf den Einstand"), offen && !verstecktAuch("prozente") ? (p.gvPct > 0 ? "--plus" : p.gvPct < 0 ? "--minus" : "") : ""],
+    q.basis ? [tr("Knock-out"), k(linie("Knock-out")), abst(linie("Knock-out"))] : [tr("Ø Einstand"), k(linie("Ø Einstand")), abst(linie("Ø Einstand"))],
+    [tr("Break-even"), k(linie("Break-even") ?? (q.basis ? null : linie("Ø Einstand"))), abst(linie("Break-even") ?? (q.basis ? null : linie("Ø Einstand")))],
+    [tr("Hoch im Zeitraum"), k(hoch), abst(hoch)],
+    [tr("Tief im Zeitraum"), k(tief), abst(tief)],
+  ];
+  const trades = buch.slice(-6).map((b) => { const m = q.basis ? x.marken.find((y) => y.b === b) : null;
+    return { kauf: b.typ === "kauf", text: `${b.typ === "kauf" ? "▲" : "▼"} ${tr(b.typ === "kauf" ? "Kauf" : "Verkauf")} ${datumKurz(b.datum)} · ${+b.kurs > 0 ? k(+b.kurs, "€") : "–"}${m?.v > 0 ? ` · ${tr("Basiswert")} ${k(m.v)}` : ""}` }; });
+  const mehr = buch.length - trades.length;
+  const plan = (i.ausstieg || []).map((a) => { const t = TRADE_ARTEN[a.art], g = tradeBeiKurs(p, i, a.kurs);
+    return t ? `${t[0]} ${tr(t[1])}: ${k(a.kurs)}${abst(a.kurs) ? ` (${abst(a.kurs)})` : ""}${g?.gvPct != null ? ` · ${tr("Gewinn/Verlust")} ${pct(g.gvPct)}` : ""}` : ""; }).filter(Boolean);
+  const key = tradeSchluessel(q.ticker, x.z, x.kerze), geladen = Array.isArray(ui.tradeVerlauf?.[key]) && ui.tradeVerlauf[key].length > 1;
+  const tag = (t) => datumKurz(String(t).slice(0, 10)), chartStand = geladen && ui.tradeStand?.[key];
+  const unter = [
+    [q.basis ? `${tr("Basiswert")}: ${i.derivat?.basisName || q.ticker}` : q.ticker, tr(chartModell() === "linie" ? "📈 Linie aus den Schlusskursen" : tradeKerzenArt(x)), pk.length ? `${tag(pk[0][0])} – ${tag(pk.at(-1)[0])}` : ""].filter(Boolean).join(" · "),
+    [erst ? `${tr("Erster Kauf")} ${datumKurz(erst.datum)} (${tage === 1 ? tr("vor 1 Tag") : tr(`vor ${tage} Tagen`)})` : "", chartStand ? `${tr("Chart-Stand")} ${zeit(chartStand)}` : ""].filter(Boolean).join(" · "),
+  ];
+  const quellen = [...new Set([geladen ? "Yahoo Finance" : pk.length ? tr(x.r.art) : "", !q.basis && i.kursQuelle ? tr(i.kursQuelle) : ""].filter(Boolean))];
+  return { x, titel: String(i.name || id), unter, kacheln, trades, mehr, plan, quelle: quellen.length ? `${tr("Quelle")}: ${quellen.join(" · ")}` : "", erstellt: `${tr("Bild vom")} ${zeit(Date.now())}` };
+}
 async function tradeBild(id) {
-  const i = tradeInstrument(id), p = tradePosition(id); if (!i || !p) return;
+  const d = tradeBildDaten(id); if (!d) return;
   try {
-    const x = tradeDaten(p, i, id), box = document.createElement("div"); box.innerHTML = tradeSvg(x, id, true);
+    const box = document.createElement("div"); box.innerHTML = tradeSvg(d.x, id, true);
     const svg = box.querySelector("svg"); if (!svg) return meldung("Noch keine Kurse für ein Bild.");
     const cs = getComputedStyle(document.documentElement), farbe = (v, s) => cs.getPropertyValue(v).trim() || s;
-    const W = 1080, P = 48, vb = svg.viewBox.baseVal, chartH = Math.round((W - 2 * P) * vb.height / vb.width), bild = new Image();
-    svg.setAttribute("width", W - 2 * P); svg.setAttribute("height", chartH);
-    await new Promise((ok, nein) => { bild.onload = ok; bild.onerror = nein; bild.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svgMitFarben(svg)); });
-    const zeilen = tradeText(id).split("\n").slice(1, -1);
-    const c = document.createElement("canvas"), g = c.getContext("2d");
-    c.width = W; c.height = P + 90 + chartH + 30 + zeilen.length * 36 + 90;
+    const W = 1080, P = 48, B = W - 2 * P, vb = svg.viewBox.baseVal, chartH = Math.round(B * vb.height / vb.width), bild = new Image();
+    svg.setAttribute("width", B); svg.setAttribute("height", chartH); svg.setAttribute("font-family", "sans-serif");
+    await new Promise((ok, nein) => { bild.onload = ok; bild.onerror = () => nein(new Error("SVG")); bild.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svgMitFarben(svg)); });
+    const c = document.createElement("canvas"), g = c.getContext("2d"), tx = farbe("--text", "#111111"), leise = farbe("--leise", "#666666");
+    const passt = (t, w, font) => { g.font = font; t = String(t); if (g.measureText(t).width <= w) return t; while (t.length > 1 && g.measureText(t + "…").width > w) t = t.slice(0, -1); return t.trimEnd() + "…"; };
+    const umbruch = (t, w, font) => { g.font = font; const aus = []; let z = ""; for (const wort of String(t).split(" ")) { const n = z ? z + " " + wort : wort; if (g.measureText(n).width > w && z) { aus.push(z); z = wort; } else z = n; } if (z) aus.push(z); return aus; };
+    const FU = "24px sans-serif", FZ = "26px sans-serif", FF = "20px sans-serif";
+    const unter = d.unter.flatMap((z) => umbruch(z, B, FU)), plan = d.plan.flatMap((z) => umbruch(z, B, FZ));
+    const fuss = [[d.quelle, d.erstellt].filter(Boolean).join(" · "), tr("Depot-Kompass · eigene Marken · keine Anlageberatung")].flatMap((z) => umbruch(z, B, FF));
+    const sp = d.x.q.basis ? 1 : 2, tZeilen = Math.ceil(d.trades.length / sp) + (d.mehr > 0 ? 1 : 0), kH = Math.ceil(d.kacheln.length / 2) * 108;
+    c.width = W; c.height = P + 50 + unter.length * 34 + 16 + chartH + 24 + kH + (tZeilen ? 54 + tZeilen * 38 : 0) + (plan.length ? 54 + plan.length * 36 : 0) + 30 + fuss.length * 28 + P / 2;
     g.fillStyle = farbe("--grund", "#ffffff"); g.fillRect(0, 0, c.width, c.height);
-    g.fillStyle = farbe("--text", "#111111"); g.font = "bold 40px sans-serif"; g.fillText(String(i.name || id).slice(0, 40), P, P + 30);
-    g.fillStyle = farbe("--leise", "#666666"); g.font = "24px sans-serif"; g.fillText(tr("📍 Mein Trade · ▲ Kauf · ▼ Verkauf"), P, P + 70);
-    let yy = P + 90; g.drawImage(bild, P, yy, W - 2 * P, chartH); yy += chartH + 40;
-    g.fillStyle = farbe("--text", "#111111"); g.font = "26px sans-serif";
-    for (const z of zeilen) { g.fillText(z, P, yy); yy += 36; }
-    g.fillStyle = farbe("--leise", "#666666"); g.font = "20px sans-serif"; g.fillText(tr("Depot-Kompass · eigene Marken · keine Anlageberatung"), P, c.height - 36);
+    g.fillStyle = tx; g.fillText(passt(d.titel, B, "bold 42px sans-serif"), P, P + 32);
+    let yy = P + 50; g.fillStyle = leise; g.font = FU; for (const z of unter) { yy += 34; g.fillText(z, P, yy); }
+    yy += 16; g.drawImage(bild, P, yy, B, chartH); yy += chartH + 24;
+    d.kacheln.forEach(([t, w, u, f], n) => { const xx = P + (n % 2) * (B / 2), y0 = yy + Math.floor(n / 2) * 108;
+      g.fillStyle = leise; g.fillText(passt(t, B / 2 - 20, "22px sans-serif"), xx, y0 + 24);
+      g.fillStyle = f ? farbe(f, tx) : tx; g.fillText(passt(w, B / 2 - 20, "bold 34px sans-serif"), xx, y0 + 62);
+      g.fillStyle = leise; if (u) g.fillText(passt(u, B / 2 - 20, "20px sans-serif"), xx, y0 + 90); });
+    yy += kH;
+    const kopf = (t) => { yy += 40; g.fillStyle = tx; g.font = "bold 26px sans-serif"; g.fillText(t, P, yy); yy += 14; };
+    if (tZeilen) { kopf(tr("Käufe und Verkäufe"));
+      d.trades.forEach((b, n) => { g.fillStyle = farbe(b.kauf ? "--plus" : "--minus", tx); g.fillText(passt(b.text, B / sp - 16, "24px sans-serif"), P + (n % sp) * (B / sp), yy + Math.floor(n / sp) * 38 + 26); });
+      yy += Math.ceil(d.trades.length / sp) * 38;
+      if (d.mehr > 0) { g.fillStyle = leise; g.font = FU; g.fillText(tr(`… und ${d.mehr} frühere`), P, yy + 26); yy += 38; } }
+    if (plan.length) { kopf(tr("Mein Ausstiegsplan")); g.font = FZ; for (const z of plan) { yy += 36; g.fillStyle = tx; g.fillText(z, P, yy - 6); } }
+    yy += 30; g.fillStyle = leise; g.font = FF; for (const z of fuss) { yy += 28; g.fillText(z, P, yy - 6); }
     const b64 = c.toDataURL("image/png").split(",")[1], name = `depot-kompass-trade-${heute()}.png`;
-    if (APP && APP.teilen) { const gesp = APP.bildSpeichern ? APP.bildSpeichern(name, b64) : false; if (!APP.teilen(name, "image/png", b64, true)) meldung(gesp ? "Teilen ging nicht – Bild liegt in Bilder › Depot-Kompass." : "Teilen ging nicht."); return; }
+    if (APP && APP.teilen) { const gesp = APP.bildSpeichern ? APP.bildSpeichern(name, b64) : false;
+      if (!APP.teilen(name, "image/png", b64, true)) meldung(gesp ? "Teilen ging nicht – Bild liegt in Bilder › Depot-Kompass." : "Teilen ging nicht."); else if (gesp) meldung("Bild gespeichert: Bilder › Depot-Kompass"); return; }
     const a = document.createElement("a"); a.href = "data:image/png;base64," + b64; a.download = name; document.body.appendChild(a); a.click(); a.remove();
     window.__letztesBild = { name, laenge: b64.length };
   } catch (e) { meldung("Bild ging nicht: " + (e?.message || e)); }

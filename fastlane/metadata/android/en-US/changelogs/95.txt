@@ -1,0 +1,2 @@
+Bug fix: underlying and leverage for all leveraged products
+- 🎯 Leveraged products now show the underlying even when Trade Republic doesn't provide it – taken from the Onvista name (e.g. “Space Exploration Technologies Long 48.85 $”), in the list, heatmap and detail page. Turbos that arrived as “certificate” are now correctly called “knock-out”.

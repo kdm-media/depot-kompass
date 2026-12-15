@@ -1,0 +1,4 @@
+Calculator currencies, Binance, ad hoc
+- 💱 Calculators in Swiss franc, pound, Canadian dollar and USDT: now use their own symbol and their own rate to the euro instead of working as dollar.
+- 📥 Binance import: buys and sells against USDT/USDC can be converted to euros with one tap (daily rate of the trading day, only on request).
+- ⚡ Ad hoc announcements: at most 3 per check, the rest arrives as one summary. The same announcement from two sources arrives only once.

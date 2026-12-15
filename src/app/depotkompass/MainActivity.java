@@ -125,7 +125,8 @@ public class MainActivity extends Activity {
                 // 0.59: JavaScript-Fehler ins Fehlerprotokoll (nur Fehler-Stufe, Text + Datei:Zeile)
                 if (cm.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR) {
                     String q = cm.sourceId() == null ? "" : cm.sourceId().replaceAll("^.*/", "");
-                    Protokoll.schreiben(MainActivity.this, "JavaScript", cm.message() + " · " + q + ":" + cm.lineNumber());
+                    String m = String.valueOf(cm.message()); if (m.length() > 300) m = m.substring(0, 300) + " …";   // 0.119: keine riesigen Zeilen im Protokoll
+                    Protokoll.schreiben(MainActivity.this, "JavaScript", m + " · " + q + ":" + cm.lineNumber());
                 }
                 return super.onConsoleMessage(cm);
             }
@@ -452,23 +453,31 @@ public class MainActivity extends Activity {
                 });
                 return true;
             } catch (Exception e) {
+                Protokoll.schreiben(MainActivity.this, "Teilen", "Teilen ging nicht: " + e.getClass().getSimpleName());   // 0.118: Grund nennen
                 return false;
             }
         }
+
+        private boolean rechtGefragt = false, rechtGemeldet = false;
 
         /** Benachrichtigungen (ab 0.46): Liste setzen (leer = aus). Fragt beim ersten Einschalten nach der Erlaubnis (Android 13+). */
         @JavascriptInterface
         public boolean wachterSetzen(final String json) {
             boolean an = json != null && !json.trim().isEmpty();
             if (an && netzAus()) { Wachter.letzterFehler = "netzAus"; Protokoll.schreiben(MainActivity.this, "Wächter", "abgelehnt: Internet in der App aus"); return false; }
+            boolean gefragt = false;   // 0.118: die Frage von Android ist noch offen - "nicht erlaubt" ist dann noch kein Fehler
             if (an && Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                gefragt = !rechtGefragt; rechtGefragt = true;
                 runOnUiThread(new Runnable() {
                     @Override
                     public void run() { eigenerDialog = true; requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 77); }
                 });
             }
             boolean ok = Wachter.setzen(MainActivity.this, json);
-            if (!ok || an && !Wachter.erlaubt(MainActivity.this))
+            boolean ohneRecht = ok && an && !Wachter.erlaubt(MainActivity.this);
+            boolean melden = !ok || ohneRecht && !gefragt && !rechtGemeldet;   // 0.118: je App-Start nur einmal, nicht bei jedem Abgleich
+            if (ohneRecht && melden) rechtGemeldet = true;
+            if (melden)
                 Protokoll.schreiben(MainActivity.this, "Wächter", "setzen=" + ok + " · Länge " + (json == null ? 0 : json.length()) + " · vom Handy erlaubt=" + Wachter.erlaubt(MainActivity.this)
                         + " · geplant=" + Wachter.geplant(MainActivity.this) + " · Grund=" + Wachter.letzterFehler + " · " + Protokoll.geraet());
             return ok;
@@ -670,7 +679,7 @@ public class MainActivity extends Activity {
                 // 0.94: Erfolg gehoert nicht ins Fehlerprotokoll (zaehlte als DK-99)
                 return true;
             } catch (Exception e) {
-                Protokoll.schreiben(MainActivity.this, "Bild", "Speichern ging nicht");
+                Protokoll.schreiben(MainActivity.this, "Bild", "Speichern ging nicht: " + e.getClass().getSimpleName());
                 return false;
             }
         }

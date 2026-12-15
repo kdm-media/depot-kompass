@@ -1,0 +1,2 @@
+Holdings screenshot import
+- 📸 Screenshots of a holdings overview can now be imported – for all brokers and portfolio types (Kraken, Scalable, Trade Republic, comdirect, Smartbroker+, Bitvavo …), offline via text recognition: the app reads quantity, value and buy price, cost basis or profit/loss for each asset, works out the cost basis and takes over the euro balance. Only assets not yet in the portfolio are added.

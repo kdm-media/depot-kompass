@@ -1,0 +1,2 @@
+Nach Update suchen
+- 🔄 Nach Update suchen: unter *Mehr → Über die App* fragt die App nur auf Knopfdruck bei GitHub nach der neuesten Version (eine feste Adresse, respektiert „Internet aus“). Ist eine neuere Version da, zeigt sie, wie du aktualisierst: am Handy über Obtainium oder die neue APK, am PC im Ordner desktop mit git pull bzw. neuer ZIP und docker compose up -d --build – deine Daten bleiben erhalten. Es wird nichts automatisch installiert.

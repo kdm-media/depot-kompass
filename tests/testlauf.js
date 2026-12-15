@@ -1663,6 +1663,58 @@ async function neu0103Test() {
 
 // 0.115 (Wunsch 13.12.2026): realisierte Verluste in der Kachel „Realisiert“ + Max. Drawdown unter dem Wertverlauf.
 // Sollwerte Drawdown: Python/Decimal (Testreihe erfunden, nur Rechenprüfung): ddP 0,2 · ddE 220. Verluste: aus den Testdateien unabhängig nachgerechnet.
+async function neu0118Test() {
+  const f = [], pruefe = (ok, t) => { if (!ok) f.push(t); };
+  localStorage.clear(); S = leererGesamtstand(); S.einstellungen.einfuehrung = 99; S.einstellungen.nachkaufGebuehr = "1"; oeffnen("d1"); ui.einfuehrung = null; ui.verdeckt = false;
+  const tag = (n) => new Date(Date.parse("2026-08-03") + n * 864e5).toISOString().slice(0, 10);
+  // 110 Tageskerzen: 100 -> 209 in 1er-Schritten, dann letzter Schluss 79,42; Kauf 1 liegt VOR dem 90er-Ausschnitt
+  const kerzen = Array.from({ length: 110 }, (_, n) => { const c = n === 109 ? 79.42 : 100 + n; return [tag(n), c, c - 1, c + 2, c - 3, 1000 + n]; });
+  D.instrumente = { N: { name: "Test Wolke NV", art: "Aktie", ticker: "TWLK", kurs: 79.42, kursDatum: "2026-11-20", kursQuelle: "Onvista", waehrung: "EUR", ausstieg: [{ id: "t1", art: "ziel", kurs: 160 }] },
+    K: { name: "Long 100 $", art: "Knock-out", kurs: 4.55, derivat: { richtung: "long", basispreis: 100, ko: 100, basisKurs: 150, fx: 1.1, bv: 0.1, geld: 4.55, basisTicker: "TUND", basisName: "Test Under", basisWaehrung: "USD" } } };
+  D.buchungen = [{ nr: 1, typ: "kauf", datum: tag(2), instrument: "N", konto: "K", stueck: 7, kurs: 130, gebuehr: 0 }, { nr: 2, typ: "kauf", datum: tag(100), instrument: "N", konto: "K", stueck: 7, kurs: 149.4, gebuehr: 0 },
+    { nr: 3, typ: "kauf", datum: tag(99), instrument: "K", konto: "K", stueck: 100, kurs: 4, gebuehr: 1 }];
+  ui.tradeZ = { N: "6m", K: "3m" }; ui.tradeK = {}; ui.tradeLaedt = {}; S.einstellungen.chartModell = "kerzen";
+  ui.tradeVerlauf = { "TWLK|6m": kerzen, "TUND|3m": [[tag(95), 140], [tag(99), 144], [tag(109), 150]] };
+  const d = tradeBildDaten("N"); if (!d) return ["keine Bilddaten"];
+  const alles = JSON.stringify([d.titel, d.unter, d.kacheln, d.trades, d.plan, d.quelle, d.erstellt]);
+  const kachel = (n) => d.kacheln.find((k) => k[0] === n) || [];
+  // Soll (von Hand): Einstand (7·130 + 7·149,40) / 14 = 139,70; G/V 79,42/139,70 − 1 = −43,15 %; Ø zum Kurs jetzt +75,90 %; Ziel 160·0,99/139,70 − 1 = +13,39 %
+  pruefe(kachel("Ø Einstand")[1] === "139,70 €", "Ø Einstand: " + kachel("Ø Einstand")[1]);
+  pruefe(/75,9/.test(kachel("Ø Einstand")[2] || ""), "Abstand Einstand: " + kachel("Ø Einstand")[2]);
+  pruefe(/[-−]43,15/.test(kachel("Gewinn/Verlust")[1] || "") && kachel("Gewinn/Verlust")[3] === "--minus", "G/V: " + kachel("Gewinn/Verlust").join("|"));
+  pruefe(kachel("Kurs jetzt")[1] === "79,42 €" && /20\.11\.2026/.test(kachel("Kurs jetzt")[2]), "Kurs jetzt: " + kachel("Kurs jetzt").join("|"));
+  pruefe(kachel("Hoch im Zeitraum")[1] === "210,00 €" && kachel("Tief im Zeitraum")[1] === "76,42 €", "Hoch/Tief: " + kachel("Hoch im Zeitraum")[1] + " / " + kachel("Tief im Zeitraum")[1]);
+  pruefe(d.trades.length === 2 && d.trades[1].text.includes(datumKurz(tag(100))) && d.trades[1].text.includes("149,40 €"), "Käufe: " + JSON.stringify(d.trades));
+  pruefe(/13,39/.test(d.plan[0] || ""), "Plan: " + d.plan[0]);
+  pruefe(/Yahoo Finance/.test(d.quelle) && /Onvista/.test(d.quelle) && /Tageskerzen/.test(d.unter[0]), "Quelle/Kerzenart: " + d.quelle + " / " + d.unter[0]);
+  pruefe(!/\b14 Stück|Stück|1\.955,80|1955/.test(alles), "Stückzahl oder Betrag im Bild");
+  const b = document.createElement("div"); b.innerHTML = tradeSvg(d.x, "N", true); const sv = b.querySelector("svg");
+  pruefe(sv?.querySelectorAll(".tradekerze").length === 90 && sv.dataset.von === tag(20), "Ausschnitt: " + sv?.dataset.von);
+  pruefe(sv?.querySelectorAll(".trademarke-kauf").length === 1, "Kauf außerhalb des Ausschnitts wird gezeichnet");
+  pruefe(/139,70 €/.test(sv?.textContent || "") && /Jetzt 79,42 €/.test(sv?.textContent || "") && sv.querySelectorAll(".preisachse").length >= 3 && sv.querySelectorAll(".markendatum").length === 1, "Beschriftung: " + sv?.textContent);
+  window.__letztesBild = null; await tradeBild("N"); pruefe(window.__letztesBild?.laenge > 20000, "Bild nicht erzeugt: " + (document.getElementById("meldung")?.textContent || ""));
+  const k = tradeBildDaten("K"), kk = (n) => k.kacheln.find((z) => z[0] === n) || [];
+  pruefe(kk("Knock-out")[1] === "100,00 USD" && kk("Basiswert jetzt")[1] === "150,00 USD" && /Basiswert 144,00 USD/.test(k.trades[0]?.text || ""), "Hebelprodukt: " + JSON.stringify([k.kacheln, k.trades]));
+  // Beträge aus (alles): kein Kurs und kein Prozent im Bild
+  ui.verdeckt = true; S.einstellungen.verstecken = "alles";
+  const v = tradeBildDaten("N"), vt = JSON.stringify([v.kacheln.map((z) => z.slice(0, 2)), v.plan]) + v.trades.map((t) => t.text.replace(/\d\d\.\d\d\.\d{4}/, "")).join(" ");
+  pruefe(!/\d/.test(vt), "Beträge aus: Zahlen im Bild " + vt);
+  b.innerHTML = tradeSvg(v.x, "N", true); pruefe(!/\d/.test([...b.querySelectorAll("text:not(.achse):not(.markendatum)")].map((t) => t.textContent).join(" ")), "Beträge aus: Zahlen im Bild-Chart");
+  pruefe(!/79,42|139,7/.test(tradeText("N")), "Beträge aus: Kurse im Plan-Text");
+  ui.verdeckt = false; S.einstellungen.verstecken = undefined;
+  // Englisch: keine deutschen Reste in den Bildangaben
+  const spr = S.einstellungen.sprache; sprachTest: { if (typeof trKern !== "function") break sprachTest;
+    for (const t of ["vom Kurs jetzt", "Basiswert jetzt", "Gewinn/Verlust", "auf den Einstand", "Jetzt", "Stand", "Chart-Stand", "vor 1 Tag", "vor 15 Tagen", "Quelle", "Bild vom", "Käufe und Verkäufe", "… und 3 frühere", "Mein Ausstiegsplan", "Ø Einstand", "Break-even", "Erster Kauf", "Hoch im Zeitraum", "Tief im Zeitraum", "Tageskerzen", "Kurs jetzt", "Basiswert"])
+      if (trKern(t, "en") == null) f.push("Englisch fehlt: " + t); }
+  S.einstellungen.sprache = spr;
+  // Fehlerprotokoll: Hinweise zur Bedienung sind keine Fehler, echte Fehler bleiben
+  window.__protokoll = []; meldung("Die PINs sind nicht gleich."); pruefe(!window.__protokoll.length, "Bedien-Hinweis im Fehlerprotokoll");
+  meldung("Teilen ging nicht."); pruefe(window.__protokoll.length === 1, "echter Fehler fehlt im Protokoll"); window.__protokoll = [];
+  const aw = protokollAuswerten("2026-12-15 10:00:00 | Meldung | Die Passwörter sind nicht gleich.\n2026-12-15 10:01:00 | Meldung | Keine Verbindung – Stimmung nicht geladen.\n2026-12-15 10:02:00 | Wächter | setzen=true · vom Handy erlaubt=false · geplant=true");
+  pruefe(aw.map((e) => e.code).sort().join() === "DK-02,DK-07", "Auswertung: " + aw.map((e) => e.code).join());
+  ui.tradeVerlauf = {}; ui.tradeZ = {}; ui.detail = null;
+  return f;
+}
 async function neu0115Test() {
   const f = [], pruefe = (ok, t) => { if (!ok) f.push(t); };
   const dd = maxDrawdown([100, 110, 99, 104, 88, 120, 114], [1000, 1100, 1490, 1540, 1380, 1800, 1710], [1000, 1000, 1500, 1500, 1500, 1500, 1500]);
@@ -3410,6 +3462,9 @@ async function seitePruefen(q) {
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "screenshot") {
       const f = await screenshotTest();
+      text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
+    } else if (q.get("modus") === "neu0118") {
+      const f = await neu0118Test();
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "neu0115") {
       const f = await neu0115Test();

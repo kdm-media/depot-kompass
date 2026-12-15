@@ -1,0 +1,4 @@
+Percentages for every amount, stocknear as main source
+- 📊 Percentages everywhere: every amount now also shows its percentage – in the overview, the account, the calendar and profit calendar, tax, the detail page and all calculators and notes (e.g. buying more, taking profits, tranches, leverage).
+- 🔢 Good to know: with “Hide numbers” the percentages stay hidden as before.
+- ⭐ Useful websites: stocknear is now at the top as the main source for US stocks and funds.

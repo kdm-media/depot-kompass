@@ -1,0 +1,2 @@
+Sparpläne, Aktiensplit, Chartmarken, Tablet
+- 🎯 Gekaufte Hebelprodukte (Knock-out, Turbo, Mini-Future): Kurs ist jetzt der Geldkurs des Emittenten (Onvista), dazu Hebel, Knock-out mit Abstand, Basiswert, Bezugsverhältnis und rechnerischer Wert. Break-even mit Gebühren als Kurs des Basiswerts und nötige Bewegung in %. Vor- und nachbörslich: Zertifikat rechnerisch, G/V und ob der Break-even schon erreicht ist. Alle Angaben von Hand korrigierbar.

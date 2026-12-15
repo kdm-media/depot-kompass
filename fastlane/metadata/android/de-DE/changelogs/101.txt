@@ -1,0 +1,2 @@
+Alarm-Einstellungen mit eigenen Tönen, Quartalszahlen direkt ansehen, Watchlist-Import
+- 🔔 Alarm-Einstellungen in den Einstellungen: Lautstärke, Vibration (aus, leicht, normal, stark), Standard-Ton und eigene Töne – „🎵 MP3 hinzufügen“ (bis zu 5, je höchstens 2 MB, bleiben nur auf dem Handy). Dort stehen auch alle Alarme: an/aus, bearbeiten, löschen, neu.

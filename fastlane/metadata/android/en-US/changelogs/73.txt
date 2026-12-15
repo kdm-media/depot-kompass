@@ -1,0 +1,2 @@
+Search by type, options and more derivatives
+- 🔎 Search the underlying by type: All · Index · Share · ETF · Crypto · Commodity at the top. The main indices (Nasdaq 100, Nasdaq Composite, S&P 500, DAX 40, Euro Stoxx 50 …) and commodities (gold, silver, oil, natural gas, copper) appear clearly named at the top. Every result shows its type.

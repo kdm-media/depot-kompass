@@ -1,0 +1,2 @@
+„Was ist neu“ nur mit den großen Punkten
+- ✨ „Was ist neu“ aufgeräumt: Nach einem Update zeigt diese Karte nur noch die großen Punkte der neuen Version – alle Details stehen auf der Webseite unter „Änderungen“.

@@ -1,0 +1,2 @@
+Market sentiment & help
+- 🌡️ Market sentiment on the overview: matching your portfolio – crypto with the Crypto Fear & Greed Index (alternative.me), stocks with the VIX (official Cboe volatility index, “fear gauge”). Loads only when you tap, then saved offline. Note: many see fear as a sell signal – yet that is often where the opportunities are; greed is more of a warning sign. Not investment advice.

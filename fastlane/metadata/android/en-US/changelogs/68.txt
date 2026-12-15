@@ -1,0 +1,3 @@
+Derivatives: knock-out, mini future, perp
+- 🎯 New “Derivatives” tab under Notes: the leverage calculator with chart, now with underlying search (name, ISIN, WKN) – the current price is taken as entry and the price history appears in the chart (e.g. Bitcoin 57,000 at 3× → knock-out 38,000).
+- Product types clearly labelled: knock-out certificate, mini future (open end), perp – Kraken Futures (EU retail at most 10×, warning above), perp – Hyperliquid, custom values.

@@ -1,0 +1,4 @@
+Earnings mit Uhrzeit
+- 🕘 Kalender: Bei Quartalszahlen steht jetzt, ob sie vorbörslich, während der Börsenzeit oder nachbörslich kommen – mit Uhrzeit in deutscher Zeit (MEZ/MESZ) und New-York-Zeit.
+- 📞 Wenn bekannt, steht auch die Uhrzeit der Telefonkonferenz (Call) dabei; geschätzte Termine sind als „Termin geschätzt“ markiert.
+- ℹ️ Die Uhrzeit kommt beim nächsten Aktualisieren der Kurse dazu.

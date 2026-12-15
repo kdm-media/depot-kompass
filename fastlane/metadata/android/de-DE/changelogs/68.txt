@@ -1,0 +1,3 @@
+Derivate: Knock-out, Mini-Future, Perp
+- 🎯 Neuer Reiter „Derivate“ unter Notizen: der Hebel-Rechner mit Chart, jetzt mit Basiswert-Suche (Name, ISIN, WKN) – der aktuelle Kurs wird als Einstieg übernommen, der Kursverlauf erscheint im Chart (z. B. Bitcoin 57.000 mit 3× → Knock-out 38.000).
+- Produktarten klar ausgeschildert: Knock-out-Zertifikat, Mini-Future (open end), Perp – Kraken Futures (EU-Privatkunden höchstens 10×, mit Warnung darüber), Perp – Hyperliquid, eigene Werte.

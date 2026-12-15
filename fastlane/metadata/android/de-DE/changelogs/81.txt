@@ -1,0 +1,2 @@
+Kontakt nur über Discord-Ticket
+- 🎫 Nur noch Discord-Ticket: Fragen, Fehler und Wünsche ausschließlich über ein Ticket auf unserem Discord-Server. Die App öffnet keine E-Mail mehr (auch technisch gesperrt). Sicherheitslücken bitte vertraulich per Ticket oder privat über GitHub (*Security → Report a vulnerability*) melden.

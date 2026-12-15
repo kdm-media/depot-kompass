@@ -1,0 +1,3 @@
+Discount certificate
+- 🎯 Discount certificate in the derivatives calculator: underlying price, cap, price per certificate, ratio, expiry. Result at expiry: discount in %, break-even (downside buffer), maximum return (sideways return) in € and %, result at take profit, time to expiry; chart with cap and break-even.
+- Mini future explained: no expiry, can be sold at the current price at any time – unlike a future with a fixed expiry date.

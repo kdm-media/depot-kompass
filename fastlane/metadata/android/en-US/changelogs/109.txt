@@ -1,0 +1,3 @@
+Import a backup without losing data
+- 🗂️ A complete backup (.dksafe) no longer overwrites anything by itself: the default is now “Add” – the portfolios from the backup are added as new portfolios (name with “Sicherung” and date), watchlist, alerts, notes and assets are added. “Replace everything” only on explicit request, e.g. when moving to a new phone.
+- 📲 Open .dksafe directly from Telegram, Signal or the files app: tap the file (“Open with”) or “Share” → Depot-Kompass.

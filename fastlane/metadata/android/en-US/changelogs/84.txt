@@ -1,0 +1,4 @@
+Chart without leverage, Onvista link, news filters, desktop security
+- Leverage calculator: price chart also without entry/leverage; KO products with at least leverage 1.01 (with leverage 1 the knock-out was at 0).
+- Certificate finder: “Onvista ↗” link to the data sheet for every result.
+- News: filters “My portfolio” and “Watched”; market sentiment now sits with the news.

@@ -1,0 +1,4 @@
+Cleaned-up package, privacy check at build time
+- 🧹 Smaller app file: old internal backup copies are no longer inside the app package.
+- 🔒 Every new version is automatically checked for private data before it is released.
+- ✅ Everything from 0.103 stays: percentages for every amount, stocknear as main source.

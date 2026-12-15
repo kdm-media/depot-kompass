@@ -1,0 +1,2 @@
+Bug fix: leveraged products with underlying and purchase leverage, note charts up to date
+- 🎯 Trade Republic leveraged products now show the underlying in the name (e.g. “NVIDIA Long 106.1296 $”) and the leverage at purchase – calculated exactly from knock-out, ratio (Onvista), your cost basis and the exchange rate on the purchase day. Next to it: today's leverage.

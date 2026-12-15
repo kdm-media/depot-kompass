@@ -1,0 +1,4 @@
+Chart ohne Hebel, Onvista-Link, News-Filter, Desktop-Sicherheit
+- Hebel-Rechner: Kurs-Chart auch ohne Einstieg/Hebel; KO-Produkte mit mindestens Hebel 1,01 (bei Hebel 1 lag der Knock-out auf 0).
+- Zertifikate-Finder: Link „Onvista ↗“ zum Datenblatt je Treffer.
+- News: Filter „Mein Portfolio“ und „Beobachtet“; die Marktstimmung steht jetzt bei den News.

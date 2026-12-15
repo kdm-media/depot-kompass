@@ -1,0 +1,2 @@
+Crypto market, Binance import, dollar display
+- 📊 Crypto market in the detail view: for crypto assets, at the tap of a button: long/short (share of accounts) and open interest from Kraken Futures and Binance Futures, funding from Kraken – public market data without an account, then saved offline.

@@ -1,0 +1,3 @@
+Position chart “My trade”: entry, knock-out, your own exit points
+- 📍 Position chart “My trade” in every position: prices from the entry of the current trade (day trading: old, closed rounds don't count), ▲ buy and ▼ sell on the exact day, average cost and break-even as lines, high/low in the period.
+- 🎯 Leveraged products (e.g. a turbo on NVIDIA): chart of the underlying with knock-out barrier and break-even.

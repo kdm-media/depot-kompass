@@ -1,0 +1,2 @@
+Trade image with all details, error log
+- 📷 Share a trade as an image: it now shows profit/loss in %, average cost and break-even with currency, a price axis, dates at the buy and sell arrows, the latest buys and sells with price, high and low, period, candle type, time of data and source. No quantities or amounts are included, and “Hide amounts” also applies to the image.

@@ -1,0 +1,2 @@
+Check for update
+- 🔄 Check for update: under *More → About the app*, the app asks GitHub for the newest version only when you press the button (one fixed address, respects “internet off”). If a newer version exists, it shows how to update: on the phone via Obtainium or the new APK, on the PC in the desktop folder with git pull or a new ZIP and docker compose up -d --build – your data is kept. Nothing is installed automatically.

@@ -1360,7 +1360,7 @@ const kuerzel = (n) => String(n).replace(/[.,]/g, " ").split(/\s+/).filter(Boole
 
 function meldung(text) {
   // 0.59: Fehler-Meldungen ins Fehlerprotokoll (Zahlen maskiert - keine Betraege im Protokoll)
-  if (typeof protokoll === "function" && /fehlgeschlagen|nicht |konnte|Fehler|ungültig|abgelehnt|ging nicht/i.test(String(text))) protokoll("Meldung", String(text).replace(/\d[\d.,]*/g, "#"));
+  if (typeof protokoll === "function" && !PROTOKOLL_HINWEIS.test(String(text)) && /fehlgeschlagen|nicht |konnte|Fehler|ungültig|abgelehnt|ging nicht/i.test(String(text))) protokoll("Meldung", String(text).replace(/\d[\d.,]*/g, "#"));
   const m = document.getElementById("meldung");
   m.innerHTML = `<span>${esc(tr(text))}</span>`;
   clearTimeout(meldung.t);

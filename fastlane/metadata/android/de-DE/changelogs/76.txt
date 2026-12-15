@@ -1,0 +1,2 @@
+Warnung vor Betrügern
+- ⚠️ Vorsicht vor Betrügern: unter *Fehler melden* und *Sicherheit & Sicherung* ein deutlicher Hinweis: Das Team fragt nie nach Seed-Phrase (Wiederherstellungs-Wörter), Passwörtern, PIN, Zwei-Faktor-Codes oder Ausweisfotos, schreibt nie von sich aus an – Kontakt nur über den Discord-Server (Ticket). Die Liste „Bitte NICHT schicken“ nennt jetzt auch die Seed-Phrase.

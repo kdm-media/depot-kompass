@@ -1,0 +1,2 @@
+Charts Kerzen/Linie, Hyperliquid je Coin, Dollar-Alarme, Bild als Notiz, Wochenend-Korrektur
+- 🕯️ Charts: Kerzen oder Linie frei wählbar – die Wahl gilt für alle Kurs-Charts und bleibt gemerkt. Die Linie gibt es jetzt in jedem Takt (15m, 1h, 4h, 1D), auch 1J und 5J zeigen Kerzen (gebündelt zu Wochen bzw. 4 Wochen). Geladene Kurse frischen sich beim Anzeigen selbst auf (Intraday nach 2 Minuten, Tageskurse nach 15 Minuten), mit „Stand hh:mm“ unter dem Chart.

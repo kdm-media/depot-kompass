@@ -1,0 +1,4 @@
+Aufgeräumtes Paket, Sicherheits-Prüfung beim Bau
+- 🧹 Kleinere App-Datei: Alte interne Sicherungskopien sind nicht mehr im App-Paket.
+- 🔒 Jede neue Version wird vor der Veröffentlichung automatisch auf private Daten geprüft.
+- ✅ Alles aus 0.103 bleibt: Prozente zu jedem Betrag, stocknear als Haupt-Quelle.

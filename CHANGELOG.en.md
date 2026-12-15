@@ -2,6 +2,10 @@
 
 All versions are **alpha** (test phase). Newest first.
 
+## 0.119 – 15 Dec 2026 – Trade image with all details, error log
+- 📷 Share a trade as an image: it now shows profit/loss in %, average cost and break-even with currency, a price axis, dates at the buy and sell arrows, the latest buys and sells with price, high and low, period, candle type, time of data and source. No quantities or amounts are included, and “Hide amounts” also applies to the image.
+- 🐞 Error log: switching on an alert no longer logs an error while Android is still asking for permission. Importing screenshots no longer logs a false error (DK-99) either. Hints such as “The PINs do not match” no longer count as technical errors.
+
 ## 0.117 – 14 Dec 2026 – Holdings screenshot import
 - 📸 Screenshots of a holdings overview can now be imported – for all brokers and portfolio types (Kraken, Scalable, Trade Republic, comdirect, Smartbroker+, Bitvavo …), offline via text recognition: the app reads quantity, value and buy price, cost basis or profit/loss for each asset, works out the cost basis and takes over the euro balance. Only assets not yet in the portfolio are added.
 

@@ -1,0 +1,2 @@
+Scam warning
+- ⚠️ Beware of scammers: a clear notice under *Report a bug* and *Security & backup*: the team never asks for your seed phrase (recovery words), passwords, PIN, two-factor codes or ID photos and never contacts you first – contact only through the Discord server (ticket). The “Please do NOT send” list now also names the seed phrase.

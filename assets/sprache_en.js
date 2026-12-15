@@ -3,6 +3,23 @@
  * Neue Texte: tests/texte_sammeln.sh zeigt, was noch fehlt. Eigene Namen nicht eintragen. */
 const NB = " ";
 Object.assign(UEB.en, {
+  // 0.118 Trade als Bild, Fehlerprotokoll
+  "📷 Trade als Bild teilen: Das Bild zeigt jetzt Gewinn/Verlust in %, Ø Einstand und Break-even mit Währung, Preisachse, Datum am Kauf- und Verkaufspfeil, die letzten Käufe und Verkäufe mit Kurs, Hoch und Tief, Zeitraum, Kerzenart, Stand und Quelle. Stückzahlen und Beträge stehen nicht drin, und „Beträge aus“ gilt auch im Bild.": "📷 Share a trade as an image: it now shows profit/loss in %, average cost and break-even with currency, a price axis, dates at the buy and sell arrows, the latest buys and sells with price, high and low, period, candle type, time of data and source. No quantities or amounts are included, and “Hide amounts” also applies to the image.",
+  "🐞 Fehlerprotokoll: Beim Einschalten eines Alarms erscheint kein Fehler mehr, solange Android noch nach der Erlaubnis fragt. Auch beim Einlesen von Screenshots steht kein falscher Fehler (DK-99) mehr im Protokoll. Hinweise wie „Die PINs sind nicht gleich“ zählen nicht mehr als technischer Fehler.": "🐞 Error log: switching on an alert no longer logs an error while Android is still asking for permission. Importing screenshots no longer logs a false error (DK-99) either. Hints such as “The PINs do not match” no longer count as technical errors.",
+  "📷 Trade als Bild: mit Gewinn/Verlust in %, Preisachse, Kaufdaten, Stand und Quelle": "📷 Trade as an image: with profit/loss in %, price axis, buy dates, time of data and source",
+  "🐞 Kein falscher Fehlercode mehr beim Einschalten von Alarmen": "🐞 No more false error code when switching on alerts",
+  "vom Kurs jetzt": "from current price",
+  "Gewinn/Verlust": "Profit/loss",
+  "auf den Einstand": "on cost basis",
+  "Jetzt": "Now",
+  "Chart-Stand": "Chart as of",
+  "vor 1 Tag": "1 day ago",
+  "vor # Tagen": "# days ago",
+  "Bild vom": "Image created",
+  "Käufe und Verkäufe": "Buys and sells",
+  "… und # frühere": "… and # earlier",
+  "Mein Ausstiegsplan": "My exit plan",
+  "Ø Einstand": "Avg. cost",
   // 0.117 Bestands-Screenshot
   "📸 Screenshot einer Bestandsübersicht importierbar – für alle Broker und Depot-Arten (Kraken, Scalable, Trade Republic, comdirect, Smartbroker+, Bitvavo …), offline per Texterkennung: Die App liest je Wert Stückzahl, Wert und Kaufkurs, Einstand oder Gewinn/Verlust, rechnet daraus den Einstand und übernimmt das Euro-Guthaben. Übernommen werden nur Werte, die noch nicht im Depot sind.": "📸 Screenshots of a holdings overview can now be imported – for all brokers and portfolio types (Kraken, Scalable, Trade Republic, comdirect, Smartbroker+, Bitvavo …), offline via text recognition: the app reads quantity, value and buy price, cost basis or profit/loss for each asset, works out the cost basis and takes over the euro balance. Only assets not yet in the portfolio are added.",
   "📸 Bestands-Screenshot importierbar – alle Broker, offline": "📸 Holdings screenshots can be imported – all brokers, offline",

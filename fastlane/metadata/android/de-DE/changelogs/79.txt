@@ -1,0 +1,2 @@
+KI nur auf Wunsch sichtbar
+- ✨ KI standardmäßig ausgeblendet: ohne Schalter gibt es unten in der Leiste keinen KI-Knopf und unter *Mehr* keine KI-Kachel – es wird nie etwas gesendet. Einschalten unter *Einstellungen → Zusatzmodule → KI-Zusammenfassung*, dann erscheint „KI“ unten in der Leiste. Wer KI schon an hatte, behält sie.

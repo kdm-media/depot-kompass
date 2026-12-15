@@ -1,0 +1,2 @@
+Leverage chart with period, image is saved
+- 📈 Period in the leverage chart: buttons 1M · 3M · 6M · 1Y · 5Y. Up to 1 year daily prices, 5 years weekly prices – loaded only on tap. Below the chart: date range, high and low of the period (for support zones). Offline the saved weekly prices stay, and the text says so.

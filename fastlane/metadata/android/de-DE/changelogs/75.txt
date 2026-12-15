@@ -1,0 +1,2 @@
+Kalender: Ausschüttungen, Zinsen, Staking
+- 📅 Kalender: Ausschüttungen von ETFs/Fonds werden als „Ausschüttung“ angezeigt, dazu neu Zinsen aufs Konto (🏦) und Staking-/Reward-Erträge (🪙, Krypto, Stückzahl) am Tag der Gutschrift. Die Euro-Summen „Dividenden“ bleiben wie bisher.

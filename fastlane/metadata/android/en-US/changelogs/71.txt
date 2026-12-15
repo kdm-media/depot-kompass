@@ -1,0 +1,2 @@
+Period in the position chart too
+- 📈 Position size calculator: pick a security under “check volatility” and the position chart gets the same 1M · 3M · 6M · 1Y · 5Y buttons as the leverage chart, with date range, high and low below. The volatility calculation stays on weekly prices.
