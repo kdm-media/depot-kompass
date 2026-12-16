@@ -2,6 +2,11 @@
 
 All versions are **alpha** (test phase). Newest first.
 
+## 0.126 – 16 Dec 2026 – Leveraged products with correct price and leverage
+- 📈 Leveraged products with the current bid price: profit and loss now use the price at which you could sell – like your broker. Until now an old price or your own purchase price could remain, so only the fee showed up as a loss. If a price is missing, the app now says so. The trade image shows price and time.
+- 🎚️ Mini futures calculated correctly: the number in the name is the knock-out barrier, not the strike. Leverage, entry and break-even now use the actual strike.
+- 📅 The profit calendar explains the day: tap a day to see separately what came from the price and what from fees. If you bought something on the same day, it says that a purchase only counts once it is sold.
+
 ## 0.125 – 16 Dec 2026 – Certificates with chart, entry and leverage over time
 - 🎯 Certificates with a chart: for knock-outs and turbos, “📍 My trade” now reliably shows the chart of the underlying. Until now it stayed empty for some products (for example on Anthropic, NVIDIA or SpaceX) because the app did not recognise the underlying. It now fetches missing details itself, even if the symbol was wrong.
 - 📍 Your entry in the underlying: a line shows where the underlying stood when you bought – calculated from your purchase price and the strike. If the knock-out is far away, it appears as a label at the edge so the candles stay large.

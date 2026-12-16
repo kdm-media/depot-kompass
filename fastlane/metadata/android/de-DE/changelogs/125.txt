@@ -1,0 +1,3 @@
+🎯 Zertifikate zeigen jetzt zuverlässig den Chart des Basiswerts
+📍 Dein Einstieg als Linie im Basiswert
+🎚️ Hebel-Verlauf unter dem Chart

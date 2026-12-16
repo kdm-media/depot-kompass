@@ -1,0 +1,3 @@
+📈 Hebelprodukte: Gewinn/Verlust mit aktuellem Geldkurs
+🎚️ Mini-Futures: Hebel und Break-even stimmen jetzt
+📅 Gewinn-Kalender trennt Kurs und Gebühren

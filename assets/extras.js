@@ -4456,6 +4456,7 @@ const WAS_NEU = {
            "🕯️ Chart mit Kerzen und Volumen, neue Wochenansicht 1W, 5J zeigt Jahre, 1J Monate. Preisskala links, Einstieg lässt sich wie SL und TP mit dem Finger ziehen.",
            "💱 Neu in den Einstellungen: „Währung der Rechner“ (EUR, USD, CAD, CHF, GBP, USDT) – damit starten alle Rechner. Bei „Beträge aus + Kurse“ verbirgt der Hebel-Chart auch die Kurse."],
   "0.112": ["🎯 Hyperliquid je Coin: Der Hebel-Rechner nimmt die Wartungsmarge des Coins (halbe Anfangsmarge beim höchsten Hebel) – BTC bis 40× (1,25 %), ETH 25× (2 %), SOL und XRP 20× (2,5 %), HYPE und viele andere 10× (5 %), Stand 13.12.2026. Bisher galten für alle 2,5 %. Mit Hinweis, wenn der Hebel über dem Erlaubten liegt.", "🕯️ Charts: Kerzen oder Linie frei wählbar – die Wahl gilt für alle Kurs-Charts und bleibt gemerkt. Die Linie gibt es jetzt in jedem Takt (15m, 1h, 4h, 1D), und auch 1J und 5J zeigen Kerzen (gebündelt zu Wochen bzw. 4 Wochen). Geladene Kurse frischen sich beim Anzeigen selbst auf (Intraday nach 2 Minuten, Tageskurse nach 15 Minuten) – mit „Stand hh:mm“ unter dem Chart.", "💵 Alarme wahlweise in Euro oder US-Dollar: Bei „Kurs unter/über“, Zone und Stufen-Alarm wählst du die Währung der Marken. Ein Dollar-Alarm wird am Dollar-Kurs geprüft (Euro-Kurs × EUR/USD vom letzten Aktualisieren) – angezeigt werden $, der Euro-Betrag und der Abstand in %. Gilt auch für die Benachrichtigung im Hintergrund.", "📅 Wochenend-Korrektur: Die Meldung „±x % seit dem letzten Schlusskurs“ kommt nur noch einmal je Handelstag – nicht mehr am Samstag und Sonntag erneut mit derselben Freitags-Bewegung.", "🖼️ Bild als Notiz: Ein Chart-Bild (z. B. mit eingezeichnetem Doppeltop, Einstieg, Take-Profit und Knock-out) über „Teilen“ → Depot-Kompass schicken und „Als Notiz speichern“ wählen – oder in einer Notiz „Bild anhängen“. Das Bild wird verkleinert gespeichert, kommt mit in die Sicherung und lässt sich wieder teilen. Order-Screenshots lassen sich wie bisher auslesen.", "📤 Dollar-Alarme lassen sich als Text teilen und einfügen („unter 54 $“)."],
+  "0.126": ["📈 Hebelprodukte mit aktuellem Geldkurs: Gewinn und Verlust rechnet die App jetzt mit dem Kurs, zu dem du verkaufen könntest – wie dein Broker. Bisher konnte ein alter Kurs oder dein eigener Kaufpreis stehen bleiben, dann stand dort nur die Gebühr als Minus. Fehlt ein Kurs, steht das jetzt da. Das Trade-Bild zeigt Kurs und Uhrzeit.", "🎚️ Mini-Futures richtig gerechnet: Die Zahl im Namen ist die Knock-out-Schwelle, nicht der Basispreis. Hebel, Einstieg und Break-even rechnet die App jetzt mit dem echten Basispreis.", "📅 Gewinn-Kalender erklärt den Tag: Beim Antippen siehst du getrennt, was der Kurs und was die Gebühren ausmachen. Hast du am selben Tag etwas gekauft, steht dabei, dass der Kauf erst mit dem Verkauf zählt."],
   "0.125": ["🎯 Zertifikate mit Chart: Bei Knock-outs und Turbos zeigt „📍 Mein Trade“ jetzt zuverlässig den Chart des Basiswerts. Bisher blieb er bei manchen Produkten leer (zum Beispiel auf Anthropic, NVIDIA oder SpaceX), weil die App den Basiswert nicht erkannte. Fehlende Angaben holt sie jetzt selbst nach, auch bei einem falschen Kürzel.", "📍 Dein Einstieg im Basiswert: Eine Linie zeigt, wo der Basiswert beim Kauf stand – gerechnet aus deinem Kaufpreis und dem Basispreis. Liegt der Knock-out weit weg, steht er als Schild am Rand, damit die Kerzen groß bleiben.", "🎚️ Hebel-Verlauf: Unter dem Chart siehst du, wie sich der Hebel seit deinem Einstieg verändert hat – auch im geteilten Bild."],
   "0.124": ["📸 Bestand aus dem Screenshot: Stückzahlen mit genau drei Stellen hinter dem Komma (zum Beispiel 2,125) las die App als 2125 – daraus wurden riesige Gewinne. Das ist behoben. Falsch eingelesene Krypto-Bestände korrigiert die App beim Öffnen selbst und vermerkt das in der Buchung.", "🔢 Zahlen mit Komma und Punkt: Dieselbe Prüfung gilt jetzt für alle Wege – Screenshots, CSV-Dateien und Kraken-PDFs, egal von welchem Broker. Ob Komma oder Punkt das Dezimalzeichen ist, erkennt die App an der ganzen Datei. Weicht ein Wert trotzdem um das Tausendfache ab, warnt sie dich.", "🔑 Eigene Datendienste finden jetzt auch Hebelprodukte mit abgekürztem Namen: Bei manchen Trade-Republic-Produkten (zum Beispiel auf SpaceX) kannte die App das Börsenkürzel des Basiswerts nicht. Deshalb kamen trotz gültiger Schlüssel keine Daten und kein Chart.", "🔎 Kürzel selbst suchen: Fehlt das Börsenkürzel, suchst du es direkt in der Karte „🔑 Eigene Datendienste“ und tippst den passenden Wert an. Das geht auch bei europäischen Aktien, die zusätzlich in den USA gehandelt werden.", "🖼️ Trade-Bild aufgeräumt: Der unklare Zusatz „eigene Marken“ unten ist weg, und die Datumsangaben unter dem Chart laufen nicht mehr ineinander.", "🔑 API-Schlüssel neu sortiert: Die Schlüssel für Kurse und Daten stehen oben. Die KI ist freiwillig – sie steht unten zum Ausklappen, dort wählst du deinen Anbieter.", "🔐 Sicherungen besser geschützt: Die App erzeugt auf Wunsch ein starkes Passwort mit 32 zufälligen Zeichen. Neue Passwörter brauchen mindestens 20 Zeichen, und das Durchprobieren von Passwörtern dauert bei neuen Sicherungen dreimal so lange. Die Verschlüsselung (AES-256) gilt nach heutigem Stand auch gegen Quantencomputer als sicher. Alte Sicherungen lassen sich weiter öffnen."],
   "0.122": ["🔑 Eigene Datendienste: Mit einem kostenlosen Schlüssel von Finnhub, Twelve Data, Financial Modeling Prep oder Alpha Vantage holst du dir bei US-Werten zusätzliche Angaben – Quartalszahlen-Termin, Schlagzeilen, Kennzahlen, Umsatz, Gewinn und Schulden. Die Links zum Schlüssel stehen unter ⚙️ → API-Schlüssel. Geladen wird nur auf Knopfdruck, gesendet wird nur das Börsenkürzel.", "⏰ Vorbörslich oder nachbörslich: Mit einem Finnhub-Schlüssel steht beim Quartalszahlen-Termin statt „Uhrzeit offen“, ob die Zahlen vor oder nach dem Handel kommen – wenn der Dienst es weiß.", "🤖 KI zeichnet im Chart: Bei „📍 Mein Trade“ kann deine KI wichtige Kursmarken als gestrichelte Linien einzeichnen, mit kurzer Begründung. Mit + übernimmst du eine Marke als eigene Linie. Gesendet werden nur Kürzel und Kerzen – keine Stückzahl, keine Beträge. Nur wenn du die KI eingeschaltet hast."],
@@ -4505,6 +4506,7 @@ const versionZahl = (v) => String(v).split(".").map((x) => +x || 0).reduce((a, x
 // 0.113 (Wunsch Team 13.12.2026): nur die großen Punkte der AKTUELLEN Version, alle Details auf der Webseite.
 // Kurzfassung je Version in WAS_NEU_KURZ (ohne Eintrag: die Punkte aus WAS_NEU). Ältere Versionen werden nicht mehr gestapelt.
 const WAS_NEU_KURZ = {
+  "0.126": ["📈 Hebelprodukte: Gewinn/Verlust mit aktuellem Geldkurs", "🎚️ Mini-Futures: Hebel und Break-even stimmen jetzt", "📅 Gewinn-Kalender trennt Kurs und Gebühren"],
   "0.125": ["🎯 Zertifikate zeigen jetzt zuverlässig den Chart des Basiswerts", "📍 Dein Einstieg als Linie im Basiswert", "🎚️ Hebel-Verlauf unter dem Chart"],
   "0.124": ["📸 Kraken-Screenshot: Stückzahlen wie 2,125 stimmen jetzt", "🔑 Datendienste finden jetzt auch abgekürzte Basiswerte wie SpaceX", "🔎 Fehlendes Börsenkürzel direkt in der Karte suchen", "🖼️ Trade-Bild aufgeräumt", "🤖 KI-Schlüssel: freiwillig, unten zum Ausklappen", "🔐 Starkes Sicherungs-Passwort auf Knopfdruck"],
   "0.122": ["🔑 Eigene Datendienste: vier kostenlose Schlüssel jetzt nutzbar", "⏰ Quartalszahlen: vor- oder nachbörslich (mit Finnhub)", "🤖 KI zeichnet Kursmarken in deinen Trade-Chart"],
@@ -5093,6 +5095,22 @@ function basisHeute(ticker) {
     kursWarten[id] = ok; APP.chartZeitraum(ticker, "1t", id); setTimeout(() => window.kursAntwort(id, ""), 20000);
   });
 }
+/** 0.126: Bei Mini-Futures steht im Namen die Knock-out-Schwelle, der Basispreis liegt dahinter (Long darunter, Short darüber). Kennt Onvista ihn nicht,
+ *  rechnet die App ihn aus Geldkurs, Basiswert und Devise – nur wenn beide Kurse höchstens 20 Minuten auseinander liegen. Von Hand Eingetragenes bleibt. */
+const istMini = (i) => i?.art === "Mini-Future" || /\bMINI\b/i.test((i?.onvistaName || "") + " " + (i?.name || ""));
+function miniBasispreis(i, d) {
+  if (!istMini(i) || d.quelle === "onvista" || zahl(d.basispreisHand)) return;
+  const KO = zahl(d.koHand) || derivatAusName(i.name).basispreis || d.ko, U = d.basisKurs, C = d.geld, long = d.richtung !== "short", abst = long ? U - KO : KO - U;
+  if (!(KO > 0) || !(U > 0) || !(C > 0) || !(d.fx > 0) || !(abst > 0)) return;
+  if (!(Math.abs(Date.parse(d.zeit || "") / 1000 - d.basisZeit) < 1200)) return;
+  const roh = C * d.fx / abst, bv = zahl(d.bvHand) || d.bv || [0.001, 0.01, 0.1, 1, 10, 100].find((v) => roh / v > 0.97 && roh / v < 2);
+  if (!(bv > 0)) return;
+  const K = long ? U - C * d.fx / bv : U + C * d.fx / bv;
+  if (long ? !(K <= KO * 1.005 && K > KO * 0.8) : !(K >= KO * 0.995 && K < KO * 1.2)) return;
+  d.ko = KO; d.bv = bv;
+  if (!d.basispreisErmittelt || Math.abs(K / d.basispreis - 1) > 0.005) d.basispreis = rund(K, K < 1 ? 6 : 2);   // kleine Schwankung (Spanne) nicht jedes Mal nachziehen
+  d.basispreisErmittelt = true;
+}
 /** Holt alles für ein gekauftes Hebelprodukt und legt es in i.derivat ab. Geldkurs (falls Onvista ihn kennt) wird der Kurs der Position. */
 async function derivatAktualisieren(i) {
   if (!APP || !i) return null;
@@ -5113,8 +5131,13 @@ async function derivatAktualisieren(i) {
         basisName: u.instrument?.name || u.shortName || d.basisName || i.basisName || "", basisIsin: u.instrument?.isin || "", waehrung: u.isoCurrency || "",
         richtung: det.nameExerciseRight === "PUT" ? "short" : det.nameExerciseRight === "CALL" ? "long" : d.richtung,
         emittent: j.derivativesIssuer?.name || "", quanto: !!det.quanto, zeit: j.bid?.datetimeLast || j.quote?.datetimeBid || "" });
-      if (d.geld > 0) { i.kurs = d.geld; i.kursDatum = String(d.zeit || "").slice(0, 10) || heute(); i.kursQuelle = "Onvista · Geldkurs " + (d.emittent || "Emittent"); }
+      if (d.geld > 0) { i.kurs = d.geld; i.kursDatum = String(d.zeit || "").slice(0, 10) || heute(); i.kursQuelle = "Onvista · Geldkurs " + (d.emittent || "Emittent"); i.kursGeholt = Date.now(); if (d.zeit) i.kursZeit = d.zeit; else delete i.kursZeit; }
     }
+  }
+  // 0.126: Derivatedaten gesperrt („zu viele Anfragen“) -> Geldkurs über die normale Kursabfrage, sonst bliebe der Kaufpreis stehen (nur Gebühr = „-1 %“)
+  if (istIsin(i.isin) && !(Date.now() - (i.kursGeholt || 0) < 6e4)) {
+    const z = await zertifikatKurs(i).catch(() => null);
+    if (z?.waehrung === "EUR" && z.kurs > 0) { zertKursSetzen(i, z); i.kursGeholt = Date.now(); }
   }
   if (d.quelle !== "onvista") {
     const n = derivatAusName(i.onvistaName || i.name);
@@ -5164,6 +5187,7 @@ async function derivatAktualisieren(i) {
     Object.assign(d, { basisKurs: m.regularMarketPrice, basisZeit: m.regularMarketTime || null, basisWaehrung: m.currency || d.waehrung || "", ausser: aus, abschnitt: ab.art });
   }
   d.fx = derivatFx(d.basisWaehrung || d.waehrung);
+  miniBasispreis(i, d);
   const x = derivatRechnung(i, null);
   d.hebel = x?.hebel ?? null; d.stand = new Date().toISOString();
   try { await derivatKaufHebel(i, d, x?.bv); } catch (e) { /* Kaufhebel ist Zusatz */ }
@@ -5181,7 +5205,7 @@ async function derivatKaufHebel(i, d, bvErmittelt = null) {
   if (!st) { d.kaufHebel = null; return null; }
   const C = kaeufe.reduce((s, b) => s + +b.stueck * +b.kurs, 0) / st, tag = kaeufe[0].datum;
   // 0.95: Onvista ohne Produktdaten (SpaceX-Turbo) -> Bezugsverhältnis aus Preis und Abstand von heute (auf übliche Werte gerundet, ändert sich nicht)
-  const K = derivatAusName(i.name).basispreis || zahl(d.basispreisHand) || d.basispreis, bvFest = zahl(d.bvHand) || d.bv, bv = bvFest || bvErmittelt, w = String(d.waehrung || d.basisWaehrung || "").toUpperCase();
+  const K = (istMini(i) && (d.basispreisErmittelt || d.quelle === "onvista") ? d.basispreis : null) || derivatAusName(i.name).basispreis || zahl(d.basispreisHand) || d.basispreis, bvFest = zahl(d.bvHand) || d.bv, bv = bvFest || bvErmittelt, w = String(d.waehrung || d.basisWaehrung || "").toUpperCase();
   if (!(K > 0) || !(bv > 0) || !w) { d.kaufHebel = null; return null; }
   const schl = [tag, rund(C, 6), K, bv, w].join("|");
   if (d.kaufHebelSchl === schl && d.kaufHebel > 0) return d.kaufHebel;
@@ -6066,10 +6090,10 @@ function tradeBildDaten(id) {
   const tage = erst ? Math.max(0, Math.round((Date.parse(heute()) - Date.parse(erst.datum)) / 864e5)) : null;
   const zeit = (t) => t ? new Date(t).toLocaleString(LOC_DATUM(), { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
   const standKurs = q.basis ? "" : i.kursZeit ? zeit(i.kursZeit) : datumKurz(i.kursDatum);
-  const offen = p.stueck > 0 && !p.ohneKurs && p.gvPct != null;
+  const offen = p.stueck > 0 && !p.ohneKurs && !p.nurKaufpreis && p.gvPct != null;   // 0.126: ohne echten Kurs kein Ergebnis
   const kacheln = [
     [tr(q.basis ? "Basiswert jetzt" : "Kurs jetzt"), k(jetzt), standKurs ? tr("Stand") + " " + standKurs : ""],
-    [tr("Gewinn/Verlust"), offen ? pct(p.gvPct) : "–", tr("auf den Einstand"), offen && !verstecktAuch("prozente") ? (p.gvPct > 0 ? "--plus" : p.gvPct < 0 ? "--minus" : "") : ""],
+    [tr("Gewinn/Verlust"), offen ? pct(p.gvPct) : "–", !offen ? tr("noch kein aktueller Kurs") : q.basis ? `${tr("Kurs")} ${k(i.kurs, "€")}${i.kursZeit ? " · " + zeit(i.kursZeit) : ""}` : tr("auf den Einstand"), offen && !verstecktAuch("prozente") ? (p.gvPct > 0 ? "--plus" : p.gvPct < 0 ? "--minus" : "") : ""],
     q.basis ? [tr("Knock-out"), k(linie("Knock-out")), abst(linie("Knock-out"))] : [tr("Ø Einstand"), k(linie("Ø Einstand")), abst(linie("Ø Einstand"))],
     [tr("Break-even"), k(linie("Break-even") ?? (q.basis ? null : linie("Ø Einstand"))), abst(linie("Break-even") ?? (q.basis ? null : linie("Ø Einstand")))],
     ...(x.hebel?.einstieg ? [[tr("Einstieg im Basiswert"), k(x.hebel.einstieg), abst(x.hebel.einstieg)],

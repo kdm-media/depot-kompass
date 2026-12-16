@@ -1,0 +1,3 @@
+📈 Leveraged products: profit/loss with the current bid price
+🎚️ Mini futures: leverage and break-even are now correct
+📅 Profit calendar separates price and fees

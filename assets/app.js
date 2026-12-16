@@ -665,9 +665,9 @@ function gvJeTag(depotIds) {
       const sortiert = [...D.buchungen].sort((a, b) => (a.datum || "").localeCompare(b.datum || "") || a.nr - b.nr);
       for (const b of sortiert) {
         if (KONTO_TYPEN.has(b.typ)) continue;
-        const p = pos[b.instrument + "|" + (b.konto || "")] ??= { stueck: 0, einstand: 0 };
+        const p = pos[b.instrument + "|" + (b.konto || "")] ??= { stueck: 0, einstand: 0, geb: 0 };
         const st = +b.stueck || 0, geb = +b.gebuehr || 0, steu = +b.steuer || 0;
-        if (b.typ === "kauf") { p.stueck += st; p.einstand += st * (+b.kurs || 0) + geb; }
+        if (b.typ === "kauf") { p.stueck += st; p.einstand += st * (+b.kurs || 0) + geb; p.geb += geb; }
         else if (b.typ === "einbuchung") { p.stueck += st; p.einstand += b.einstand != null ? +b.einstand : st * (+b.kurs || 0); }
         else if (b.typ === "verkauf" || b.typ === "ausbuchung") {
           const menge = Math.min(st, Math.max(0, p.stueck));
@@ -678,10 +678,10 @@ function gvJeTag(depotIds) {
             t.gv += gv; t.trades++; t.ein += abgang;   // 0.103: Einstand der verkauften Stuecke = Bezug fuer %
             // 0.92: welcher Verkauf den Tag ausmacht (Tag antippen) - offene Kaeufe zaehlen nie
             t.liste.push({ name: (D.instrumente[b.instrument] || {}).name || b.name || b.instrument, stueck: menge, kurs: +b.kurs || 0,
-                           einstand: abgang, kosten: geb + steu, gv, depot: D.name, did: id, inst: b.instrument, nr: b.nr });   // 0.98: Bezug fuer den Trade-Chart
+                           einstand: abgang, kosten: geb + steu, gebuehren: geb + steu + p.geb * anteil, gv, depot: D.name, did: id, inst: b.instrument, nr: b.nr });   // 0.98: Bezug fuer den Trade-Chart
           }
-          p.einstand -= abgang; p.stueck -= menge;
-          if (Math.abs(p.stueck) < 1e-9) { p.stueck = 0; p.einstand = 0; }
+          p.einstand -= abgang; p.stueck -= menge; p.geb -= p.geb * anteil;
+          if (Math.abs(p.stueck) < 1e-9) { p.stueck = 0; p.einstand = 0; p.geb = 0; }
         }
       }
     }
@@ -689,6 +689,12 @@ function gvJeTag(depotIds) {
   return tage;
 }
 
+/** 0.126 (Meldung 16.12.): Am selben Tag gekauft? Dann klar sagen, dass dieser Kauf nicht im Tagesergebnis steckt. */
+function gvKaeufeAm(depotIds, tag) {
+  const namen = new Set();
+  for (const id of depotIds) for (const b of S.depots[id]?.buchungen || []) if (b.typ === "kauf" && b.datum === tag) { const i = S.depots[id].instrumente[b.instrument]; namen.add((i && posName(i, b.instrument)) || b.name || b.instrument); }
+  return [...namen];
+}
 function gvKalender() {
   const alle = ui.kalenderAlle && sichtDepots().length > 1;
   const tage = gvJeTag(alle ? sichtDepots() : [S.aktiv]);
@@ -707,6 +713,7 @@ function gvKalender() {
   const alleTage = Object.values(tage), gPlus = alleTage.filter((x) => x.gv > 0).length, gMinus = alleTage.filter((x) => x.gv < 0).length;
   const gSumme = alleTage.reduce((s, x) => s + x.gv, 0), gEin = alleTage.reduce((s, x) => s + x.ein, 0), gTrades = alleTage.reduce((s, x) => s + x.trades, 0);
   const gewaehlt = ui.gvTag && ui.gvTag.startsWith(m) && tage[ui.gvTag] ? ui.gvTag : null;
+  const gvGekauft = gewaehlt ? gvKaeufeAm(alle ? sichtDepots() : [S.aktiv], gewaehlt) : [];
   const zellen = [];
   for (let k = 0; k < versatz; k++) zellen.push(`<div class="gvtag leer"></div>`);
   for (let d = 1; d <= anzahl; d++) {
@@ -732,8 +739,9 @@ function gvKalender() {
         <div><small>Trefferquote</small><b>${imMonat.length ? ant(plus.length / imMonat.length * 100) : "–"}</b></div>
       </div>
       ${gewaehlt ? `<div class="gvdetail"><b>${datum(gewaehlt)}</b> – Verkäufe an diesem Tag:
-        <table class="tabelle">${tage[gewaehlt].liste.map((v) => `<tr><td>${esc(v.name)}${alle ? ` <small>${esc(v.depot || "")}</small>` : ""}<br><small>${ui.verdeckt ? "•••" : `${fZahl.format(v.stueck)} Stk. × ${fZahl.format(v.kurs)} € · Einstand ${eur(v.einstand)} · Kosten ${eur(v.kosten)}`}</small></td>
-          <td class="${vz(v.gv)}-t">${eurVz(v.gv)}<br><small>${pctVon(v.gv, v.einstand)}</small><br><button class="knopf klein" type="button" data-gvchart="${esc(v.did + "|" + v.inst + "|" + v.nr)}" aria-label="Trade als Chart">📈 Chart</button></td></tr>`).join("")}</table></div>
+        <table class="tabelle">${tage[gewaehlt].liste.map((v) => `<tr><td>${esc(v.name)}${alle ? ` <small>${esc(v.depot || "")}</small>` : ""}<br><small>${ui.verdeckt ? "•••" : `${fZahl.format(v.stueck)} Stk. × ${fZahl.format(v.kurs)} € · Einstand ${eur(v.einstand)} · Kosten ${eur(v.kosten)}`}</small>${ui.verdeckt || !(v.gebuehren > 0) ? "" : `<br><small>Nur Kurs: ${eurVz(v.gv + v.gebuehren)} · Gebühren und Steuern (Kauf + Verkauf): ${eurVz(-v.gebuehren)}</small>`}</td>
+          <td class="${vz(v.gv)}-t">${eurVz(v.gv)}<br><small>${pctVon(v.gv, v.einstand)}</small><br><button class="knopf klein" type="button" data-gvchart="${esc(v.did + "|" + v.inst + "|" + v.nr)}" aria-label="Trade als Chart">📈 Chart</button></td></tr>`).join("")}</table>${gvGekauft.length ? `
+        <p class="klein">🛒 <span>Am selben Tag gekauft:</span> <span data-kein-tr>${gvGekauft.map(esc).join(", ")}</span>. <span>Ein Kauf zählt hier nicht mit – erst sein Verkauf.</span></p>` : ""}</div>
         ${typeof gvTradeKarte === "function" ? gvTradeKarte(gewaehlt, tage[gewaehlt].liste) : ""}` : ""}
       <div class="kennzahlen">
         <div><small>Gesamt</small><b class="${vz(gSumme)}-t">${eurVz(gSumme)}</b>${pzK(pctVon(gSumme, gEin))}</div>
@@ -1321,6 +1329,7 @@ function positionen() {
     const lk = i.kurs == null ? letzter[z.id] : null;
     const wert = i.kurs != null ? z.stueck * i.kurs : lk ? z.stueck * lk[1] : z.einstand;
     return { ...z, inst: i, name: posName(i, z.id), wert, ohneKurs: i.kurs == null && !lk, kursAusBuchung: lk ? lk[0] : null,
+             nurKaufpreis: !!lk && D.buchungen.filter((b) => b.instrument === z.id && ["kauf", "verkauf"].includes(b.typ)).length === 1,   // 0.126: einziger Kurs = eigener Kauf, „Ergebnis“ wäre nur die Gebühr
              gv: wert - z.einstand, gvPct: z.einstand ? (wert / z.einstand - 1) * 100 : null };
   });
   const summe = liste.reduce((s, p) => s + p.wert, 0);
@@ -1777,6 +1786,7 @@ function zeile(p) {
       </span>
       <span class="rechts">${minichart(p.inst)}<b>${eur(p.wert)}</b>${p.ohneKurs
         ? `<span class="klein">seit Kauf: kein Kurs</span>`
+        : p.nurKaufpreis ? `<span class="klein">noch kein aktueller Kurs</span>`   // 0.126: Kaufpreis ist kein Ergebnis
         : `<span class="${vz(p.gvPct)}-t seit-kauf">${pct(p.gvPct)}</span> <span class="klein ${vz(p.gv)}-t">${eurVz(p.gv)}</span>${be
           ? `<span class="klein be-zeile">${be.noetig > 0.005 ? `Break-even ${pct(be.noetig)}` : `Puffer ${pct(-be.puffer)}`}</span>` : ""}`}</span>
     </button>`;
@@ -1845,8 +1855,8 @@ function detailSeite(id) {
         <div><small>Wert</small><b>${eur(p.wert)}</b></div>
         <div><small>Gewicht</small><b>${ant(p.gewicht)}</b></div>
         <div><small>Einstand</small><b>${eur(p.einstand)}</b>${pzK(antVon(p.einstand, einGes), "vom Einstand")}</div>
-        <div><small>G/V</small><b class="${vz(p.gv)}-t">${eurVz(p.gv)}</b></div>
-        <div><small>G/V %</small><b class="${vz(p.gvPct)}-t">${pct(p.gvPct)}</b></div>
+        <div><small>G/V</small>${p.nurKaufpreis ? `<b>–</b><small>noch kein aktueller Kurs</small>` : `<b class="${vz(p.gv)}-t">${eurVz(p.gv)}</b>`}</div>
+        <div><small>G/V %</small>${p.nurKaufpreis ? "<b>–</b>" : `<b class="${vz(p.gvPct)}-t">${pct(p.gvPct)}</b>`}</div>
         ${(() => { const be = breakEven(p); return be ? `<div><small>${be.noetig > 0.005 ? "Bis Break-even" : "Puffer bis Break-even"}</small><b class="${be.noetig > 0.005 ? "minus" : "plus"}-t">${be.noetig > 0.005 ? pct(be.noetig) : pct(-be.puffer)}</b><small>nach Gebühren</small></div>` : ""; })()}
         <div><small>Ø Kaufkurs</small><b>${i.ohneStueck || !p.stueck ? "–" : kursE(p.einstand / p.stueck)}</b>${!i.ohneStueck && p.stueck && i.kurs > 0 ? pzK("Kurs " + pctAbst(i.kurs, p.einstand / p.stueck)) : ""}</div>
         <div><small>Kurs jetzt</small><b>${i.kurs != null ? kursE(i.kurs) : "–"}</b>${i.kursQuelle ? `<small style="display:block"><span>${esc(i.kursQuelle)}</span>${i.kursZeit ? " · " + esc(new Date(i.kursZeit).toLocaleString(LOC_DATUM(), { dateStyle: "short", timeStyle: "short" })) : ""}</small>` : ""}</div>
@@ -4013,9 +4023,25 @@ async function zertifikatKurs(i) {
     i.onvistaArt = x.entityType; if (!istIsin(i.isin)) i.isin = x.isin; if (!i.wkn && x.wkn) i.wkn = x.wkn;
     if (!i.richtung) i.richtung = richtungAusName(x.name) || undefined;
   }
-  const q = (await onvistaAbruf(i.onvistaArt, i.isin))?.quote;
-  if (!q || q.last == null) return null;
-  return { kurs: +q.last, waehrung: q.isoCurrency || "EUR", datum: String(q.datetimeLast || "").slice(0, 10) || heute(), boerse: q.market?.name || "" };
+  return zertQuote(await onvistaAbruf(i.onvistaArt, i.isin));
+}
+/** 0.126 (Meldung 16.12.: -1 % statt Plus): Geldkurs statt letztem Umsatz. Der letzte Umsatz in Frankfurt ist bei Hebelprodukten oft Stunden alt,
+ *  Trade Republic rechnet mit dem Geldkurs. Reihenfolge: frischester Geldkurs (Emittent „@…“ vor den anderen, wenn höchstens 10 Minuten älter),
+ *  ist ein Umsatz mehr als 15 Minuten jünger als jeder Geldkurs, zählt der Umsatz. Ohne Euro-Kurs wie bisher. */
+function zertQuote(j) {
+  const ms = (s) => Date.parse(s || "") || 0, alle = [...(j?.quoteList?.list || []), j?.quote].filter((q) => q && (q.isoCurrency || "EUR") === "EUR");
+  const geld = alle.filter((q) => +q.bid > 0).sort((a, b) => ms(b.datetimeBid) - ms(a.datetimeBid)), um = alle.filter((q) => +q.last > 0).sort((a, b) => ms(b.datetimeLast) - ms(a.datetimeLast))[0];
+  const g = geld.find((q) => /^@/.test(q.market?.codeMarket || "") && ms(geld[0].datetimeBid) - ms(q.datetimeBid) <= 6e5) || geld[0];
+  if (g && !(um && ms(um.datetimeLast) - ms(g.datetimeBid) > 9e5))
+    return { kurs: +g.bid, geld: +g.bid, brief: +g.ask > 0 ? +g.ask : null, waehrung: "EUR", zeit: String(g.datetimeBid || ""), datum: String(g.datetimeBid || "").slice(0, 10) || heute(), boerse: g.market?.name || "" };
+  const q = um || j?.quote;
+  return q && q.last != null ? { kurs: +q.last, waehrung: q.isoCurrency || "EUR", zeit: String(q.datetimeLast || ""), datum: String(q.datetimeLast || "").slice(0, 10) || heute(), boerse: q.market?.name || "" } : null;
+}
+/** 0.126: Kurs übernehmen – auch in die Derivatedaten, sonst rechnen Hebel und Break-even mit einem alten Geldkurs weiter. */
+function zertKursSetzen(x, r) {
+  x.kurs = r.kurs; x.kursDatum = r.datum; x.waehrung = "EUR"; x.kursQuelle = "Onvista" + (r.geld ? " · Geldkurs" : "") + (r.boerse ? " · " + r.boerse : "");
+  if (r.zeit) x.kursZeit = r.zeit; else delete x.kursZeit;
+  if (x.derivat) Object.assign(x.derivat, { geld: r.geld ?? r.kurs, brief: r.brief ?? null, zeit: r.zeit || "" });
 }
 
 // ------------------------------------------------------------ 0.91 (Hotfix 03.12.): Kurs von der Boerse des Brokers
@@ -4137,7 +4163,7 @@ async function kurseAktualisieren() {
     for (const x of liste) {
       if (x !== liste[0]) { x.isin = liste[0].isin; x.onvistaArt = liste[0].onvistaArt; x.wkn = x.wkn || liste[0].wkn; }
       if (x.kurs != null) { x.kursVorher = x.kurs; x.kursVorherDatum = x.kursDatum || null; }
-      x.kurs = r.kurs; x.kursDatum = r.datum; x.waehrung = "EUR"; x.kursQuelle = "Onvista" + (r.boerse ? " · " + r.boerse : "");
+      zertKursSetzen(x, r); x.kursGeholt = Date.now();
     }
     zertOk++;
   }

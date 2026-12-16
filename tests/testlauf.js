@@ -1666,6 +1666,54 @@ async function neu0103Test() {
 // 0.122: eigene Datendienste (Antwortformen: Alpha Vantage/Twelve Data echt geprüft, Finnhub/FMP nach Doku) und KI-Linien.
 // Sollwerte (Python): 190/200−1 = −5,0 % · 190/160−1 = +18,75 % · 110/100−1 = +10,0 % · 0,253·100 = 25,3 %
 /** 0.123: abgekürzter Basiswert („…, quantity: 10“), Kürzel-Suche in der Karte, KI-Schlüssel unten zugeklappt, Zeitachse im Bild. */
+/** 0.126 (Meldung 16.12.: Hebelprodukt -1 % statt Plus, Verlusttag wirkt wie offener Kauf): Geldkurs, Mini-Future-Basispreis, Kalender. Zahlen erfunden. */
+async function neu0126Test() {
+  const f = [], pruefe = (ok, t) => { if (!ok) f.push(t); }, nah = (a, b, e = 0.01) => a != null && Math.abs(a - b) <= e;
+  const jetzt = Date.now(), iso = (min) => new Date(jetzt - min * 6e4).toISOString(), m = (c, n) => ({ codeMarket: c, name: n });
+  const qu = (c, n, bid, tb, last, tl) => ({ market: m(c, n), isoCurrency: "EUR", bid, ask: bid ? bid + 0.01 : null, datetimeBid: tb, last, datetimeLast: tl });
+  const alt = qu("_FRA", "Frankfurt", null, null, 4.5, iso(60)), em = qu("@_TST", "Emittent", 4.91, iso(1), 4.915, iso(1)), stu = qu("_STU", "Stuttgart", 4.93, iso(0), 4.4, iso(600));
+  pruefe(nah(zertQuote({ quote: alt, quoteList: { list: [alt, stu, em] } }).kurs, 4.91, 1e-9), "Geldkurs des Emittenten vor altem Umsatz");
+  pruefe(zertQuote({ quote: alt, quoteList: { list: [alt, qu("_STU", "S", 3, iso(600), null, null)] } }).kurs === 4.5, "alter Geldkurs schlägt jungen Umsatz");
+  pruefe(zertQuote({ quote: { last: 5, isoCurrency: "EUR", datetimeLast: iso(5), market: { name: "Stuttgart" } } }).kurs === 5 && zertQuote({}) === null && zertQuote(null) === null, "nur Umsatz / leer");
+  pruefe(zertQuote({ quote: { last: 5, isoCurrency: "USD" } }).waehrung === "USD", "Fremdwährung wird nicht als Euro ausgegeben");
+  localStorage.clear(); S = leererGesamtstand(); S.einstellungen.einfuehrung = 99; S.einstellungen.eurUsd = { kurs: 1.1, datum: heute() }; oeffnen("d1"); ui.einfuehrung = null; ui.verdeckt = false;
+  // Mini-Future: Knock-out 100 im Namen, Basispreis 96, Verhältnis 0,1, Devise 1,1, Basiswert 150 -> Geldkurs 4,91
+  const ISIN = "DE000TEST026", r0 = Math.floor(jetzt / 1000);
+  window.__zeitraumFn = (t) => t === "TST" ? { chart: { result: [{ meta: { regularMarketPrice: 150, currency: "USD", regularMarketTime: r0 }, timestamp: [r0 - 86400, r0], indicators: { quote: [{ open: [149, 149], high: [151, 151], low: [147, 147], close: [149, 150], volume: [1, 1] }] } }] } } : null;
+  window.__suche = { kurse: {}, yahoo: {}, onvista: { [ISIN]: [{ isin: ISIN, name: "LONG MINI-FUTURE AUF TEST TECHNOLOGY", entityType: "DERIVATIVE", entitySubType: "KNOCKOUT_CERTIFICATE" }] } };
+  D.instrumente = { Z: { name: "Long 100 $", isin: ISIN, art: "Knock-out", basisName: "TEST TECHNOLOGY", derivat: { basisTicker: "TST", richtung: "long" } }, A: { name: "Testaktie", art: "Aktie", kurs: 100 } };
+  const tag = heute();
+  D.buchungen = [{ nr: 1, typ: "kauf", datum: "2026-01-05", instrument: "A", konto: "K", stueck: 2, kurs: 100, gebuehr: 1 }, { nr: 2, typ: "verkauf", datum: tag, instrument: "A", konto: "K", stueck: 2, kurs: 99.9, gebuehr: 1 },
+    { nr: 3, typ: "kauf", datum: tag, instrument: "Z", konto: "K", stueck: 10, kurs: 4.8, gebuehr: 1 }];
+  const p = () => tradePosition("Z"), i = D.instrumente.Z, kachel = (t) => tradeBildDaten("Z").kacheln.find((k) => k[0] === t);
+  // ohne Kurs: kein erfundenes Minus aus der Gebühr
+  pruefe(p().nurKaufpreis && kachel("Gewinn/Verlust")[1] === "–" && /noch kein aktueller Kurs/.test(kachel("Gewinn/Verlust")[2]), "ohne Kurs: " + JSON.stringify(kachel("Gewinn/Verlust")));
+  pruefe(/noch kein aktueller Kurs/.test(zeile(p())) && !/seit-kauf/.test(zeile(p())), "Liste ohne Kurs");
+  // Derivatedaten gesperrt (Attrappe antwortet leer) -> Geldkurs über die normale Abfrage
+  window.__boerse = { [ISIN]: { quote: alt, quoteList: { list: [alt, stu, em] } } };
+  await derivatAktualisieren(i); const d = i.derivat, x = derivatRechnung(i, p());
+  pruefe(i.kurs === 4.91 && d.geld === 4.91 && /Geldkurs/.test(i.kursQuelle), "Kurs: " + i.kurs + " " + i.kursQuelle);
+  pruefe(nah(p().gvPct, (49.1 / 49 - 1) * 100, 1e-6) && p().gvPct > 0, "G/V: " + p().gvPct);
+  pruefe(d.ko === 100 && d.bv === 0.1 && nah(d.basispreis, 95.99, 0.011), "Mini: KO " + d.ko + " Basispreis " + d.basispreis + " BV " + d.bv);
+  pruefe(nah(x.hebel, 150 / 54.01, 0.02) && x.KO === 100, "Hebel " + x.hebel);
+  pruefe(x.uBE < 150 && x.uBE > 148, "Break-even im Basiswert muss unter dem Kurs liegen, wenn die Position im Plus ist: " + x.uBE);
+  pruefe(/Kurs 4,91/.test(kachel("Gewinn/Verlust")[2]) && kachel("Break-even")[1] !== "–", "Bild: " + JSON.stringify(tradeBildDaten("Z").kacheln));
+  // neuer Geldkurs kommt auch bei Hebel/Break-even an
+  zertKursSetzen(i, { kurs: 5.5, geld: 5.5, zeit: iso(0), datum: tag }); pruefe(derivatRechnung(i, p()).C === 5.5, "alter Geldkurs bleibt in der Rechnung");
+  // Kurse weit auseinander: Basispreis nicht ausrechnen; Short spiegelbildlich; Turbo unberührt
+  const mk = (o, dd) => [{ name: "Long 100 $", onvistaName: "LONG MINI-FUTURE AUF X", art: "Knock-out", ...o }, { richtung: "long", basisKurs: 150, geld: 4.91, fx: 1.1, zeit: iso(0), basisZeit: r0, basispreis: 100, quelle: "name", ...dd }];
+  let a = mk({}, { basisZeit: r0 - 7200 }); miniBasispreis(...a); pruefe(a[1].basispreis === 100, "ungleiche Zeiten");
+  a = mk({ name: "Short 200 $", onvistaName: "SHORT MINI-FUTURE AUF X" }, { richtung: "short", basispreis: 200 }); miniBasispreis(...a); pruefe(nah(a[1].basispreis, 204.01, 0.011) && a[1].ko === 200, "Short: " + a[1].basispreis);
+  a = mk({ onvistaName: "OPEN END TURBO LONG AUF X" }, {}); miniBasispreis(...a); pruefe(a[1].basispreis === 100, "Turbo verändert");
+  a = mk({}, { basispreisHand: "97" }); miniBasispreis(...a); pruefe(a[1].basispreis === 100, "Hand-Eingabe übergangen");
+  // Kalender: Verlust kommt nur aus dem Verkauf, Kauf am selben Tag zählt nicht
+  const g = gvJeTag(["d1"]); pruefe(Object.keys(g).length === 1 && nah(g[tag].gv, -2.2, 1e-9) && g[tag].trades === 1 && nah(g[tag].liste[0].gebuehren, 2, 1e-9), "Tageswert " + JSON.stringify(g));
+  ui.gvMonat = tag.slice(0, 7); ui.gvTag = tag; const h = gvKalender().replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  pruefe(/Testaktie/.test(h) && /Nur Kurs: [-−]0,20 €/.test(h) && /[-−]2,00 €/.test(h) && /Am selben Tag gekauft: .*Long 100 \$/.test(h), "Kalender: " + h.slice(h.indexOf("Verkäufe an"), h.indexOf("Verkäufe an") + 400));
+  ui.verdeckt = true; pruefe(!/Nur Kurs/.test(gvKalender()), "Gebühren trotz Verstecken"); ui.verdeckt = false;
+  ui.gvTag = ui.gvMonat = null; window.__zeitraumFn = window.__suche = window.__boerse = undefined;
+  return f;
+}
 /** 0.125 (Meldung 16.12.: Zertifikate auf Anthropic/SpaceX ohne Chart): Erkennung, Kürzel-Suche, Einstieg, Hebel-Verlauf. Kurse im Test sind erfunden. */
 async function neu0125Test() {
   const f = [], pruefe = (ok, t) => { if (!ok) f.push(t); }, warte = (ms) => new Promise((r) => setTimeout(r, ms)), nah = (a, b, e = 0.01) => a != null && Math.abs(a - b) <= e;
@@ -2716,7 +2764,7 @@ async function neu092Test() {
     if (!tagKnopf) f.push("24.11. nicht antippbar");
     else { tagKnopf.click(); await new Promise((r) => setTimeout(r, 30));
       const det = document.querySelector("#inhalt .gvdetail");
-      if (!det || !/Test Chip AG/.test(det.textContent) || /Long 50/.test(det.textContent)) f.push("Tagesdetail zeigt falsche Verkäufe: " + (det?.textContent || "keins")); }
+      if (!det || !/Test Chip AG/.test(det.textContent) || /Long 50/.test(det.querySelector("table").textContent) || !/Am selben Tag gekauft: .*Long 50/.test(det.textContent.replace(/\s+/g, " "))) f.push("Tagesdetail zeigt falsche Verkäufe: " + (det?.textContent || "keins")); }
     if (document.querySelector('#inhalt [data-gvtag="2026-11-23"]')) f.push("23.11. (nur Kauf) als Handelstag");
   }
   // Reparatur: Stand von 0.91 (Vorauszahlung als Auszahlung, Zuteilung ohne Geld)
@@ -3744,6 +3792,9 @@ async function seitePruefen(q) {
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "screenshot") {
       const f = await screenshotTest();
+      text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
+    } else if (q.get("modus") === "neu0126") {
+      const f = await neu0126Test();
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "neu0125") {
       const f = await neu0125Test();

@@ -1,0 +1,3 @@
+🎯 Certificates now reliably show the chart of the underlying
+📍 Your entry as a line in the underlying
+🎚️ Leverage over time below the chart
