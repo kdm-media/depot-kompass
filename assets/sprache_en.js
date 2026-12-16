@@ -3,6 +3,61 @@
  * Neue Texte: tests/texte_sammeln.sh zeigt, was noch fehlt. Eigene Namen nicht eintragen. */
 const NB = " ";
 Object.assign(UEB.en, {
+  // 0.121 Gesamtrisiko, automatische Linien, Liquidationszonen
+  "Kurs ist aber wieder über der Nackenlinie": "but the price is back above the neckline", "Kurs ist aber wieder unter der Nackenlinie": "but the price is back below the neckline",
+  "🎚️ Hebel bis 200× bei Bitunix: Der Regler im Hebel-Rechner geht bei Bitunix jetzt bis zum Höchsthebel des Coins – BTC und ETH bis 200×, SOL und XRP bis 100×. Gerechnet wird mit der Wartungsmarge des Coins, z. B. 0,3 % bei BTC.": "🎚️ Leverage up to 200× on Bitunix: for Bitunix, the slider in the leverage calculator now goes up to the coin’s maximum – BTC and ETH up to 200×, SOL and XRP up to 100×. The coin’s own maintenance margin is used, e.g. 0.3 % for BTC.",
+  "🎚️ Hebel bis 200× bei Bitunix": "🎚️ Leverage up to 200× on Bitunix",
+  "⚠ Mit diesem Hebel bleibt nach Gebühr und Wartungsmarge nichts übrig: Die Position wäre sofort liquidiert.": "⚠ With this leverage nothing is left after fees and maintenance margin: the position would be liquidated immediately.",
+  "⚠ Sehr hoher Hebel: Schon eine ganz normale Kursbewegung kann den ganzen Einsatz kosten.": "⚠ Very high leverage: even a perfectly normal price move can cost the entire stake.",
+  "So weit geht der Schieberegler, bei Bitunix immer bis zum Höchsthebel des Coins. Höherer Hebel = Knock-out rückt sehr nah an den Einstieg.": "How far the slider goes; for Bitunix always up to the coin’s maximum leverage. Higher leverage = knock-out moves very close to the entry.",
+  "🛑 Gesamtrisiko in der Übersicht: Was verlierst du, wenn alle deine Stops greifen – in Euro und in % vom Depotwert. Dazu je Position, welche Hebelprodukte keinen Stop haben und wie viel Geld ganz ohne Stop im Depot liegt. Den Stop setzt du wie bisher bei „📍 Mein Trade“.": "🛑 Total risk on the overview: what you lose if all your stops are hit – in euros and in % of the portfolio value. Also per position, which leveraged products have no stop and how much money has no stop at all. You set the stop in “📍 My trade” as before.",
+  "📐 Linien und Muster im Chart: Unterstützung, Widerstand, Doppel-Top und Doppel-Boden zeichnet die App automatisch ein – bei „📍 Mein Trade“, im Hebel-Rechner und in Notizen. Mit einem Tipp auf „Linien & Muster“ blendest du sie aus. Nur aus den gezeigten Kerzen gerechnet, keine Prognose.": "📐 Lines and patterns in the chart: the app draws support, resistance, double tops and double bottoms automatically – in “📍 My trade”, in the leverage calculator and in notes. Tap “Lines & patterns” to hide them. Calculated only from the candles shown, not a forecast.",
+  "💥 Liquidationszonen im Hebel-Rechner: Bei Perps zeigt eine Tabelle, bei welchem Kurs Long und Short je Hebel liquidiert werden. Auf Wunsch auch als Linien im Chart.": "💥 Liquidation zones in the leverage calculator: for perps, a table shows the price at which long and short positions are liquidated for each leverage. Optionally also as lines in the chart.",
+  "🕯️ Kerzen 15m, 1h, 4h und 1D jetzt auch im Hebel-Rechner und in Notizen mit Chart.": "🕯️ 15m, 1h, 4h and 1D candles now also in the leverage calculator and in notes with a chart.",
+  "🛑 Gesamtrisiko: was weg ist, wenn alle Stops greifen": "🛑 Total risk: what is gone if all stops are hit",
+  "📐 Unterstützung, Widerstand, Doppel-Top und Doppel-Boden automatisch im Chart": "📐 Support, resistance, double top and double bottom drawn automatically",
+  "💥 Liquidationszonen je Hebel im Rechner": "💥 Liquidation zones per leverage in the calculator",
+  "🛑 Gesamtrisiko": "🛑 Total risk",
+  "Wenn alle deine Stops greifen, verlierst du ab heute:": "If all your stops are hit, you lose from today:",
+  "(# % vom Depotwert)": "(# % of portfolio value)",
+  "Mit Stop": "With stop",
+  "Ergebnis gegen Einstand": "Result vs. cost basis",
+  "wenn alle Stops greifen": "if all stops are hit",
+  "Hebelprodukte ohne Stop": "Leveraged products without stop",
+  "Totalverlust möglich": "Total loss possible",
+  "Ohne Stop": "Without stop",
+  "Risiko nicht begrenzt": "Risk not limited",
+  "💥 hinter dem Knock-out": "💥 beyond the knock-out",
+  "⚠ Kurs ist schon durch": "⚠ Price already past it",
+  "Positionen ohne Stop": "Positions without a stop",
+  "Gerechnet vom heutigen Wert bis zum Stop, mit deiner Verkaufsgebühr. Bei mehreren Stops zählt der, der zuerst erreicht wird. Der Stop gilt hier für die ganze Position. Die Stops sind deine Marken in der App, keine Order beim Broker. Bei Kurslücken kann der Verlust größer sein.": "Calculated from today’s value down to the stop, including your selling fee. With several stops, the one reached first counts. Here the stop applies to the whole position. The stops are your levels in the app, not orders at your broker. Price gaps can make the loss larger.",
+  "Noch kein Stop gesetzt. Öffne eine Position, tippe bei „📍 Mein Trade“ in den Chart und wähle 🛑 Stop – dann steht hier, was du höchstens verlierst.": "No stop set yet. Open a position, tap the chart in “📍 My trade” and choose 🛑 Stop – this card then shows what you lose if it is hit.",
+  "Gezeigt sind die # größten.": "Showing the # largest.",
+  "📐 Linien & Muster": "📐 Lines & patterns",
+  "💥 Liquidationszonen je Hebel": "💥 Liquidation zones per leverage",
+  "Gerechnet ab dem Kurs jetzt:": "Calculated from the current price:",
+  "Gerechnet ab deinem Einstieg:": "Calculated from your entry:",
+  "Long weg bei": "Long gone at",
+  "Short weg bei": "Short gone at",
+  "Im Chart ausblenden": "Hide in chart",
+  "Im Chart einzeichnen": "Draw in chart",
+  "So weit muss der Kurs laufen, bis eine jetzt eröffnete Position mit diesem Hebel liquidiert wird – mit Wartungsmarge und Gebühr wie oben. Das sind gerechnete Zonen, keine echten Positionen anderer Händler. Keine Anlageberatung.": "How far the price has to move until a position opened now with this leverage is liquidated – with maintenance margin and fee as above. These are calculated zones, not real positions of other traders. Not investment advice.",
+  "(#× berührt)": "(touched #×)",
+  "Doppel-Top": "Double top",
+  "Doppel-Boden": "Double bottom",
+  "möglich, noch nicht bestätigt": "possible, not confirmed yet",
+  "bestätigt": "confirmed",
+  "Nackenlinie": "Neckline",
+  "erst ein Schlusskurs darunter bestätigt es": "only a close below it confirms it",
+  "erst ein Schlusskurs darüber bestätigt es": "only a close above it confirms it",
+  "eine Kerze hat darunter geschlossen": "a candle closed below it",
+  "eine Kerze hat darüber geschlossen": "a candle closed above it",
+  "📐 Automatisch aus den gezeigten Kerzen gerechnet (U = Unterstützung, W = Widerstand). Keine Prognose.": "📐 Calculated automatically from the candles shown (U = support, W = resistance). Not a forecast.",
+  "📐 Für automatische Linien braucht es mindestens # Kerzen.": "📐 Automatic lines need at least # candles.",
+  "📐 Keine Zone mit mindestens zwei Berührungen in diesem Zeitraum.": "📐 No zone with at least two touches in this period.",
+  "Die letzten Kerzen (höchstens #)": "The latest candles (# at most)",
+  "Kerzen konnten nicht geladen werden – neuer Versuch in # Sekunden.": "Candles could not be loaded – trying again in # seconds.",
+  "Für diesen Wert liefert die Kursquelle keine solchen Kerzen.": "The price source has no such candles for this asset.",
   // 0.118 Trade als Bild, Fehlerprotokoll
   "📷 Trade als Bild teilen: Das Bild zeigt jetzt Gewinn/Verlust in %, Ø Einstand und Break-even mit Währung, Preisachse, Datum am Kauf- und Verkaufspfeil, die letzten Käufe und Verkäufe mit Kurs, Hoch und Tief, Zeitraum, Kerzenart, Stand und Quelle. Stückzahlen und Beträge stehen nicht drin, und „Beträge aus“ gilt auch im Bild.": "📷 Share a trade as an image: it now shows profit/loss in %, average cost and break-even with currency, a price axis, dates at the buy and sell arrows, the latest buys and sells with price, high and low, period, candle type, time of data and source. No quantities or amounts are included, and “Hide amounts” also applies to the image.",
   "🐞 Fehlerprotokoll: Beim Einschalten eines Alarms erscheint kein Fehler mehr, solange Android noch nach der Erlaubnis fragt. Auch beim Einlesen von Screenshots steht kein falscher Fehler (DK-99) mehr im Protokoll. Hinweise wie „Die PINs sind nicht gleich“ zählen nicht mehr als technischer Fehler.": "🐞 Error log: switching on an alert no longer logs an error while Android is still asking for permission. Importing screenshots no longer logs a false error (DK-99) either. Hints such as “The PINs do not match” no longer count as technical errors.",
@@ -2469,3 +2524,10 @@ Object.assign(UEB.en, {
 UEB_MUSTER.en.push([/^Stand (\d{1,2}:\d\d(?:\s?[AP]M)?)$/, "As of $1"]);   // 0.111
 UEB_MUSTER.en.push([/^Hyperliquid erlaubt bei (\S+) höchstens (\S+)× Hebel\.$/, "Hyperliquid allows at most $2× leverage for $1."]);   // 0.111
 UEB_MUSTER.en.push([/^Hyperliquid (\S+): höchstens (\S+)×, Liquidation bei (\S+) % Wartungsmarge \(= halbe Anfangsmarge beim höchsten Hebel\), Gebühr 0,045 % je Seite \(Taker\) – Stand 13\.12\.2026\. Den genauen Liquidationspreis zeigt Hyperliquid beim Eröffnen\.$/, "Hyperliquid $1: at most $2×, liquidation at $3 % maintenance margin (= half the initial margin at maximum leverage), fee 0.045 % per side (taker) – as of 13.12.2026. Hyperliquid shows the exact liquidation price when you open the position."]);   // 0.111
+
+// 0.121: zwei Daten eines Musters; Text unter dem Chart mit Intraday-Kerzen
+UEB_MUSTER.en.push([/^\((\d\d\.\d\d\.) und (\d\d\.\d\d\.)\)$/, "($1 and $2)"]);
+for (const [d, e] of [["15-Min\\.-Kerzen", "15-min candles"], ["Stundenkerzen", "hourly candles"], ["4-Std\\.-Kerzen", "4-hour candles"], ["Tageskurse", "daily prices"], ["Wochenkurse", "weekly prices"], ["Wochenkurse, gespeichert", "weekly prices, saved"]])
+  UEB_MUSTER.en.push([new RegExp("^Linie: (.+), (\\S+) – (\\S+) \\(" + d + ", (\\d+) Kurse\\) · Hoch (\\S+) am (\\S+) · Tief (\\S+) am (\\S+)\\.$"), "Line: $1, $2 – $3 (" + e + ", $4 prices) · high $5 on $6 · low $7 on $8."]);
+UEB_MUSTER.en.push([/^Bitunix erlaubt bei (\S+) höchstens (\S+)× Hebel\.$/, "Bitunix allows at most $2× leverage for $1."]);
+UEB_MUSTER.en.push([/^Bitunix (\S+): höchstens (\S+)×, Wartungsmarge (\S+) % \(kleinste Stufe, Stand 16\.12\.2026\), Gebühr-Vorgabe (\S+) % je Seite\. Bei größeren Positionen sinkt der Höchsthebel und die Marge steigt\.$/, "Bitunix $1: at most $2×, maintenance margin $3 % (smallest tier, as of 16 Dec 2026), default fee $4 % per side. For larger positions the maximum leverage falls and the margin rises."]);

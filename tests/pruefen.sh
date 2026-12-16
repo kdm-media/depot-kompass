@@ -53,6 +53,8 @@ R=$(python3 cdp_lauf.py "http://127.0.0.1:$PORT/tests/testseite.html?modus=scree
 echo "Screenshot-Import (Texterkennung, Export ersetzt Screenshots): ${R:-keine Antwort}"; [[ "$R" == "TEST OK" ]] || FEHLER=1
 R=$(titel "http://127.0.0.1:$PORT/tests/testseite.html?modus=neu090" 60000)
 echo "0.90 (Aktiensplit, Sparplan, Chartmarken, Fehler-Hinweis, Ad-hoc DE+EN): ${R:-keine Antwort}"; [[ "$R" == "TEST OK" ]] || FEHLER=1
+R=$(titel "http://127.0.0.1:$PORT/tests/testseite.html?modus=neu0121&attrappe=1" 60000)
+echo "0.121 (Gesamtrisiko, automatische Linien, Doppel-Top/-Boden, Liquidationszonen, Kerzen im Rechner): ${R:-keine Antwort}"; [[ "$R" == "TEST OK" ]] || FEHLER=1
 R=$(titel "http://127.0.0.1:$PORT/tests/testseite.html?modus=neu0120&attrappe=1" 60000)
 echo "0.120 (Quartalszahlen: Haar in der Suppe, Ausblick, Warnung im Bestand): ${R:-keine Antwort}"; [[ "$R" == "TEST OK" ]] || FEHLER=1
 R=$(titel "http://127.0.0.1:$PORT/tests/testseite.html?modus=neu0118" 60000)
@@ -82,7 +84,7 @@ echo "Englisch (jede Seite, kein deutscher Rest): ${R:-keine Antwort}"; [[ "$R" 
 [[ -n "${NUR_RECHNEN:-}" ]] && { [[ $FEHLER == 0 ]] && echo "ALLES OK" || echo "FEHLER GEFUNDEN"; exit $FEHLER; }
 for g in "360 780" "412 915" "440 960"; do set -- $g
   for z in 100 160; do
-    for s in uebersicht positionen "positionen&heat=1" watchlist kalender news notizen "kalender&kal=1" mehr feedback depots ki news sicherheit daten datenschutz sachwerte einstellungen "notizen&rechner=1" "notizen&nachkauf=1" "notizen&rechner3=1&gebuehr=1" "notizen&betrag=1&gebuehr=1" "positionen&bedetail=minus" "positionen&bedetail=plus" "notizen&rechner3=1&dollar=1" "notizen&nachkauf=1&dollar=1" "schluessel&ampel=1" "notizen&plannotiz=1" "uebersicht&dunkel=1" "uebersicht&einzeln=1" "uebersicht&plus=depot" "uebersicht&bearbeiten=1" steuer einstellungen "ki&kichat=1" "ki&ki=1&kireiter=beispiele" "ki&kichat=1&kireiter=verlauf" hinweise alarmeinst "positionen&analysten=1" "uebersicht&teilen=1" "uebersicht&empfang=1" unterstuetzen fehlerprotokoll broker; do
+    for s in uebersicht positionen "positionen&heat=1" watchlist kalender news notizen "kalender&kal=1" mehr feedback depots ki news sicherheit daten datenschutz sachwerte einstellungen "notizen&rechner=1" "notizen&nachkauf=1" "notizen&rechner3=1&gebuehr=1" "notizen&betrag=1&gebuehr=1" "positionen&bedetail=minus" "positionen&bedetail=plus" "notizen&rechner3=1&dollar=1" "notizen&nachkauf=1&dollar=1" "schluessel&ampel=1" "notizen&plannotiz=1" "uebersicht&dunkel=1" "uebersicht&einzeln=1" "uebersicht&plus=depot" "uebersicht&bearbeiten=1" "uebersicht&stops=1" steuer einstellungen "ki&kichat=1" "ki&ki=1&kireiter=beispiele" "ki&kichat=1&kireiter=verlauf" hinweise alarmeinst "positionen&analysten=1" "uebersicht&teilen=1" "uebersicht&empfang=1" unterstuetzen fehlerprotokoll broker; do
       R=$(titel "http://127.0.0.1:$PORT/tests/rahmen.html?w=$1&h=$2&p=seite%3D${s//&/%26}%26schrift%3D$z")
       if [[ "$R" != "TEST OK" ]]; then echo "  $1px $z% ${s}: ${R:-keine Antwort}"; FEHLER=1; fi
     done

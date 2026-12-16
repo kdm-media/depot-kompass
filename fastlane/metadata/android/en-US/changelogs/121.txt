@@ -1,0 +1,6 @@
+Total risk, automatic lines, liquidation zones
+- 🛑 What do you lose if all your stops are hit? In euros and in % of the portfolio value.
+- 📐 Support, resistance, double top and double bottom drawn automatically – can be switched off, not a forecast.
+- 💥 Liquidation zones per leverage in the leverage calculator.
+- 🕯️ 15m, 1h, 4h, 1D candles also in the leverage calculator and in notes.
+- 🎚️ Leverage up to 200× on Bitunix, calculated per coin.

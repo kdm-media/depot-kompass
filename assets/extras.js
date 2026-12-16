@@ -310,7 +310,7 @@ function notizFormular() {
         <figcaption class="klein">${esc(bild.name || "")} · ${bild.breite || "?"}×${bild.hoehe || "?"} px · antippen = ${ui.notiz.gross ? "kleiner" : "größer"}</figcaption></figure>
         <div class="knoepfe"><button class="knopf" type="button" data-notiz-bild="teilen">📤 Bild teilen</button><button class="knopf" type="button" data-notiz-bild="weg">Bild entfernen</button></div>` : ""}
       <label class="knopf" style="display:block;text-align:center;cursor:pointer">🖼️ ${bild ? "Anderes Bild" : "Bild anhängen"} (Chart, Skizze)<input type="file" id="notiz-bild-datei" accept="image/*" hidden></label>
-      ${xr ? `<div>${hebelChart(n.rechner)}${hebelZahlen(xr)}${n.rechner.bedingung ? `<p><b>Einstiegsbedingung:</b> ${esc(n.rechner.bedingung)}</p>` : ""}
+      ${xr ? `<div>${hebelZeitraumKnoepfe(notizRechner(n), "notiz")}${hebelChart(notizRechner(n))}${hebelZahlen(xr)}${n.rechner.bedingung ? `<p><b>Einstiegsbedingung:</b> ${esc(n.rechner.bedingung)}</p>` : ""}
         <button class="knopf" type="button" data-hebel-bild="${esc(n.id || "neu")}" style="width:100%">📷 Als Bild teilen (Chart, Zahlen, Notiz)</button>
         ${n.id ? `<button class="knopf" type="button" data-rechner-laden="${esc(n.id)}" style="width:100%">🧮 Im Rechner öffnen und ändern</button>` : ""}</div>` : ""}
       ${n.plan ? `<div>${planAnzeige(n.plan)}${n.id ? `<button class="knopf" type="button" data-plan-laden="${esc(n.id)}" style="width:100%">🧮 Im Rechner öffnen und ändern</button>` : ""}</div>` : ""}
@@ -1837,8 +1837,8 @@ function einstellungenSeite() {
     <section class="karte">${wahl("rechnerWaehrung", e.rechnerWaehrung || "EUR", { EUR: "€ Euro", USD: "$ Dollar", CAD: "CA$ Kanada", CHF: "CHF", GBP: "£ Pfund", USDT: "USDT" })}
       <p class="klein">Damit starten die Rechner (Hebel, Positionsgröße, Tranchen, Gewinnmitnahme). Im Rechner selbst kannst du sie jederzeit umstellen. Fremdwährungen rechnen mit eigenem Zeichen; den Kurs zum Euro holt „Kurse & Daten aktualisieren“ oder du trägst ihn im Rechner ein. Dein Depot bleibt in Euro.</p></section>
     <h2>Hebel-Rechner</h2>
-    <section class="karte">${wahl("maxHebel", e.maxHebel || 10, { 5: "bis 5×", 10: "bis 10×", 20: "bis 20×", 50: "bis 50×" })}
-      <p class="klein">So weit geht der Schieberegler. Höherer Hebel = Knock-out rückt sehr nah an den Einstieg.</p></section>
+    <section class="karte">${wahl("maxHebel", e.maxHebel || 10, { 5: "bis 5×", 10: "bis 10×", 20: "bis 20×", 50: "bis 50×", 100: "bis 100×", 200: "bis 200×" })}
+      <p class="klein">So weit geht der Schieberegler, bei Bitunix immer bis zum Höchsthebel des Coins. Höherer Hebel = Knock-out rückt sehr nah an den Einstieg.</p></section>
     <h2>Zusatzmodule</h2>
     <section class="karte liste">
       <label class="zeile" style="grid-template-columns:minmax(0,1fr) auto;cursor:pointer">
@@ -1892,12 +1892,19 @@ document.addEventListener("change", (ev) => {
 // 0.111 (Wunsch 13.12., Fallbeispiel SOL): Hyperliquid je Coin. Wartungsmarge = halbe Anfangsmarge beim hoechsten Hebel = 1 / (2 x max).
 // Hoechster Hebel (kleinste Stufe) aus der oeffentlichen Hyperliquid-API (POST api.hyperliquid.xyz/info, type "meta"), Stand 13.12.2026.
 const HL_MAX_HEBEL = { BTC: 40, ETH: 25, SOL: 20, XRP: 20, HYPE: 10, DOGE: 10, SUI: 10, AVAX: 10, LINK: 10, ADA: 10, BNB: 10, LTC: 10 };
-function hlCoin(r) {
+// 0.121 (Wunsch 16.12.): Bitunix je Coin – hoechster Hebel und Wartungsmarge % der kleinsten Stufe aus der oeffentlichen Bitunix-API
+// (GET fapi.bitunix.com/api/v1/futures/position/get_position_tiers), Stand 16.12.2026. Groessere Positionen: weniger Hebel, mehr Marge.
+const BITUNIX_HEBEL = { BTC: [200, 0.3], ETH: [200, 0.3], SOL: [100, 0.5], XRP: [100, 0.5], HYPE: [75, 0.65], DOGE: [75, 0.5], SUI: [75, 0.65], AVAX: [75, 0.6], LINK: [75, 0.6], ADA: [75, 0.5], BNB: [75, 0.6], LTC: [75, 0.6] };
+function bitunixCoin(r) { const s = perpCoin(r), b = BITUNIX_HEBEL[s]; return b ? { coin: s, max: b[0], wartung: b[1], boerse: "Bitunix" } : null; }
+/** Wie weit der Schieberegler geht: Einstellung, bei Bitunix bis zum hoechsten Hebel des Coins. */
+const hebelReglerMax = (r) => Math.max(EIN().maxHebel || 10, hebelBroker(r).key === "bitunix" ? bitunixCoin(r)?.max || 200 : 0);
+function perpCoin(r) {
   const b = typeof hebelBasis === "function" ? hebelBasis(r || {}) : null;
   let s = String(b?.ticker || b?.symbol || r?.coin || "").toUpperCase().split(/[-\/ ]/)[0].replace(/(USDT|USDC|USD|EUR|CAD)$/, "");
   if (s === "XBT") s = "BTC";
-  return HL_MAX_HEBEL[s] ? { coin: s, max: HL_MAX_HEBEL[s] } : null;
+  return s;
 }
+function hlCoin(r) { const s = perpCoin(r); return HL_MAX_HEBEL[s] ? { coin: s, max: HL_MAX_HEBEL[s], boerse: "Hyperliquid" } : null; }
 const HEBEL_BROKER = [
   { key: "zertifikat", name: "Knock-out-Zertifikat / Turbo (Trade Republic, Scalable, Smartbroker …)", wartung: 0, gebuehr: 0, produkt: true },
   { key: "minifuture", name: "Mini-Future (open end)", wartung: 0, gebuehr: 0, produkt: true },
@@ -2005,6 +2012,7 @@ function hebelRechnen(r) {
     m = spot ? 0 : Math.min(50, Math.max(0, wert("wartung", br.wartung, HEBEL_WARTUNG))) / 100;
     f = Math.min(5, Math.max(0, wert("gebuehr", br.gebuehr, HEBEL_GEBUEHR))) / 100;
     if (br.key === "hyperliquid") { hlInfo = hlCoin(r); if (hlInfo) m = 0.5 / hlInfo.max; }   // 0.111: je Coin
+    if (br.key === "bitunix") { hlInfo = bitunixCoin(r); if (hlInfo && leer(r.wartung)) m = hlInfo.wartung / 100; }   // 0.121: je Coin, eigene Eingabe geht vor
     if (spot) { d = 1; ko = 0; }                                  // Spot: kein Knock-out, schlimmstenfalls faellt der Kurs auf 0
     else {
       d = Math.max(0, (1 / H - 2 * f - m) / (long ? 1 - f - m : 1 + f + m));
@@ -2134,6 +2142,9 @@ function kerzenZusammen(P, art) {
 }
 function hebelKurse(r, basis) {
   const z = hebelZeitraum(r), tk = basis?.ticker || basis?.symbol || "";
+  // 0.121: 15m/1h/4h - dieselben geladenen Kerzen wie „Mein Trade“, gezeigt werden die letzten 120
+  const kk = tk && tradeIntraday(r?.kerze) ? ui.tradeVerlauf?.[tradeSchluessel(tk, TRADE_KERZEN[r.kerze][4], r.kerze)] : null;
+  if (Array.isArray(kk) && kk.length > 1) return { punkte: kk.slice(-120), z: "k" + r.kerze, art: { "15m": "15-Min.-Kerzen", "1h": "Stundenkerzen", "4h": "4-Std.-Kerzen" }[r.kerze] };
   const geladen = tk && ui.hebelVerlauf?.[tk + "|" + z];
   if (geladen?.length > 1) return { punkte: geladen, z, art: z === "5j" ? "Wochenkurse" : "Tageskurse" };
   return { punkte: basis ? basis.punkte.slice(-HEBEL_ZEITRAEUME[z][1]) : [], z, art: "Wochenkurse, gespeichert" };
@@ -2194,10 +2205,18 @@ async function hebelZeitraumLadenKern(tk, z, key, leise) {
 function hebelZeitraumKnoepfe(r, ziel = "rechner") {
   const b = hebelBasis(r);
   if (!b) return "";
-  const z = hebelZeitraum(r), tk = b.ticker || b.symbol || "", key = tk + "|" + z, st = ui.hebelStand?.[key];
-  if (APP && APP.chartZeitraum && tk && hebelNeuLaden(key)) setTimeout(() => hebelZeitraumLaden(r, false, true), 0);
-  return `<div style="margin:6px 0 2px">${chartModellKnoepfe()}</div><div class="reiter zeitraum" style="margin:0 0 2px">${Object.entries(HEBEL_ZEITRAEUME).map(([k, [t]]) =>
-    `<button type="button" data-hebel-zeitraum="${k}" data-zeitraum-ziel="${ziel}" class="${z === k ? "aktiv" : ""}">${t}</button>`).join("")}${st ? `<span class="klein chart-stand" style="align-self:center">Stand ${chartUhr(st)}</span>` : ""}</div>`;
+  const z = hebelZeitraum(r), tk = b.ticker || b.symbol || "", key = tk + "|" + z, kannLaden = !!(APP && APP.chartZeitraum && tk);
+  // 0.121: Kerzen-Leiste 15m/1h/4h/1D auch hier (nicht bei der Positionsgröße: dort nur Linie). Notiz: lädt erst nach einem Tipp.
+  const mitK = ziel !== "posgr" && kannLaden, k = mitK && tradeIntraday(r.kerze) ? r.kerze : "1d", intra = tradeIntraday(k), still = ziel === "notiz" && !Object.keys(ui.notizChart || {}).length;
+  const kz = intra ? TRADE_KERZEN[k][4] : "", kKey = intra ? tradeSchluessel(tk, kz, k) : "", kG = intra ? ui.tradeVerlauf?.[kKey] : null, st = intra ? ui.tradeStand?.[kKey] : ui.hebelStand?.[key];
+  if (intra) { if (tradeNeuLaden(kG, kKey, kz, k) && !ui.tradeLaedt?.[kKey]) setTimeout(() => tradeLaden(tk, kz, k), 0); }
+  else if (kannLaden && !still && hebelNeuLaden(key)) setTimeout(() => hebelZeitraumLaden(r, false, true), 0);
+  const stand = st ? `<span class="klein chart-stand" style="align-self:center">Stand ${chartUhr(st)}</span>` : "";
+  return `<div style="margin:6px 0 2px">${chartModellKnoepfe()}${ziel !== "posgr" ? chartZonenKnopf() : ""}</div>${mitK ? `<div class="reiter zeitraum hebel-kerzen" style="margin:0 0 4px">⏱️ ${Object.entries(TRADE_KERZEN).map(([q, [t]]) =>
+    `<button type="button" data-hebel-kerze="${q}" data-zeitraum-ziel="${ziel}" class="${k === q ? "aktiv" : ""}">${t}</button>`).join("")}</div>` : ""}${intra
+    ? `<p class="klein" style="margin:0 0 2px"><span>${tradeFehlschlag(kG) ? "Kerzen konnten nicht geladen werden – neuer Versuch in 30 Sekunden." : kG === "leer" ? "Für diesen Wert liefert die Kursquelle keine solchen Kerzen." : kG ? "Die letzten Kerzen (höchstens 120)" : "Kerzen werden geladen …"}</span> ${stand}</p>`
+    : `<div class="reiter zeitraum" style="margin:0 0 2px">${Object.entries(HEBEL_ZEITRAEUME).map(([q, [t]]) =>
+    `<button type="button" data-hebel-zeitraum="${q}" data-zeitraum-ziel="${ziel}" class="${z === q ? "aktiv" : ""}">${t}</button>`).join("")}${stand}</div>`}`;
 }
 /** Text unter dem Chart: Name, Datum von–bis, Art der Kurse, Hoch/Tief (gleicher Wortlaut wie im Hebel-Chart, Englisch per Muster). */
 function zeitraumText(basis, zk) {
@@ -2274,7 +2293,8 @@ function hebelChart(r, skala) {
   const tag = (i) => String(P[i][0]);
   const wechsel = (n) => P.map((_, i) => i).filter((i) => i > 0 && tag(i).slice(0, n) !== tag(i - 1).slice(0, n));
   const monat = (i) => new Date(tag(i).slice(0, 10) + "T12:00:00").toLocaleDateString(LOC_DATUM(), { month: "short" }).replace(".", "");
-  let striche = nK < 2 ? [] : zz === "5j" ? wechsel(4).map((i) => [i, tag(i).slice(2, 4)])
+  const uhr = (i) => new Date(tag(i) + ":00Z").toLocaleTimeString(LOC_DATUM(), { hour: "2-digit", minute: "2-digit" });
+  let striche = nK < 2 ? [] : zz[0] === "k" ? [0, Math.round((nK - 1) / 3), Math.round(2 * (nK - 1) / 3), nK - 1].filter((i, k, a2) => a2.indexOf(i) === k).map((i) => [i, zz === "k15m" ? uhr(i) : hebelTagKurz(P[i][0]).slice(0, 6)]) : zz === "5j" ? wechsel(4).map((i) => [i, tag(i).slice(2, 4)])
     : zz === "1j" || zz === "6m" ? wechsel(7).map((i) => [i, monat(i)])
     : zz === "1w" ? wechsel(10).map((i) => [i, tag(i).slice(8, 10) + "." + tag(i).slice(5, 7) + "."])
     : [0, Math.round((nK - 1) / 3), Math.round(2 * (nK - 1) / 3), nK - 1].filter((i, k, a2) => a2.indexOf(i) === k).map((i) => [i, hebelTagKurz(P[i][0])]);
@@ -2299,16 +2319,18 @@ function hebelChart(r, skala) {
   const verlauf = nK < 2 ? "" : kerzen ? P.map((p, i) => { const xx = xK(i).toFixed(1), auf = p[1] >= p[2], fa = auf ? "var(--plus)" : "var(--minus)";
       return `<line x1="${xx}" x2="${xx}" y1="${y(p[3]).toFixed(1)}" y2="${y(p[4]).toFixed(1)}" stroke="${fa}" stroke-width=".9"/><rect x="${(xK(i) - bw / 2).toFixed(1)}" width="${bw.toFixed(1)}" y="${y(Math.max(p[1], p[2])).toFixed(1)}" height="${Math.max(0.8, Math.abs(y(p[1]) - y(p[2]))).toFixed(1)}" fill="${fa}"/>`; }).join("")
     : `<polyline points="${kurse.map((k, i) => `${xK(i).toFixed(1)},${y(k).toFixed(1)}`).join(" ")}" fill="none" stroke="var(--akzent)" stroke-width="1.6"/>`;
+  // 0.121: automatische Linien und Muster, Liquidationszonen (nur im sichtbaren Bereich, die Skala bleibt)
+  const auto = chartZonenAn() && nK > 1 ? kerzenMarken(P, jetzt) : null, feld = { x: xK, y, x0: X0, x1: L, lo: lo - pad, hi: hi + pad, kurs: hebelKurzV };
   return `<svg viewBox="0 0 ${B} ${Math.max(H + (datum ? 12 : 0), (lab.at(-1)?.yy || 0) + 16)}" width="100%" aria-label="Hebel-Chart mit Marken" class="hebelchart" style="touch-action:none"
       data-lo="${lo}" data-hi="${hi}" data-pad="${pad}" data-h="${H}" data-kerzen="${kerzen ? 1 : 0}" data-volumen="${volumen ? 1 : 0}">
     ${x.discount ? zone(x.be, lo - pad, "var(--minus)") + zone(x.be, x.B, "var(--plus)") : x.option ? zone(x.B, x.be, "var(--minus)") + (x.Z > 0 && (x.call ? x.Z > x.be : x.Z < x.be) ? zone(x.be, x.Z, "var(--plus)") : "") : (x.spot && (x.ohneStop || !(x.S > 0)) ? "" : zone(x.E, x.ohneStop || !(x.S > 0) ? x.ko : x.S, "var(--minus)")) + (x.Z > 0 ? zone(x.E, x.Z, "var(--plus)") : "")}
-    ${skalaLinks}${volumen}${verlauf}
+    ${skalaLinks}${volumen}${verlauf}${kerzenMarkenSvg(auto, feld)}${liqSvg(x, r || {}, feld)}
     ${marken.map(([t, v, f]) => `<line x1="${X0}" x2="${L}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="${f}" stroke-width="${t === "Einstieg" ? 1.6 : ziehbar(t) ? 2.2 : 1.3}" ${t === "Stop-Loss" ? 'stroke-dasharray="5 3"' : t === "Jetzt" ? 'stroke-dasharray="2 3"' : ""} data-marke="${t}"/>`).join("")}
     ${jetzt > 0 ? `<circle cx="${L}" cy="${y(jetzt).toFixed(1)}" r="3.5" fill="var(--akzent)"/>` : ""}
     ${lab.map(({ m: [t, v, f], yy }) => `<text x="${L + 5}" y="${(yy + 1).toFixed(1)}" font-size="10" fill="${f}">${kurz[t]} ${hebelKurzV(v)}${t !== "Einstieg" && t !== "Jetzt" ? " (" + hebelPctKurz((v / x.E - 1) * 100) + ")" : ""}</text>
       <text x="${L + 5}" y="${(yy + 12).toFixed(1)}" font-size="8.5" fill="${f}" fill-opacity=".85">${zeile2(t, v)}</text>`).join("")}
     ${datum}
-  </svg>${basis && kurse.length > 1 ? zeitraumText(basis, zk) : ""}
+  </svg>${basis && kurse.length > 1 ? zeitraumText(basis, zk) + kerzenMarkenText(auto, P, hebelKurzV) : ""}
   ${buendel && kerzen ? `<p class="klein" style="margin:2px 0 0">${buendel === 4 && zk.z === "5j" ? "🕯️ 4-Wochen-Kerzen, aus den Wochenkursen gebündelt." : buendel === "woche" ? "🕯️ Wochenkerzen, aus den Tageskursen gebündelt." : "🕯️ Kerzen gebündelt, damit sie lesbar bleiben."}</p>` : ""}
   ${x.nurKurs ? `<p class="klein" style="margin:2px 0 0">Kurs des Basiswerts. Mit Einstieg und Hebel erscheinen Einstieg, Stop-Loss, Take-Profit und Knock-out im Chart.</p>`
     : x.discount ? `<p class="klein" style="margin:2px 0 0">Oben: Kurs des Basiswerts (Abstand in %). Darunter: was dein Discount-Zertifikat AM VERFALL bringt (mit Gebühren). Über dem Cap bleibt der Ertrag gleich. TP lässt sich mit dem Finger verschieben.</p>`
@@ -2389,7 +2411,9 @@ function hebelZahlen(x) {
   if (x.koSofort) hin.push("Bei diesem Hebel fressen Wartungsmarge und Gebühren den ganzen Einsatz – die Position wäre sofort weg.");
   if (x.stopHinterKo) hin.push("Der Stop-Loss liegt hinter dem Knock-out – vorher wäre schon alles weg.");
   if (x.anpassbar && !x.spot) hin.push("Wartungsmarge und Gebühr sind Vorgaben für die kleinste Stufe – die genauen Werte zeigt die Börse (Margin-Stufen, Gebührenseite). In der EU sind manche Perps für Privatkunden nicht erhältlich.");
-  if (x.hebelZuHoch) hin.push(x.hl ? `Hyperliquid erlaubt bei ${x.hl.coin} höchstens ${x.hebelZuHoch}× Hebel.` : `Kraken Futures erlaubt EU-Privatkunden höchstens ${x.hebelZuHoch}× Hebel.`);
+  if (!x.spot && !x.produkt && x.H > 1 && x.ko === x.E) hin.push("⚠ Mit diesem Hebel bleibt nach Gebühr und Wartungsmarge nichts übrig: Die Position wäre sofort liquidiert.");
+  else if (!x.spot && !x.produkt && x.H >= 50) hin.push("⚠ Sehr hoher Hebel: Schon eine ganz normale Kursbewegung kann den ganzen Einsatz kosten.");
+  if (x.hebelZuHoch) hin.push(x.hl ? `${x.hl.boerse} erlaubt bei ${x.hl.coin} höchstens ${x.hebelZuHoch}× Hebel.` : `Kraken Futures erlaubt EU-Privatkunden höchstens ${x.hebelZuHoch}× Hebel.`);
   if (x.maxV && !x.einsatz) hin.push("Für den Stop-Loss aus deinem Max.-Verlust fehlt noch der Einsatz (was du für das Produkt bezahlst).");
   if (x.maxZuKlein) hin.push("Dein Max.-Verlust ist kleiner als Spread und Gebühren – schon direkt nach dem Kauf wärst du darüber.");
   if (x.maxUeberKo) hin.push("Dein Max.-Verlust ist größer als alles, was du bis zum Knock-out verlieren kannst – ein Stop-Loss ist dafür nicht nötig.");
@@ -2423,7 +2447,7 @@ function hebelErgebnis() {
     ? `Zertifikat: Wert = Abstand Kurs ↔ Basispreis × Bezugsverhältnis. Ordergebühr ${fZahl.format(rund(x.geb, 2))} ${hwSym()} je Order, Spread ${fZahl.format(x.spread)} ${hwSym()}, Finanzierung ${fPct.format(x.fin)} % p. a. über ${fZahl.format(x.tage)} Tage${x.tage ? ` (Knock-out dann ca. ${fZahl.format(rund(x.koSpaeter, 2))})` : ""}.`
     : x.spot ? `Spot ohne Hebel: Gebühr ${fPct.format(rund(x.gebuehr, 3))} % je Seite (Vorgabe, beim Broker prüfen). Kein Knock-out – im schlimmsten Fall fällt der Kurs auf 0. Beträge in ${x.waehrung}.`
     : `Knock-out nach Wartungsmarge ${fPct.format(x.wartung)} % und Gebühr ${fPct.format(x.gebuehr)} % je Seite: ${pct(x.koAbstand)} statt ${pct(x.koOhne)} (reine Rechnung 1/Hebel).`;
-  return `${hebelZeitraumKnoepfe(r)}${hebelChart(r, ui.hebelSkala)}${hebelZahlen(x)}
+  return `${hebelZeitraumKnoepfe(r)}${hebelChart(r, ui.hebelSkala)}${hebelZahlen(x)}${liqKarte(x, r)}
     ${faktorHinweis ? `<p class="klein warn-t">${faktorHinweis}</p>` : ""}<p class="klein">${kosten} Ein Stop-Loss ist kein garantierter Preis: bei Kurslücken oder schnellen Bewegungen kann der Verlust größer sein. Den echten Knock-out zeigt der Emittent bzw. die Börse. Keine Anlageberatung.</p>
     <button class="knopf" type="button" data-hebel-bild="rechner" style="width:100%">📷 Als Bild teilen (Chart + Zahlen)</button>`;
 }
@@ -2478,7 +2502,7 @@ function hebelRechner() {
       <p class="klein" style="margin:0">${br.key === "option" ? "Option: an der Börse (z. B. Eurex), 1 Kontrakt = meist 100 Aktien. Prämie je Aktie steht beim Broker." : "Optionsschein: vom Emittenten, Preis und Bezugsverhältnis stehen im Produktblatt."} Mit Laufzeit – am Verfall zählt nur der innere Wert.</p>`
       : `
       <div class="zwei">${f("einstieg", br.spot ? "Kaufkurs" : "Einstieg (Basiswert)", "z. B. 42.000")}${br.spot ? f("gebuehr", "Gebühr % je Seite", fZahl.format(br.gebuehr)) : f("hebel", br.produkt ? "Hebel (leer = aus Basispreis)" : "Hebel", "z. B. 5")}</div>
-      ${br.spot ? "" : `<label><span>Hebel ziehen: <b id="hebel-wert">${esc(hebelAnzeige(r.hebel))}</b>×</span><input type="range" min="1" max="${EIN().maxHebel || 10}" step="0.5" data-rechner="hebel" value="${esc(String(zahl(r.hebel) || 1))}" style="width:100%"></label>`}
+      ${br.spot ? "" : `<label><span>Hebel ziehen: <b id="hebel-wert">${esc(hebelAnzeige(r.hebel))}</b>×</span><input type="range" min="1" max="${hebelReglerMax(r)}" step="${hebelReglerMax(r) > 50 ? 1 : 0.5}" data-rechner="hebel" value="${esc(String(zahl(r.hebel) || 1))}" style="width:100%"></label>`}
       ${br.produkt ? `<div class="zwei">${f("basispreis", "Basispreis laut Produkt (optional)", "z. B. 33.600")}${f("koFix", br.key === "minifuture" ? "Knock-out-Schwelle laut Produkt (optional)" : "Knock-out laut Produktblatt (optional)", "z. B. 34.500")}</div>` : ""}
       <div class="zwei">${f("stop", "Stop-Loss (leer = aus Max.-Verlust)", "optional")}${f("ziel", "Take-Profit", "optional")}</div>
       <div class="reiter"><button type="button" data-rechner-stop="mit" class="${r.ohneStop ? "" : "aktiv"}">mit Stop-Loss</button>
@@ -2495,8 +2519,9 @@ function hebelRechner() {
       <div class="zwei">${f("tage", "Haltedauer Tage", "z. B. 10")}<span></span></div>
       <p class="klein" style="margin:0">${br.key === "minifuture" ? "Mini-Future: ohne Laufzeit (anders als ein Future) – du kannst jederzeit zum aktuellen Kurs verkaufen, es gibt keinen Verfall. Knock-out-Schwelle und Basispreis werden täglich um die Finanzierungskosten angepasst." : "Knock-out-Zertifikat (Turbo): Knock-out = Basispreis, der Hebel ändert sich mit dem Kurs."} Preis je Zertifikat reicht – das Bezugsverhältnis rechnet der Rechner dann selbst (auch bei Dollar-Basiswerten).</p></details>`
         : br.spot ? `<p class="klein" style="margin:0">Spot: du kaufst den Basiswert direkt, ohne Hebel und ohne Knock-out. Leer = Vorgabe ${fZahl.format(br.gebuehr)} % Gebühr (Taker, kleinste Stufe, Stand 23.11.2026) – beim Broker prüfen. Kurs und Einsatz in der Währung des Paares eintragen, z. B. BTC/CAD in CAD.</p>`
-        : br.anpassbar ? `<div class="zwei">${f("wartung", "Wartungsmarge %", fZahl.format(br.wartung))}${f("gebuehr", "Gebühr % je Seite", fZahl.format(br.gebuehr))}</div>
-      <p class="klein" style="margin:0">Leer = Vorgabe ${fZahl.format(br.wartung)} % / ${fZahl.format(br.gebuehr)} % (kleinste Stufe, Stand 23.11.2026). Den genauen Liquidationspreis zeigt ${esc(br.name.replace(/ \(.*\)$/, "").replace(/^Perp – /, ""))} beim Eröffnen.</p>`
+        : br.anpassbar ? `<div class="zwei">${f("wartung", "Wartungsmarge %", fZahl.format((br.key === "bitunix" && bitunixCoin(r)?.wartung) || br.wartung))}${f("gebuehr", "Gebühr % je Seite", fZahl.format(br.gebuehr))}</div>
+      ${br.key === "bitunix" && bitunixCoin(r) ? (() => { const c = bitunixCoin(r); return `<p class="klein" style="margin:0">Bitunix ${c.coin}: höchstens ${c.max}×, Wartungsmarge ${fZahl.format(c.wartung)} % (kleinste Stufe, Stand 16.12.2026), Gebühr-Vorgabe ${fZahl.format(br.gebuehr)} % je Seite. Bei größeren Positionen sinkt der Höchsthebel und die Marge steigt.</p>`; })() : `
+      <p class="klein" style="margin:0">Leer = Vorgabe ${fZahl.format(br.wartung)} % / ${fZahl.format(br.gebuehr)} % (kleinste Stufe, Stand 23.11.2026). Den genauen Liquidationspreis zeigt ${esc(br.name.replace(/ \(.*\)$/, "").replace(/^Perp – /, ""))} beim Eröffnen.</p>`}`
         : br.key === "faktor" ? `<p class="klein" style="margin:0">Faktor-Zertifikat: ohne Laufzeit, fester Hebel je Tag (z. B. Faktor 3). Kein klassischer Knock-out – der Rechner zeigt die rechnerische Totalverlust-Grenze ohne Tages-Reset.</p>`
         : br.key === "hyperliquid" ? (() => { const hl = hlCoin(r); return `<p class="klein" style="margin:0">${hl ? `Hyperliquid ${hl.coin}: höchstens ${hl.max}×, Liquidation bei ${fPct.format(rund(50 / hl.max, 2))} % Wartungsmarge (= halbe Anfangsmarge beim höchsten Hebel), Gebühr 0,045 % je Seite (Taker) – Stand 13.12.2026. Den genauen Liquidationspreis zeigt Hyperliquid beim Eröffnen.` : "Hyperliquid: Coin nicht erkannt – Vorgabe 2,5 % Wartungsmarge (wie SOL bis 20×), Gebühr 0,045 % je Seite. Den genauen Liquidationspreis zeigt Hyperliquid beim Eröffnen."}</p>`; })()
         : `<p class="klein" style="margin:0">Vorgabe: Liquidation bei ${fZahl.format(br.wartung)} % Restmarge, Gebühr ${fZahl.format(br.gebuehr)} % je Seite. Den genauen Liquidationspreis zeigt ${esc(br.name.replace(/ \(.*\)$/, "").replace(/^Perp – /, ""))} beim Eröffnen. Andere Werte: „Eigene Werte“ wählen.</p>`}`}
@@ -2685,10 +2710,10 @@ document.addEventListener("click", (ev) => {
   if ((x = t("[data-rechner-suchart]"))) { (ui.rechner ||= {}).sucheArt = x.dataset.rechnerSuchart; if (ui.rechner.suche) return hebelBasisSuchen(); return zeichnen(); }
   if ((x = t("[data-rechner-richtung]"))) { (ui.rechner ||= {}).richtung = x.dataset.rechnerRichtung; ui.finderListe = null; return zeichnen(); }
   if ((x = t("[data-rechner-stop]"))) { (ui.rechner ||= {}).ohneStop = x.dataset.rechnerStop === "ohne"; return zeichnen(); }
-  if ((x = t("[data-chart-modell]"))) { chartModellSetzen(x.dataset.chartModell); return zeichnen(); }   // 0.111
+  if ((x = t("[data-chart-modell]"))) { chartModellSetzen(x.dataset.chartModell); notizEntwurfMerken(); return zeichnen(); }   // 0.111
   if ((x = t("[data-hebel-zeitraum]"))) {
-    const r = x.dataset.zeitraumZiel === "posgr" ? (ui.posgr ||= {}) : (ui.rechner ||= {});
-    r.zeitraum = x.dataset.hebelZeitraum; zeichnen(); hebelZeitraumLaden(r); return;
+    const r = hebelChartZiel(x.dataset.zeitraumZiel), n = x.dataset.zeitraumZiel === "notiz" ? (S.notizen || []).find((y) => y.id === ui.notizChartId) : null;
+    r.zeitraum = x.dataset.hebelZeitraum; notizEntwurfMerken(); zeichnen(); hebelZeitraumLaden(n ? notizRechner(n) : r); return;
   }
   if ((x = t("[data-rechner-stop-uebernehmen]"))) { (ui.rechner ||= {}).stop = hebelFeldText(+x.dataset.rechnerStopUebernehmen); ui.rechner.ohneStop = false; return zeichnen(); }
   if ((x = t("[data-hebel-bild]"))) {
@@ -4398,6 +4423,7 @@ const WAS_NEU = {
            "🕯️ Chart mit Kerzen und Volumen, neue Wochenansicht 1W, 5J zeigt Jahre, 1J Monate. Preisskala links, Einstieg lässt sich wie SL und TP mit dem Finger ziehen.",
            "💱 Neu in den Einstellungen: „Währung der Rechner“ (EUR, USD, CAD, CHF, GBP, USDT) – damit starten alle Rechner. Bei „Beträge aus + Kurse“ verbirgt der Hebel-Chart auch die Kurse."],
   "0.112": ["🎯 Hyperliquid je Coin: Der Hebel-Rechner nimmt die Wartungsmarge des Coins (halbe Anfangsmarge beim höchsten Hebel) – BTC bis 40× (1,25 %), ETH 25× (2 %), SOL und XRP 20× (2,5 %), HYPE und viele andere 10× (5 %), Stand 13.12.2026. Bisher galten für alle 2,5 %. Mit Hinweis, wenn der Hebel über dem Erlaubten liegt.", "🕯️ Charts: Kerzen oder Linie frei wählbar – die Wahl gilt für alle Kurs-Charts und bleibt gemerkt. Die Linie gibt es jetzt in jedem Takt (15m, 1h, 4h, 1D), und auch 1J und 5J zeigen Kerzen (gebündelt zu Wochen bzw. 4 Wochen). Geladene Kurse frischen sich beim Anzeigen selbst auf (Intraday nach 2 Minuten, Tageskurse nach 15 Minuten) – mit „Stand hh:mm“ unter dem Chart.", "💵 Alarme wahlweise in Euro oder US-Dollar: Bei „Kurs unter/über“, Zone und Stufen-Alarm wählst du die Währung der Marken. Ein Dollar-Alarm wird am Dollar-Kurs geprüft (Euro-Kurs × EUR/USD vom letzten Aktualisieren) – angezeigt werden $, der Euro-Betrag und der Abstand in %. Gilt auch für die Benachrichtigung im Hintergrund.", "📅 Wochenend-Korrektur: Die Meldung „±x % seit dem letzten Schlusskurs“ kommt nur noch einmal je Handelstag – nicht mehr am Samstag und Sonntag erneut mit derselben Freitags-Bewegung.", "🖼️ Bild als Notiz: Ein Chart-Bild (z. B. mit eingezeichnetem Doppeltop, Einstieg, Take-Profit und Knock-out) über „Teilen“ → Depot-Kompass schicken und „Als Notiz speichern“ wählen – oder in einer Notiz „Bild anhängen“. Das Bild wird verkleinert gespeichert, kommt mit in die Sicherung und lässt sich wieder teilen. Order-Screenshots lassen sich wie bisher auslesen.", "📤 Dollar-Alarme lassen sich als Text teilen und einfügen („unter 54 $“)."],
+  "0.121": ["🛑 Gesamtrisiko in der Übersicht: Was verlierst du, wenn alle deine Stops greifen – in Euro und in % vom Depotwert. Dazu je Position, welche Hebelprodukte keinen Stop haben und wie viel Geld ganz ohne Stop im Depot liegt. Den Stop setzt du wie bisher bei „📍 Mein Trade“.", "📐 Linien und Muster im Chart: Unterstützung, Widerstand, Doppel-Top und Doppel-Boden zeichnet die App automatisch ein – bei „📍 Mein Trade“, im Hebel-Rechner und in Notizen. Mit einem Tipp auf „Linien & Muster“ blendest du sie aus. Nur aus den gezeigten Kerzen gerechnet, keine Prognose.", "💥 Liquidationszonen im Hebel-Rechner: Bei Perps zeigt eine Tabelle, bei welchem Kurs Long und Short je Hebel liquidiert werden. Auf Wunsch auch als Linien im Chart.", "🕯️ Kerzen 15m, 1h, 4h und 1D jetzt auch im Hebel-Rechner und in Notizen mit Chart.", "🎚️ Hebel bis 200× bei Bitunix: Der Regler im Hebel-Rechner geht bei Bitunix jetzt bis zum Höchsthebel des Coins – BTC und ETH bis 200×, SOL und XRP bis 100×. Gerechnet wird mit der Wartungsmarge des Coins, z. B. 0,3 % bei BTC."],
   "0.120": ["📊 Quartalszahlen mit „Haar in der Suppe“: Nach den Zahlen zeigt die Karte im Kalender sofort, was nicht gut war – Erwartung verfehlt, Umsatz oder Gewinn unter Vorjahr, negativer freier Cashflow, gesenkte Schätzungen. Darunter der Ausblick der Analysten für die nächsten Quartale und Geschäftsjahre.", "⏰ Warnung vor Quartalszahlen: Meldet ein Wert aus deinem Bestand in den nächsten 7 Tagen Zahlen, steht das oben auf der Übersicht. Hebelprodukte stehen zuerst – mit dem Abstand zum Knock-out."],
   "0.119": ["📷 Trade als Bild teilen: Das Bild zeigt jetzt Gewinn/Verlust in %, Ø Einstand und Break-even mit Währung, Preisachse, Datum am Kauf- und Verkaufspfeil, die letzten Käufe und Verkäufe mit Kurs, Hoch und Tief, Zeitraum, Kerzenart, Stand und Quelle. Stückzahlen und Beträge stehen nicht drin, und „Beträge aus“ gilt auch im Bild.", "🐞 Fehlerprotokoll: Beim Einschalten eines Alarms erscheint kein Fehler mehr, solange Android noch nach der Erlaubnis fragt. Auch beim Einlesen von Screenshots steht kein falscher Fehler (DK-99) mehr im Protokoll. Hinweise wie „Die PINs sind nicht gleich“ zählen nicht mehr als technischer Fehler."],
   "0.117": ["📸 Screenshot einer Bestandsübersicht importierbar – für alle Broker und Depot-Arten (Kraken, Scalable, Trade Republic, comdirect, Smartbroker+, Bitvavo …), offline per Texterkennung: Die App liest je Wert Stückzahl, Wert und Kaufkurs, Einstand oder Gewinn/Verlust, rechnet daraus den Einstand und übernimmt das Euro-Guthaben. Übernommen werden nur Werte, die noch nicht im Depot sind."],
@@ -4443,6 +4469,7 @@ const versionZahl = (v) => String(v).split(".").map((x) => +x || 0).reduce((a, x
 // 0.113 (Wunsch Team 13.12.2026): nur die großen Punkte der AKTUELLEN Version, alle Details auf der Webseite.
 // Kurzfassung je Version in WAS_NEU_KURZ (ohne Eintrag: die Punkte aus WAS_NEU). Ältere Versionen werden nicht mehr gestapelt.
 const WAS_NEU_KURZ = {
+  "0.121": ["🛑 Gesamtrisiko: was weg ist, wenn alle Stops greifen", "📐 Unterstützung, Widerstand, Doppel-Top und Doppel-Boden automatisch im Chart", "💥 Liquidationszonen je Hebel im Rechner", "🎚️ Hebel bis 200× bei Bitunix"],
   "0.120": ["📊 Quartalszahlen: „Haar in der Suppe“ und Ausblick der Analysten auf einen Blick", "⏰ Warnung, wenn ein Wert im Bestand bald Zahlen meldet – Hebelprodukte zuerst"],
   "0.119": ["📷 Trade als Bild: mit Gewinn/Verlust in %, Preisachse, Kaufdaten, Stand und Quelle", "🐞 Kein falscher Fehlercode mehr beim Einschalten von Alarmen"],
   "0.117": ["📸 Bestands-Screenshot importierbar – alle Broker, offline"],
@@ -5542,6 +5569,7 @@ function tradeSvg(x, id, bild = false) {
     ${bild && !zu ? tradeStufen(lo0, hi0).map((v) => `<line x1="0" x2="${PW}" y1="${y(v)}" y2="${y(v)}" stroke="var(--leise)" stroke-width=".5" opacity=".35"/>`).join("") : ""}
     ${linien.map((l) => `<line x1="0" x2="${PW}" y1="${y(l.v)}" y2="${y(l.v)}" stroke="${l.f}" stroke-width="1.3" ${l.strich ? 'stroke-dasharray="4 3"' : ""}/>`).join("")}
     ${verlauf}
+    ${chartZonenAn() && n > 1 ? kerzenMarkenSvg(kerzenMarken(pk, jetzt), { x: xi, y, x0: 0, x1: PW, lo, hi: lo + sp, kurs: z, fs: bild ? 8.5 : 8 }) : ""}
     ${marken.filter((m) => m.v > 0).map((m) => { const cx = +(n > 1 ? xTag(m.tag) : PW / 2), cy = +y(m.v);
       return m.kauf ? `<path class="trademarke-kauf" d="M${cx - 5},${cy + 8} L${cx + 5},${cy + 8} L${cx},${cy} Z" fill="var(--plus)" stroke="var(--grund, #000)" stroke-width=".7"/>` : `<path class="trademarke-verkauf" d="M${cx - 5},${cy - 8} L${cx + 5},${cy - 8} L${cx},${cy} Z" fill="var(--minus)" stroke="var(--grund, #000)" stroke-width=".7"/>`; }).join("")}
     ${bild && !zu ? tradeStufen(lo0, hi0).map((v) => `<text class="preisachse" x="2" y="${(+y(v) - 2).toFixed(1)}" font-size="8.5" fill="var(--leise)" stroke="var(--grund)" stroke-width="2" paint-order="stroke">${tradeKursText(v, "", true)}</text>`).join("") : ""}
@@ -5692,14 +5720,14 @@ function tradeChartKarte(p, i, id) {
   const tg = t ? bei(t.kurs) : null;
   return `<h2>📍 Mein Trade</h2>
     <section class="karte" id="trade-karte">
-      ${chartModellKnoepfe()}
+      ${chartModellKnoepfe()}${chartZonenKnopf()}
       <div class="reiter zeitraum trade-kerzen" style="margin:0 0 4px">⏱️ ${Object.entries(TRADE_KERZEN).map(([k, [t]]) => `<button type="button" data-trade-k="${k}" data-trade-id="${esc(id)}" class="${kerze === k ? "aktiv" : ""}">${t}</button>`).join("")}</div>
       <div class="reiter zeitraum" style="margin:0 0 6px">${(intra ? TRADE_KERZEN[kerze][3] : TRADE_ZEITRAEUME).map((k) => `<button type="button" data-trade-z="${k}" data-trade-id="${esc(id)}" class="${z === k ? "aktiv" : ""}">${tradeZLabel(k)}</button>`).join("")}</div>
       ${svg || `<p class="klein">${!q.ticker ? (q.basis ? "Für den Chart fehlt der Basiswert – unten bei „🎯 Hebelprodukt“ „Daten holen“ tippen." : "Noch keine Kurse – „Kurse & Daten aktualisieren“.")
         : intra && fehlt ? "Kerzen konnten nicht geladen werden (keine Verbindung?). Neuer Versuch in 30 Sekunden oder „🔄 Neu laden“."
         : intra && r.leer ? "Für diesen Zeitraum liefert die Kursquelle keine Kerzen. 15-Min.-Kerzen gibt es nur für die letzten 60 Tage, Stundenkerzen für etwa 2 Jahre."
         : intra && !APP ? "Kerzen gibt es nur in der App mit Internet." : q.basis || intra ? "Kerzen werden geladen …" : "Noch keine Kurse – „Kurse & Daten aktualisieren“."}</p>`}
-      ${svg ? `<p class="klein" style="margin:2px 0 0"><span>${q.basis ? "Basiswert" : "Kurs"}</span>${chartModell() === "linie" ? " · <span>📈 Linie aus den Schlusskursen</span>" : ""}${ui.tradeStand?.[key] ? ` · <span>Stand ${chartUhr(ui.tradeStand[key])}</span>` : ""} · <span>${tradeKerzenArt(x)}</span>${nNacht ? ` · <span>hohl = Nachtsitzung Nasdaq (ohne Volumen)</span>` : ""} · <span>▲ Kauf · ▼ Verkauf · Linie antippen = eigene Marke</span></p>` : ""}
+      ${svg ? `<p class="klein" style="margin:2px 0 0"><span>${q.basis ? "Basiswert" : "Kurs"}</span>${chartModell() === "linie" ? " · <span>📈 Linie aus den Schlusskursen</span>" : ""}${ui.tradeStand?.[key] ? ` · <span>Stand ${chartUhr(ui.tradeStand[key])}</span>` : ""} · <span>${tradeKerzenArt(x)}</span>${nNacht ? ` · <span>hohl = Nachtsitzung Nasdaq (ohne Volumen)</span>` : ""} · <span>▲ Kauf · ▼ Verkauf · Linie antippen = eigene Marke</span></p>${kerzenMarkenText(kerzenMarken(x.pk, jetzt), x.pk, kz)}` : ""}
       ${(q.basis ? nasdaqSymbol({ art: "Aktie" }, q.ticker) : nasdaqSymbol(i, q.ticker) || (i.usTicker && nasdaqSymbol(i, i.usTicker))) ? usZeitenZeile() : ""}
       ${fehlt ? `<p class="klein" style="margin:4px 0 0">${intra ? "" : "<span>Tageskerzen konnten nicht geladen werden – gezeigt werden gespeicherte Kurse.</span> "}<button class="knopf klein" type="button" data-trade-neu="${esc(key)}">🔄 Neu laden</button></p>` : ""}
       <div class="kennzahlen">
@@ -5724,6 +5752,157 @@ function tradeChartKarte(p, i, id) {
       <p class="klein" style="margin:4px 0 0">Nur deine eigenen Marken, keine Prognose, keine Anlageberatung.</p>
     </section>`;
 }
+// ------------------------------------------------------------ 0.121 (HA-Wünsche): automatische Linien, Doppel-Top/-Boden, Liquidationszonen, Gesamtrisiko
+// Linien: Wendepunkte der gezeigten Kerzen (höchstes Hoch / tiefstes Tief in ihrer Umgebung). Liegen mindestens zwei nah beieinander
+// (Abstand nach der üblichen Kerzengröße), bilden sie eine Zone. Gezeigt werden höchstens zwei unter und zwei über dem Kurs. Keine Prognose.
+const chartZonenAn = () => S.einstellungen?.chartZonen !== false;
+const chartZonenKnopf = () => `<div class="reiter zeitraum" style="margin:0 0 4px"><button type="button" data-chart-zonen="1" class="${chartZonenAn() ? "aktiv" : ""}" aria-pressed="${chartZonenAn()}">📐 Linien &amp; Muster</button></div>`;
+function kerzenMarken(P, kurs) {
+  const n = P?.length || 0; if (n < 25) return null;
+  const c = P.map((p) => +p[1]), h = P.map((p) => p[3] > 0 ? +p[3] : +p[1]), l = P.map((p) => p[4] > 0 ? +p[4] : +p[1]);
+  if (c.some((v) => !(v > 0))) return null;
+  const jetzt = kurs > 0 ? +kurs : c[n - 1];
+  let sp = 0; for (let k = 1; k < n; k++) sp += Math.max(h[k], c[k - 1]) - Math.min(l[k], c[k - 1]);
+  sp /= n - 1; if (!(sp > 0)) return null;
+  const w = Math.min(5, Math.max(2, Math.round(n / 40)));
+  const wende = (a) => { const aus = []; for (let k = w; k < n - w; k++) { let ok = true; for (let j = k - w; j <= k + w && ok; j++) if (j !== k && (a[j] > a[k] || (j < k && a[j] === a[k]))) ok = false; if (ok) aus.push(k); } return aus; };
+  const hi = wende(h), lo = wende(l.map((v) => -v)), tol = Math.min(Math.max(0.75 * sp, 0.003 * jetzt), 0.03 * jetzt), zonen = [];
+  for (const v of [...hi.map((k) => h[k]), ...lo.map((k) => l[k])].sort((a, b) => a - b)) {
+    const z = zonen.at(-1);
+    if (z && v - z.mittel <= tol) { z.werte.push(v); z.mittel = z.werte.reduce((a, b) => a + b, 0) / z.werte.length; } else zonen.push({ werte: [v], mittel: v });
+  }
+  const gut = zonen.filter((z) => z.werte.length >= 2).map((z) => ({ kurs: z.mittel, von: z.werte[0], bis: z.werte.at(-1), mal: z.werte.length }));
+  return { unter: gut.filter((z) => z.kurs < jetzt).sort((a, b) => b.kurs - a.kurs).slice(0, 2), ueber: gut.filter((z) => z.kurs >= jetzt).sort((a, b) => a.kurs - b.kurs).slice(0, 2),
+    muster: [doppelMuster(h, l, c, hi, sp, 1), doppelMuster(l.map((v) => -v), h.map((v) => -v), c.map((v) => -v), lo, sp, -1)].filter(Boolean).sort((a, b) => b.b - a.b)[0] || null };
+}
+/** Doppel-Top (vz 1) bzw. gespiegelt Doppel-Boden (vz -1): zwei fast gleich hohe Hochs, deutliches Tal dazwischen, vorher Anstieg von unten,
+ *  danach kein neues Hoch. Bestätigt erst, wenn eine Kerze unter der Nackenlinie (= Tal) schließt. */
+function doppelMuster(h, l, c, hochs, sp, vz) {
+  const n = h.length, abst = Math.max(5, Math.round(n * 0.06)), max = (a, v, b) => { let m = -Infinity; for (let k = v; k < b; k++) if (a[k] > m) m = a[k]; return m; };
+  for (let y = hochs.length - 1; y > 0; y--) {
+    const b = hochs[y]; if (b < n * 0.5) break;
+    let best = null;
+    for (let x = y - 1; x >= 0; x--) {
+      const a = hochs[x]; if (b - a < abst) continue;
+      const top = Math.max(h[a], h[b]), diff = Math.abs(h[a] - h[b]); if (diff > 0.8 * sp) continue;
+      if (max(h, a + 1, b) > top || max(h, b + 1, n) > top + 0.4 * sp) continue;
+      let t = a + 1; for (let k = a + 1; k < b; k++) if (l[k] < l[t]) t = k;
+      const tiefe = Math.min(h[a], h[b]) - l[t]; if (tiefe < 3 * sp || tiefe < 4 * diff) continue;
+      let vor = Infinity; for (let k = Math.max(0, a - (b - a)); k < a; k++) if (l[k] < vor) vor = l[k];
+      if (!(vor <= l[t] + 0.25 * tiefe)) continue;
+      if (!best || tiefe > best.tiefe) best = { art: vz > 0 ? "top" : "boden", a, b, t, ka: h[a] * vz, kb: h[b] * vz, nacken: l[t] * vz, tiefe, bestaetigt: c.slice(b + 1).some((v) => v < l[t]), zurueck: c[n - 1] >= l[t] };
+    }
+    if (best) return best;
+  }
+  return null;
+}
+/** Zeichnet Zonen und Muster in einen Chart: o = { x(i), y(v), x0, x1, lo, hi, kurs(v), fs, nach(index im Chart) } */
+function kerzenMarkenSvg(m, o) {
+  if (!m) return "";
+  const drin = (v) => v >= o.lo && v <= o.hi, schrift = (x, y, t, f, a = "end") => `<text x="${(+x).toFixed(1)}" y="${(+y).toFixed(1)}" font-size="${o.fs || 7.5}" fill="${f}" text-anchor="${a}" stroke="var(--grund)" stroke-width="2" paint-order="stroke">${t}</text>`;
+  const zone = (z, f, k) => { if (!drin(z.kurs)) return "";
+    const y1 = +o.y(Math.min(z.bis, o.hi)), y2 = +o.y(Math.max(z.von, o.lo)), hoehe = Math.max(2, y2 - y1), ym = +o.y(z.kurs);
+    return `<g class="auto-zone" data-kurs="${rund(z.kurs, 6)}"><rect x="${o.x0}" width="${(o.x1 - o.x0).toFixed(1)}" y="${((y1 + y2 - hoehe) / 2).toFixed(1)}" height="${hoehe.toFixed(1)}" fill="${f}" opacity=".16"/><line x1="${o.x0}" x2="${o.x1}" y1="${ym.toFixed(1)}" y2="${ym.toFixed(1)}" stroke="${f}" stroke-width=".9" stroke-dasharray="6 3" opacity=".8"/>${schrift(o.x1 - 4, ym - 2.5, `${k} ${o.kurs(z.kurs)}`, f)}</g>`; };
+  const u = m.muster, f = u && (u.art === "top" ? "var(--minus)" : "var(--plus)"), vz = u?.art === "top" ? -1 : 1;
+  const bild = u && [u.ka, u.kb, u.nacken].every(drin) ? `<g class="auto-muster" data-art="${u.art}"><polyline points="${[[u.a, u.ka], [u.t, u.nacken], [u.b, u.kb]].map(([i, v]) => `${(+o.x(i)).toFixed(1)},${(+o.y(v)).toFixed(1)}`).join(" ")}" fill="none" stroke="${f}" stroke-width="1.5" opacity=".9"/>
+    <line x1="${(+o.x(u.a)).toFixed(1)}" x2="${o.x1}" y1="${(+o.y(u.nacken)).toFixed(1)}" y2="${(+o.y(u.nacken)).toFixed(1)}" stroke="${f}" stroke-width="1" stroke-dasharray="2 2"/>
+    ${[[u.a, u.ka, 1], [u.b, u.kb, 2]].map(([i, v, k]) => `<circle cx="${(+o.x(i)).toFixed(1)}" cy="${(+o.y(v)).toFixed(1)}" r="2.6" fill="${f}"/>${schrift(o.x(i), +o.y(v) + (vz < 0 ? -5 : 11), k, f, "middle")}`).join("")}</g>` : "";
+  return m.unter.map((z) => zone(z, "var(--plus)", "U")).join("") + m.ueber.map((z) => zone(z, "var(--minus)", "W")).join("") + bild;
+}
+/** Text unter dem Chart – P für die Daten der beiden Wendepunkte. */
+function kerzenMarkenText(m, P, kz) {
+  if (!chartZonenAn()) return "";
+  if (!m) return `<p class="klein auto-text" style="margin:4px 0 0">📐 Für automatische Linien braucht es mindestens 25 Kerzen.</p>`;
+  const z = (w, l) => l.map((x) => `<span>${w}</span> <b>${kz(x.kurs)}</b> <span>(${x.mal}× berührt)</span>`), alle = [...z("Widerstand", [...m.ueber].reverse()), ...z("Unterstützung", m.unter)], u = m.muster;
+  const tag = (i) => hebelTagKurz(P[i][0]).slice(0, 6);
+  return `<div class="klein auto-text" style="margin:4px 0 0">${alle.length ? alle.join(" · ") : "<span>📐 Keine Zone mit mindestens zwei Berührungen in diesem Zeitraum.</span>"}
+    ${u ? `<br><b>${u.art === "top" ? "Doppel-Top" : "Doppel-Boden"}</b> <span>${u.bestaetigt ? "bestätigt" : "möglich, noch nicht bestätigt"}</span> <span>(${tag(u.a)} und ${tag(u.b)})</span> ${u.bestaetigt && u.zurueck ? `· <span class="warn-t">${u.art === "top" ? "Kurs ist aber wieder über der Nackenlinie" : "Kurs ist aber wieder unter der Nackenlinie"}</span> ` : ""}· <span>Nackenlinie</span> <b>${kz(u.nacken)}</b> · <span>${u.bestaetigt ? (u.art === "top" ? "eine Kerze hat darunter geschlossen" : "eine Kerze hat darüber geschlossen") : (u.art === "top" ? "erst ein Schlusskurs darunter bestätigt es" : "erst ein Schlusskurs darüber bestätigt es")}</span>` : ""}
+    <br><span>📐 Automatisch aus den gezeigten Kerzen gerechnet (U = Unterstützung, W = Widerstand). Keine Prognose.</span></div>`;
+}
+document.addEventListener("click", (ev) => {
+  if (ev.target.closest?.("[data-chart-zonen]")) { const an = !chartZonenAn(); (S.einstellungen ||= {}).chartZonen = an; sichern(); notizEntwurfMerken(); return zeichnen(); }
+  const k = ev.target.closest?.("[data-hebel-kerze]");
+  if (k) { const r = hebelChartZiel(k.dataset.zeitraumZiel); r.kerze = k.dataset.hebelKerze; notizEntwurfMerken(); return zeichnen(); }
+  if (ev.target.closest?.("[data-liq-chart]")) { const r = ui.rechner ||= {}; r.liqChart = !r.liqChart; return zeichnen(); }
+});
+/** Offene Notiz: Getipptes behalten, wenn der Chart neu gezeichnet wird. */
+function notizEntwurfMerken() {
+  const f = document.querySelector("#notiz-form"); if (!f || !ui.notiz) return;
+  ui.notiz.entwurf = { ...(ui.notiz.entwurf || {}), titel: f.elements.titel?.value, text: f.elements.text?.value };
+}
+/** Wohin gehört die Zeitraum-/Kerzen-Wahl: Hebel-Rechner, Positionsgröße oder nur die Ansicht einer Notiz (die Notiz selbst bleibt unverändert). */
+function hebelChartZiel(ziel) { return ziel === "posgr" ? (ui.posgr ||= {}) : ziel === "notiz" ? (ui.notizChart ||= {}) : (ui.rechner ||= {}); }
+const notizRechner = (n) => ({ ...n.rechner, ...(ui.notizChart && ui.notizChartId === (n.id || "neu") ? ui.notizChart : (ui.notizChartId = n.id || "neu", ui.notizChart = {})) });
+
+// ---- Liquidationszonen: wo würden Perps liquidiert, die JETZT mit dem Hebel H eröffnet werden? Gleiche Formel wie der Knock-out im Rechner.
+function hebelLiquidation(E, H, m, f, long) { const d = (1 / H - 2 * f - m) / (long ? 1 - f - m : 1 + f + m); return d > 0 ? E * (long ? 1 - d : 1 + d) : null; }
+const LIQ_HEBEL = [3, 5, 10, 20, 25, 40, 50, 75, 100, 200];
+function liqZonen(x, r) {
+  const br = hebelBroker(r);
+  if (!x || x.nurKurs || x.option || x.spot || x.produkt || !/^Perp|^Eigene/.test(br.name)) return null;
+  const j = hebelJetzt(r), E = j > 0 ? j : x.E, max = br.max || x.hl?.max || (br.key === "bitunix" ? 200 : 100), m = x.wartung / 100, f = x.gebuehr / 100;
+  const zeilen = LIQ_HEBEL.filter((H) => H <= max).map((H) => ({ H, long: hebelLiquidation(E, H, m, f, true), short: hebelLiquidation(E, H, m, f, false) })).filter((z) => z.long > 0 && z.short > 0);
+  return zeilen.length ? { E, zeilen, jetzt: j > 0 } : null;
+}
+function liqKarte(x, r) {
+  const l = liqZonen(x, r); if (!l) return "";
+  const z = (v) => `${hebelKurzV(v)}<br><small>${pct((v / l.E - 1) * 100)}</small>`;
+  return `<details class="legende liq-karte" style="max-height:none" ${r.liqChart ? "open" : ""}><summary>💥 Liquidationszonen je Hebel</summary>
+    <p class="klein" style="margin:4px 0"><span>${l.jetzt ? "Gerechnet ab dem Kurs jetzt:" : "Gerechnet ab deinem Einstieg:"}</span> <b>${hebelKurzV(l.E)}</b></p>
+    <table class="tabelle"><tr><th>Hebel</th><th>Long weg bei</th><th>Short weg bei</th></tr>${l.zeilen.map((q) => `<tr><td>${q.H}×</td><td class="minus-t">${z(q.long)}</td><td class="plus-t">${z(q.short)}</td></tr>`).join("")}</table>
+    <button class="knopf klein" type="button" data-liq-chart="1">${r.liqChart ? "Im Chart ausblenden" : "Im Chart einzeichnen"}</button>
+    <p class="klein" style="margin:4px 0 0">So weit muss der Kurs laufen, bis eine jetzt eröffnete Position mit diesem Hebel liquidiert wird – mit Wartungsmarge und Gebühr wie oben. Das sind gerechnete Zonen, keine echten Positionen anderer Händler. Keine Anlageberatung.</p></details>`;
+}
+function liqSvg(x, r, o) {
+  const l = r.liqChart && liqZonen(x, r); if (!l) return "";
+  const aus = []; let y1 = [];
+  for (const q of l.zeilen.slice().reverse()) for (const [v, t, f] of [[q.long, "L", "var(--minus)"], [q.short, "S", "var(--plus)"]]) {
+    if (v < o.lo || v > o.hi) continue; const yy = +o.y(v), platz = y1.every((a) => Math.abs(a - yy) >= 8); if (platz) y1.push(yy);
+    aus.push(`<g class="liq-linie"><line x1="${o.x0}" x2="${o.x1}" y1="${yy.toFixed(1)}" y2="${yy.toFixed(1)}" stroke="${f}" stroke-width=".9" stroke-dasharray="1 3"/>${platz ? `<text x="${o.x0 + 3}" y="${(yy - 2).toFixed(1)}" font-size="7.5" fill="${f}" stroke="var(--grund)" stroke-width="2" paint-order="stroke">💥 ${q.H}× ${t}</text>` : ""}</g>`);
+  }
+  return aus.join("");
+}
+
+// ---- Gesamtrisiko: was ist weg, wenn alle gesetzten Stops („📍 Mein Trade“ → Stop) greifen? Ab dem heutigen Wert, mit Verkaufsgebühr.
+function gesamtRisiko(ids) {
+  const z = [], vorher = D; let depot = 0;
+  try {
+    for (const did of ids) {
+      D = S.depots[did]; if (!D) continue;
+      const { liste, summe } = positionen(); depot += summe;
+      for (const p of liste) {
+        const i = p.inst, hebel = istHebelBestand(i), short = hebel && i.derivat?.richtung === "short", e = { id: p.id, did, name: p.name, depot: D.name, wert: p.wert, einstand: p.einstand };
+        const st = i.ohneStueck ? [] : (i.ausstieg || []).filter((a) => a.art === "stop" && a.kurs > 0).map((a) => +a.kurs);
+        const stop = st.length ? (short ? Math.min(...st) : Math.max(...st)) : null, g = stop ? tradeBeiKurs(p, i, stop) : null, j = stop ? tradeJetzt(p, i) : null;
+        if (g) { const durch = j > 0 && (short ? j >= stop : j <= stop);
+          z.push({ ...e, art: "stop", stop, einheit: tradeQuelle(i).einheit, durch, ko: !!g.ko, verlust: durch ? 0 : Math.max(0, p.wert - g.wert), gv: durch ? p.gv : g.gv }); }
+        else z.push({ ...e, art: hebel ? "hebel" : "ohne", verlust: hebel ? p.wert : null });
+      }
+    }
+  } finally { D = vorher; }
+  const su = (l, k) => l.reduce((a, x) => a + (x[k] || 0), 0), nur = (a) => z.filter((x) => x.art === a).sort((x, y) => (y.verlust ?? y.wert) - (x.verlust ?? x.wert));
+  const stop = nur("stop"), hebel = nur("hebel"), ohne = nur("ohne");
+  return { depot, stop, hebel, ohne, vStop: su(stop, "verlust"), gvStop: su(stop, "gv"), vHebel: su(hebel, "verlust"), wOhne: su(ohne, "wert") };
+}
+function gesamtRisikoKarte(ids) {
+  const g = gesamtRisiko(ids); if (!(g.depot > 0)) return "";
+  const p = (v) => ant(v / g.depot * 100), anz = (l) => anzahl(l.length, "Position", "Positionen");
+  const name = (x) => `<button type="button" class="knopf klein" data-position="${esc(x.id)}" data-kein-tr style="text-align:left;white-space:normal">${esc(x.name)} ›</button>`;
+  const offen = [...g.hebel, ...g.ohne].slice(0, 8);
+  return `<h2>🛑 Gesamtrisiko</h2><section class="karte gesamt-risiko">
+    ${g.stop.length ? `<p style="margin:0"><span>Wenn alle deine Stops greifen, verlierst du ab heute:</span><br><b class="minus-t" style="font-size:22px">${eurVz(-g.vStop)}</b> <span>(${p(g.vStop)} vom Depotwert)</span></p>`
+      : `<p style="margin:0">Noch kein Stop gesetzt. Öffne eine Position, tippe bei „📍 Mein Trade“ in den Chart und wähle 🛑 Stop – dann steht hier, was du höchstens verlierst.</p>`}
+    <div class="kennzahlen">
+      ${g.stop.length ? `<div><small>Mit Stop</small><b>${anz(g.stop)}</b></div><div><small>Ergebnis gegen Einstand</small><b class="${vz(g.gvStop)}-t">${eurVz(g.gvStop)}</b><small>wenn alle Stops greifen</small></div>` : ""}
+      ${g.hebel.length ? `<div><small>Hebelprodukte ohne Stop</small><b class="minus-t">${eurVz(-g.vHebel)}</b><small>${p(g.vHebel)}</small><small>Totalverlust möglich</small></div>` : ""}
+      ${g.ohne.length ? `<div><small>Ohne Stop</small><b>${eur(g.wOhne, true)}</b><small>${p(g.wOhne)}</small><small>Risiko nicht begrenzt</small></div>` : ""}
+    </div>
+    ${g.stop.length ? `<table class="tabelle" style="margin-top:8px"><tr><th>Position</th><th>Stop</th><th>Verlust</th></tr>${g.stop.map((x) => `<tr><td>${name(x)}</td><td>${verstecktAuch("kurse") ? "•••" : fZahl.format(rund(x.stop, x.stop >= 100 ? 2 : 4)) + (x.einheit ? " " + esc(x.einheit) : "")}${x.durch ? `<br><small class="warn-t">⚠ Kurs ist schon durch</small>` : x.ko ? `<br><small class="minus-t">💥 hinter dem Knock-out</small>` : ""}</td><td class="${x.verlust > 0 ? "minus-t" : ""}">${x.durch ? "–" : eurVz(-x.verlust)}${x.durch ? "" : `<br><small>${p(x.verlust)}</small>`}</td></tr>`).join("")}</table>` : ""}
+    ${offen.length ? `<details class="legende" style="margin-top:8px;max-height:none"><summary>Positionen ohne Stop</summary><div class="knoepfe" style="flex-wrap:wrap">${offen.map(name).join("")}</div>${g.hebel.length + g.ohne.length > 8 ? `<p class="klein">Gezeigt sind die 8 größten.</p>` : ""}</details>` : ""}
+    <p class="klein" style="margin:8px 0 0">Gerechnet vom heutigen Wert bis zum Stop, mit deiner Verkaufsgebühr. Bei mehreren Stops zählt der, der zuerst erreicht wird. Der Stop gilt hier für die ganze Position. Die Stops sind deine Marken in der App, keine Order beim Broker. Bei Kurslücken kann der Verlust größer sein.</p>
+  </section>`;
+}
+
 const datumKurz = (iso) => iso && iso.length >= 10 ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}` : "";
 function tradeInstrument(id) { return D.instrumente[id] || null; }
 function tradePosition(id) { return positionen().liste.find((x) => x.id === id) || null; }

@@ -2,6 +2,13 @@
 
 All versions are **alpha** (test phase). Newest first.
 
+## 0.121 – 16 Dec 2026 – Total risk, automatic lines, liquidation zones
+- 🛑 Total risk on the overview: what you lose if all your stops are hit – in euros and in % of the portfolio value. Also per position, which leveraged products have no stop and how much money has no stop at all. You set the stop in “📍 My trade” as before.
+- 📐 Lines and patterns in the chart: the app draws support, resistance, double tops and double bottoms automatically – in “📍 My trade”, in the leverage calculator and in notes. Tap “Lines & patterns” to hide them. Calculated only from the candles shown, not a forecast.
+- 💥 Liquidation zones in the leverage calculator: for perps, a table shows the price at which long and short positions are liquidated for each leverage. Optionally also as lines in the chart.
+- 🕯️ 15m, 1h, 4h and 1D candles now also in the leverage calculator and in notes with a chart.
+- 🎚️ Leverage up to 200× on Bitunix: for Bitunix, the slider in the leverage calculator now goes up to the coin’s maximum – BTC and ETH up to 200×, SOL and XRP up to 100×. The coin’s own maintenance margin is used, e.g. 0.3 % for BTC.
+
 ## 0.120 – 16 Dec 2026 – Quarterly results: the catch, outlook, warning
 - 📊 Quarterly results with “the catch”: after the results, the calendar card shows right away what was not good – missed estimate, revenue or profit below last year, negative free cash flow, lowered estimates. Below it: the analysts’ outlook for the next quarters and financial years.
 - ⏰ Earnings warning: if a holding reports within the next 7 days, it is shown at the top of the overview. Leveraged products come first – with the distance to the knock-out.

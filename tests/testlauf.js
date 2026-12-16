@@ -1663,6 +1663,72 @@ async function neu0103Test() {
 
 // 0.115 (Wunsch 13.12.2026): realisierte Verluste in der Kachel „Realisiert“ + Max. Drawdown unter dem Wertverlauf.
 // Sollwerte Drawdown: Python/Decimal (Testreihe erfunden, nur Rechenprüfung): ddP 0,2 · ddE 220. Verluste: aus den Testdateien unabhängig nachgerechnet.
+// 0.121: Gesamtrisiko, automatische Linien, Doppel-Top/-Boden, Liquidationszonen, Kerzen-Leiste im Hebel-Rechner und in Notizen.
+// Sollwerte (Python/Decimal): 1200−10·110·0,99 = 111 · 250−100·1,5·0,99 = 101,5 · zusammen 212,5 = 13,955 % von 1522,75 · gegen Einstand 89−51,5 = 37,5
+// Liquidation BTC 50.000, 10×, 1,25 % + 0,045 %: Long 45.613,19 · Short 54.274,64
+async function neu0121Test() {
+  const f = [], pruefe = (ok, t) => { if (!ok) f.push(t); }, nah = (a, b, e = 0.01) => Math.abs(a - b) < e;
+  localStorage.clear(); S = leererGesamtstand(); S.einstellungen.einfuehrung = 99; S.einstellungen.nachkaufGebuehr = "1"; oeffnen("d1"); ui.einfuehrung = null; ui.verdeckt = false;
+  const der = (richtung, k) => ({ richtung, basispreis: k, ko: k, basisKurs: 125, fx: 1, bv: 0.1, basisTicker: "TUND", basisWaehrung: "USD" });
+  D.instrumente = { A: { name: "Test Alpha", art: "Aktie", kurs: 120, ausstieg: [{ id: "1", art: "stop", kurs: 90 }, { id: "2", art: "stop", kurs: 110 }, { id: "3", art: "ziel", kurs: 150 }] },
+    S: { name: "Test Short", art: "Knock-out", kurs: 2.5, derivat: der("short", 150), ausstieg: [{ id: "4", art: "stop", kurs: 140 }, { id: "5", art: "stop", kurs: 135 }] },
+    L: { name: "Test Long", art: "Knock-out", kurs: 4.55, derivat: der("long", 100) }, N: { name: "Test Ohne", art: "Aktie", kurs: 10 } };
+  D.buchungen = [["A", 10, 100], ["S", 100, 2], ["L", 5, 4], ["N", 5, 8]].map(([i, st, k], n) => ({ nr: n + 1, typ: "kauf", datum: "2026-08-03", instrument: i, konto: "K", stueck: st, kurs: k, gebuehr: 0 }));
+  let g = gesamtRisiko([S.aktiv]);
+  pruefe(nah(g.depot, 1522.75) && nah(g.vStop, 212.5) && nah(g.gvStop, 37.5) && nah(g.vHebel, 22.75) && nah(g.wOhne, 50), "Gesamtrisiko: " + JSON.stringify([g.depot, g.vStop, g.gvStop, g.vHebel, g.wOhne]));
+  pruefe(g.stop.map((x) => x.stop).join() === "110,135", "Stop-Auswahl: " + g.stop.map((x) => x.stop).join());
+  ui.detail = null; ui.formular = null; ui.seite = "uebersicht"; zeichnen();
+  let k = document.querySelector("#inhalt .gesamt-risiko"); pruefe(k && /212,50/.test(k.textContent) && /13,9[56]\s%/.test(k.textContent) && k.querySelectorAll("[data-position]").length === 4, "Risikokarte: " + k?.textContent);
+  D.instrumente.A.ausstieg = [{ id: "1", art: "stop", kurs: 125 }]; D.instrumente.S.ausstieg = [{ id: "4", art: "stop", kurs: 155 }]; g = gesamtRisiko([S.aktiv]);
+  pruefe(g.stop.find((x) => x.id === "A").durch && g.stop.find((x) => x.id === "A").verlust === 0 && g.stop.find((x) => x.id === "S").ko && nah(g.vStop, 250), "Stop durch / hinter KO: " + JSON.stringify(g.stop));
+  ui.verdeckt = true; zeichnen(); k = document.querySelector("#inhalt .gesamt-risiko"); pruefe(k && !/250,00|1\.200/.test(k.textContent), "Beträge aus: " + k?.textContent); ui.verdeckt = false;
+  D.instrumente.A.ausstieg = []; D.instrumente.S.ausstieg = []; zeichnen(); pruefe(/Noch kein Stop gesetzt/.test(document.querySelector("#inhalt .gesamt-risiko")?.textContent || ""), "Karte ohne Stops");
+  // Kerzen aus Eckpunkten: je Schritt eine Kerze, Docht ±0,5
+  const bau = (ecken) => { const aus = []; let t = Date.parse("2026-06-01"); for (let e = 1; e < ecken.length; e++) { const [a, b] = [ecken[e - 1], ecken[e]]; for (let s = 0; s < 10; s++) { const o = a + (b - a) * s / 10, c = a + (b - a) * (s + 1) / 10; aus.push([new Date(t).toISOString().slice(0, 10), c, o, Math.max(o, c) + 0.5, Math.min(o, c) - 0.5, 100]); t += 864e5; } } return aus; };
+  const top = bau([100, 120, 110, 120, 112]), topJa = bau([100, 120, 110, 120, 106]), boden = bau([120, 100, 110, 100, 114]), gerade = bau([100, 110, 120, 130, 140]), neu = bau([100, 120, 110, 120, 116, 128]);
+  const m = kerzenMarken(top); pruefe(m?.muster?.art === "top" && !m.muster.bestaetigt && nah(m.muster.ka, 120.5) && nah(m.muster.nacken, 109.5), "Doppel-Top: " + JSON.stringify(m?.muster));
+  pruefe(m.ueber.length === 1 && m.ueber[0].mal === 2 && nah(m.ueber[0].kurs, 120.5), "Widerstand: " + JSON.stringify(m.ueber));
+  pruefe(kerzenMarken(topJa)?.muster?.bestaetigt === true, "Doppel-Top nicht bestätigt");
+  const wieder = bau([100, 120, 110, 120, 106, 114]), mw = kerzenMarken(wieder); pruefe(mw?.muster?.bestaetigt && mw.muster.zurueck && !kerzenMarken(topJa).muster.zurueck, "zurück über der Nackenlinie: " + JSON.stringify(mw?.muster));
+  const mb = kerzenMarken(boden); pruefe(mb?.muster?.art === "boden" && mb.muster.bestaetigt && nah(mb.muster.nacken, 110.5) && nah(mb.muster.kb, 99.5) && mb.unter.some((z) => nah(z.kurs, 99.5)), "Doppel-Boden: " + JSON.stringify(mb));
+  pruefe(kerzenMarken(gerade)?.muster === null && !kerzenMarken(gerade).unter.length, "Muster ohne Grund"); pruefe(kerzenMarken(neu)?.muster === null, "neues Hoch muss Doppel-Top aufheben"); pruefe(kerzenMarken(top.slice(0, 20)) === null, "zu wenige Kerzen");
+  // Hebel-Rechner: Zonen im Chart, Schalter, Liquidation
+  ui.seite = "rechner"; ui.rechnerOffen = true; ui.hebelVerlauf = { "BTC-USD|6m": top.map((p) => [p[0], ...p.slice(1, 5).map((v) => v * 400), 5]) }; ui.hebelStand = { "BTC-USD|6m": Date.now() };
+  ui.rechner = { broker: "hyperliquid", richtung: "long", einstieg: "50000", hebel: "10", einsatz: "100", basis: "frei", kursJetzt: 50000, basisFrei: { name: "Bitcoin USD", symbol: "BTC-USD", punkte: [["2026-06-01", 40000], ["2026-06-08", 41000]] } };
+  const box = document.createElement("div"), male = () => { box.innerHTML = hebelErgebnis(); return box; };
+  male(); pruefe(box.querySelectorAll(".auto-zone").length >= 1 && box.querySelector('.auto-muster[data-art="top"]') && /Doppel-Top/.test(box.textContent), "Rechner-Chart ohne Linien");
+  const x = hebelRechnen(ui.rechner), l = liqZonen(x, ui.rechner), z10 = l?.zeilen.find((q) => q.H === 10);
+  pruefe(l && l.zeilen.at(-1).H === 40 && nah(z10.long, 45613.19) && nah(z10.short, 54274.64) && nah(z10.long, x.ko, 1e-6), "Liquidation: " + JSON.stringify([l?.zeilen, x.ko]));
+  pruefe(!box.querySelector(".liq-linie"), "Liquidation ungefragt im Chart"); ui.rechner.liqChart = true; pruefe(male().querySelectorAll(".liq-linie").length >= 2, "Liquidationslinien fehlen");
+  pruefe(liqZonen(hebelRechnen({ ...ui.rechner, broker: "zertifikat" }), { ...ui.rechner, broker: "zertifikat" }) === null, "Liquidation beim Zertifikat");
+  // Bitunix bis 200× (Soll aus Python): BTC 200× long/short, SOL 100× long, je Einstieg 50.000
+  const bx = { ...ui.rechner, broker: "bitunix", hebel: "200", liqChart: false }, hb = hebelRechnen(bx), hs = hebelRechnen({ ...bx, richtung: "short" }), sol = { ...bx, hebel: "100", basisFrei: { ...bx.basisFrei, name: "Solana USD", symbol: "SOL-USD" } };
+  pruefe(nah(hb.ko, 49959.8555) && nah(hs.ko, 50039.8565) && !hb.hebelZuHoch, "Bitunix 200×: " + [hb.ko, hs.ko, hb.hebelZuHoch]);
+  pruefe(nah(hebelRechnen(sol).ko, 49808.9300) && hebelRechnen({ ...sol, hebel: "150" }).hebelZuHoch === 100, "Bitunix SOL: " + hebelRechnen(sol).ko);
+  pruefe(hebelReglerMax(bx) === 200 && hebelReglerMax(sol) === 100 && hebelReglerMax({ broker: "kraken" }) === 10 && liqZonen(hb, bx).zeilen.at(-1).H === 200, "Regler: " + [hebelReglerMax(bx), hebelReglerMax(sol)]);
+  const leerB = hebelRechnen({ broker: "bitunix", einstieg: "100", hebel: "200" }); pruefe(leerB.ko === 100 && nah(hebelRechnen({ ...bx, wartung: "0,1" }).wartung, 0.1), "Bitunix eigene Marge / ohne Coin: " + leerB.ko);
+  S.einstellungen.chartZonen = false; pruefe(!male().querySelector(".auto-zone,.auto-muster,.auto-text"), "Schalter aus wirkt nicht"); S.einstellungen.chartZonen = true;
+  // Kerzen-Leiste: 15m nimmt die letzten 120 Kerzen
+  const t0 = Math.floor(Date.now() / 1000) - 300 * 900; ui.tradeVerlauf = { "BTC-USD|1w|15m": Array.from({ length: 300 }, (_, n) => [new Date((t0 + n * 900) * 1000).toISOString().slice(0, 16), 50000 + n, 49999 + n, 50010 + n, 49990 + n, 1, 0]) }; ui.tradeStand = { "BTC-USD|1w|15m": Date.now() };
+  ui.rechner.kerze = "15m"; male(); const hk = hebelKurse(ui.rechner, hebelBasis(ui.rechner));
+  pruefe(hk.punkte.length === 120 && hk.punkte.at(-1)[1] === 50299 && /15-Min\.-Kerzen, 120 Kurse/.test(box.textContent) && box.querySelector(".hebelchart").dataset.kerzen === "1", "15m im Rechner: " + hk.punkte.length + " " + box.textContent.slice(0, 300));
+  pruefe(!APP || (box.querySelectorAll("[data-hebel-kerze]").length === 4 && !box.querySelector("[data-hebel-zeitraum]")), "Kerzen-Leiste im Rechner");
+  // Notiz: Wahl ändert nur die Ansicht, Getipptes bleibt
+  const r0 = { ...ui.rechner, kerze: "1d" }; delete r0.liqChart; S.notizen = [{ id: "n1", datum: new Date().toISOString(), titel: "T", text: "x", bezug: "", rechner: r0 }]; const vorher = JSON.stringify(S.notizen);
+  ui.seite = "notizen"; ui.notiz = { id: "n1" }; zeichnen(); const nf = document.querySelector("#notiz-form"); pruefe(nf?.querySelector(".hebelchart"), "Notiz ohne Chart");
+  if (APP && nf) { nf.elements.text.value = "getippt"; nf.querySelector('[data-hebel-kerze="15m"]').click(); const n2 = document.querySelector("#notiz-form");
+    pruefe(n2.elements.text.value === "getippt" && /15-Min\.-Kerzen/.test(n2.textContent) && JSON.stringify(S.notizen) === vorher, "Notiz-Kerzen: " + n2.elements.text.value); }
+  if (typeof trKern === "function") { ui.notiz = null; ui.rechner.kerze = "1d"; ui.rechner.liqChart = true; D.instrumente.A.ausstieg = [{ id: "1", art: "stop", kurs: 125 }]; D.instrumente.S.ausstieg = [{ id: "4", art: "stop", kurs: 155 }];
+    const sammeln = (h) => { const b = document.createElement("div"); b.innerHTML = h; const w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT), aus = []; while (w.nextNode()) { const n = w.currentNode, t = n.textContent.trim(); if (/[A-Za-zÄÖÜäöü]{3}/.test(t) && !n.parentElement.closest("[data-kein-tr]")) aus.push(t); } return aus; };
+    const P1 = kerzenMarken(top), P2 = kerzenMarken(topJa), P3 = kerzenMarken(boden), P4 = { ...P3, muster: { ...P3.muster, bestaetigt: false } };
+    ui.rechner = bx; const bt = [hebelRechner(), hebelErgebnis()]; ui.rechner = { ...sol, hebel: "150" }; bt.push(hebelErgebnis()); ui.rechner = { ...bx, basis: "", basisFrei: null, einstieg: "100" }; bt.push(hebelErgebnis()); ui.rechner = { ...bx, broker: "hyperliquid", liqChart: true };
+    const texte = [...bt, gesamtRisikoKarte([S.aktiv]), hebelZeitraumKnoepfe(ui.rechner), liqKarte(x, ui.rechner), liqKarte(x, {}), ...[[P1, top], [P2, topJa], [P3, boden], [P4, boden], [mw, wieder], [{ ...P3, muster: { ...P3.muster, zurueck: true } }, boden], [null, top], [kerzenMarken(gerade), gerade]].map(([a, b]) => kerzenMarkenText(a, b, (v) => String(v)))].flatMap(sammeln);
+    ui.rechner.kerze = "15m"; texte.push(...sammeln(hebelZeitraumKnoepfe(ui.rechner)), ...sammeln(zeitraumText({ name: "Bitcoin" }, hebelKurse(ui.rechner, hebelBasis(ui.rechner)))));
+    texte.push("Kerzen konnten nicht geladen werden – neuer Versuch in 30 Sekunden.", "Für diesen Wert liefert die Kursquelle keine solchen Kerzen.", "Kerzen werden geladen …", "Noch kein Stop gesetzt. Öffne eine Position, tippe bei „📍 Mein Trade“ in den Chart und wähle 🛑 Stop – dann steht hier, was du höchstens verlierst.", "Gezeigt sind die 8 größten.", ...(WAS_NEU["0.121"] || ["WAS_NEU 0.121"]), ...(WAS_NEU_KURZ["0.121"] || ["KURZ 0.121"]));
+    for (const t of new Set(texte)) if (!/^(🔎 )?(Bitcoin USD|BTC[-\/][A-Z]{3}|[A-Z]{3,4}|Jul)$/.test(t) && trKern(t, "en") == null) f.push("Englisch fehlt: " + t); }
+  ui.rechner = null; ui.rechnerOffen = false; ui.notiz = null; ui.tradeVerlauf = {}; ui.hebelVerlauf = {}; S.notizen = [];
+  return f;
+}
 // 0.120: Haar in der Suppe + Ausblick (Werte wie Yahoo für Oracle am 15.12.2026), Warnung vor Quartalszahlen.
 // Sollwerte (Python): 2,18012/2,30643−1 = −5,48 % · 2,06462/1,79−1 = +15,34 % · 10,89771/11,05881−1 = −1,46 % (kein Haken)
 async function neu0120Test() {
@@ -3450,6 +3516,9 @@ async function seitePruefen(q) {
   if (q.get("zu")) { const el = /^[.#\[]/.test(q.get("zu")) ? document.querySelector(q.get("zu")) : document.getElementById(q.get("zu")), inh = document.getElementById("inhalt");
     if (el && inh) inh.style.marginTop = -(el.getBoundingClientRect().top - inh.getBoundingClientRect().top - (+q.get("hoch") || 20)) + "px"; }
   if (window.__analystenId) { ui.detail = window.__analystenId; zeichnen(); }
+  // 0.121: Stops setzen (Risikotabelle) und die neuen Aufklapper oeffnen – gemessen wird, was man wirklich sieht
+  if (q.get("stops")) { for (const i of Object.values(D.instrumente).slice(0, 4)) if (i.kurs > 0) i.ausstieg = [{ id: "s1", art: "stop", kurs: i.kurs * 0.9 }]; zeichnen(); }
+  for (const d of document.querySelectorAll(".gesamt-risiko details, .liq-karte")) d.open = true;
   if (q.get("schrift")) document.body.style.zoom = q.get("schrift") / 100;
   await new Promise((r) => setTimeout(r, 200));
   const breit = innerWidth, zu = [];
@@ -3500,6 +3569,9 @@ async function seitePruefen(q) {
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "screenshot") {
       const f = await screenshotTest();
+      text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
+    } else if (q.get("modus") === "neu0121") {
+      const f = await neu0121Test();
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "neu0120") {
       const f = await neu0120Test();

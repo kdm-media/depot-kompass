@@ -1,0 +1,6 @@
+Gesamtrisiko, automatische Linien, Liquidationszonen
+- 🛑 Was verlierst du, wenn alle deine Stops greifen? In Euro und in % vom Depotwert.
+- 📐 Unterstützung, Widerstand, Doppel-Top und Doppel-Boden automatisch im Chart – abschaltbar, keine Prognose.
+- 💥 Liquidationszonen je Hebel im Hebel-Rechner.
+- 🕯️ Kerzen 15m, 1h, 4h, 1D auch im Hebel-Rechner und in Notizen.
+- 🎚️ Hebel bis 200× bei Bitunix, gerechnet mit den Werten je Coin.

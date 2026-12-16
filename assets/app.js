@@ -1604,7 +1604,8 @@ function gesamtUebersicht() {
       <div class="reiter">${Object.entries(auswahl).map(([k, t]) => `<button data-aufteilung="${k}" class="${ui.aufteilung === k ? "aktiv" : ""}">${t}</button>`).join("")}</div>
       ${torte(gruppieren(g.liste, g.summe, ui.aufteilung))}
     </section>
-    ${streuungKarte(g.liste, g.summe)}`;
+    ${streuungKarte(g.liste, g.summe)}
+    ${gesamtRisikoKarte(g.ids)}`;
 }
 
 /** Depot nachtraeglich bearbeiten (Vorgabe 07.11.): Name, eigenes/beobachtetes Depot
@@ -1714,6 +1715,7 @@ function uebersicht() {
       ${torte(gruppieren(liste, summe, ui.aufteilung))}
     </section>
     ${streuungKarte(liste, summe)}
+    ${gesamtRisikoKarte([S.aktiv])}
     <h2>Offene Punkte <span>${offen.length}</span></h2>
     <section class="karte liste">${offen.length ? offen.map(zeile).join("") :
       `<p class="klein" style="margin:8px">Nichts offen. Status und Zielgewicht setzt du in der Position.</p>`}</section>
