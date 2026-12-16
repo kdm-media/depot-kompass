@@ -47,7 +47,8 @@ def _version():
     except OSError:
         return "Desktop"
 VERSION = _version()
-RUNDEN = 200000
+RUNDEN = 200000              # nur noch alte PIN-Huellen (bis 0.83) - nicht aendern
+SICHERUNG_RUNDEN = 600000    # 0.124: .dksafe, wie Sicherung.java
 BEHALTEN = 10
 try:
     DATEN.mkdir(parents=True, exist_ok=True)
@@ -179,8 +180,8 @@ def api_schluessel_setzen(m: dict) -> bool:
 # ------------------------------------------------------------ Sicherung (.dksafe, wie Sicherung.java)
 def sicherung_verschluesseln(text: str, pw: str) -> str:
     salz, iv = secrets.token_bytes(16), secrets.token_bytes(12)
-    daten = AESGCM(pbkdf2(pw, salz)).encrypt(iv, text.encode(), None)
-    return json.dumps({"format": "depot-kompass-sicherung", "version": 1, "kdf": "PBKDF2-SHA256", "runden": RUNDEN,
+    daten = AESGCM(pbkdf2(pw, salz, SICHERUNG_RUNDEN)).encrypt(iv, text.encode(), None)
+    return json.dumps({"format": "depot-kompass-sicherung", "version": 1, "kdf": "PBKDF2-SHA256", "runden": SICHERUNG_RUNDEN,
                        "erstellt": datetime.now().strftime("%Y-%m-%dT%H:%M:%S"), "salz": b64(salz), "iv": b64(iv), "daten": b64(daten)},
                       separators=(",", ":"))
 

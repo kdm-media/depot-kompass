@@ -2,6 +2,20 @@
 
 Alle Versionen sind **Alpha** (Testphase). Neueste oben.
 
+## 0.125 – 16.12.2026 – Zertifikate mit Chart, Einstieg und Hebel-Verlauf
+- 🎯 Zertifikate mit Chart: Bei Knock-outs und Turbos zeigt „📍 Mein Trade“ jetzt zuverlässig den Chart des Basiswerts. Bisher blieb er bei manchen Produkten leer (zum Beispiel auf Anthropic, NVIDIA oder SpaceX), weil die App den Basiswert nicht erkannte. Fehlende Angaben holt sie jetzt selbst nach, auch bei einem falschen Kürzel.
+- 📍 Dein Einstieg im Basiswert: Eine Linie zeigt, wo der Basiswert beim Kauf stand – gerechnet aus deinem Kaufpreis und dem Basispreis. Liegt der Knock-out weit weg, steht er als Schild am Rand, damit die Kerzen groß bleiben.
+- 🎚️ Hebel-Verlauf: Unter dem Chart siehst du, wie sich der Hebel seit deinem Einstieg verändert hat – auch im geteilten Bild.
+
+## 0.124 – 16.12.2026 – Zahlen richtig einlesen, Sicherungen besser geschützt
+- 📸 Bestand aus dem Screenshot: Stückzahlen mit genau drei Stellen hinter dem Komma (zum Beispiel 2,125) las die App als 2125 – daraus wurden riesige Gewinne. Das ist behoben. Falsch eingelesene Krypto-Bestände korrigiert die App beim Öffnen selbst und vermerkt das in der Buchung.
+- 🔢 Zahlen mit Komma und Punkt: Dieselbe Prüfung gilt jetzt für alle Wege – Screenshots, CSV-Dateien und Kraken-PDFs, egal von welchem Broker. Ob Komma oder Punkt das Dezimalzeichen ist, erkennt die App an der ganzen Datei. Weicht ein Wert trotzdem um das Tausendfache ab, warnt sie dich.
+- 🔑 Eigene Datendienste finden jetzt auch Hebelprodukte mit abgekürztem Namen: Bei manchen Trade-Republic-Produkten (zum Beispiel auf SpaceX) kannte die App das Börsenkürzel des Basiswerts nicht. Deshalb kamen trotz gültiger Schlüssel keine Daten und kein Chart.
+- 🔎 Kürzel selbst suchen: Fehlt das Börsenkürzel, suchst du es direkt in der Karte „🔑 Eigene Datendienste“ und tippst den passenden Wert an. Das geht auch bei europäischen Aktien, die zusätzlich in den USA gehandelt werden.
+- 🖼️ Trade-Bild aufgeräumt: Der unklare Zusatz „eigene Marken“ unten ist weg, und die Datumsangaben unter dem Chart laufen nicht mehr ineinander.
+- 🔑 API-Schlüssel neu sortiert: Die Schlüssel für Kurse und Daten stehen oben. Die KI ist freiwillig – sie steht unten zum Ausklappen, dort wählst du deinen Anbieter.
+- 🔐 Sicherungen besser geschützt: Die App erzeugt auf Wunsch ein starkes Passwort mit 32 zufälligen Zeichen. Neue Passwörter brauchen mindestens 20 Zeichen, und das Durchprobieren von Passwörtern dauert bei neuen Sicherungen dreimal so lange. Die Verschlüsselung (AES-256) gilt nach heutigem Stand auch gegen Quantencomputer als sicher. Alte Sicherungen lassen sich weiter öffnen.
+
 ## 0.122 – 16.12.2026 – Eigene Datendienste, KI zeichnet im Chart
 - 🔑 Eigene Datendienste: Mit einem kostenlosen Schlüssel von Finnhub, Twelve Data, Financial Modeling Prep oder Alpha Vantage holst du dir bei US-Werten zusätzliche Angaben – Quartalszahlen-Termin, Schlagzeilen, Kennzahlen, Umsatz, Gewinn und Schulden. Die Links zum Schlüssel stehen unter ⚙️ → API-Schlüssel. Geladen wird nur auf Knopfdruck, gesendet wird nur das Börsenkürzel.
 - ⏰ Vorbörslich oder nachbörslich: Mit einem Finnhub-Schlüssel steht beim Quartalszahlen-Termin statt „Uhrzeit offen“, ob die Zahlen vor oder nach dem Handel kommen – wenn der Dienst es weiß.
@@ -118,7 +132,7 @@ Alle Versionen sind **Alpha** (Testphase). Neueste oben.
 - ✎ Unter „Angaben zum Produkt“ lässt sich der Name des Basiswerts von Hand eintragen (z. B. „SpaceX“) – er geht dann allem anderen vor.
 
 ## 0.94 – 05.12.2026 – Fehlerbehebung: Hebelprodukte mit Basiswert und Kaufhebel, Notiz-Charts aktuell
-- 🎯 Hebelprodukte von Trade Republic zeigen jetzt den Basiswert im Namen (z. B. „NVIDIA Long 106,1296 $“) und den Hebel beim Kauf – genau berechnet aus Knock-out, Bezugsverhältnis (Onvista), deinem Einstand und dem Devisenkurs am Kauftag. Daneben steht der Hebel heute.
+- 🎯 Hebelprodukte von Trade Republic zeigen jetzt den Basiswert im Namen (z. B. „NVIDIA Long 105,5 $“) und den Hebel beim Kauf – genau berechnet aus Knock-out, Bezugsverhältnis (Onvista), deinem Einstand und dem Devisenkurs am Kauftag. Daneben steht der Hebel heute.
 - 🔄 Notizen: „Kurse aktualisieren“ zieht gespeicherte Rechnungen und Notiz-Charts mit – aktueller Kurs und die Kerzen des gewählten Zeitraums mit Hoch und Tief. Fehlt bei der Kursquelle ein Tag, wird er aus den Stundenkursen ergänzt (z. B. der Bitcoin-Rutsch am 04.12.).
 - 🐞 Fehlerprotokoll: „Bild gespeichert“ ist keine Fehlermeldung mehr (wurde als DK-99 gezählt).
 
@@ -135,7 +149,7 @@ Alle Versionen sind **Alpha** (Testphase). Neueste oben.
 ## 0.91 – 03.12.2026 – Sicherheits-Update / Hotfix: Kurse wie beim Broker
 - 🛡️ Sicherheits-Update / Hotfix: Kurse kommen jetzt von der Börse deines Brokers – Standard LS Exchange (Trade Republic, Handel bis 23 Uhr), Geldkurs wie beim Broker. Bisher kamen sie über Yahoo von Xetra oder Frankfurt, dadurch lag „seit Kauf“ teils mehrere Prozentpunkte daneben (im Test bis 4,5). Andere Börse wählbar unter Import → Aus dem Internet laden (gettex, Tradegate, Xetra oder Yahoo wie bisher).
 - 🔔 Alarme im Hintergrund prüfen mit demselben Börsenkurs wie die App – Kurs-Marken, Zonen und %-Alarme lösen nicht mehr an einem anderen Kurs aus.
-- 🎯 Trade-Republic-Import: Turbos und Knock-outs (z. B. „Long 106,1296 $“) werden als Hebelprodukt erkannt und bekommen den Geldkurs des Emittenten – schon importierte werden beim nächsten Aktualisieren umgestellt.
+- 🎯 Trade-Republic-Import: Turbos und Knock-outs (z. B. „Long 105,5 $“) werden als Hebelprodukt erkannt und bekommen den Geldkurs des Emittenten – schon importierte werden beim nächsten Aktualisieren umgestellt.
 - ℹ️ Im Detail einer Position steht jetzt, woher der Kurs kommt (Börse, Geld-/letzter Kurs, Uhrzeit).
 - 🔊 Alarme mit eigenem Ton: Neben dem Ton je Wert kann jetzt jeder einzelne Alarm einen eigenen Ton bekommen (z. B. Stop anders als Ziel). Werte ohne Yahoo-Ticker, aber mit ISIN (Kurs von der Börse) prüft jetzt auch der Hintergrund – mit Ton.
 - 🔌 Broker-Verbindungen (nur lesen) für Trading 212, Kraken, Binance, Bitpanda und Alpaca: Schlüssel einfügen – die App erkennt am Aufbau, von welchem Broker er ist, und zeigt, was er liefert. Auf Knopfdruck werden Stückzahlen und Guthaben beim Broker mit der App abgeglichen. Kein Handel, keine Auszahlung, es wird nichts gebucht.

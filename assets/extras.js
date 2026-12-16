@@ -404,7 +404,7 @@ const schluesselEnde = (id) => APP ? APP.schluesselEnde(id) : (localStorage.getI
 function schluesselSeite() {
   return `
     <h2><button class="knopf klein" data-ziel="mehr">‹ Mehr</button><span>API-Schlüssel</span></h2>
-    <p class="klein">Eigene Schlüssel gehören zum Internet-Teil: Sie bleiben verschlüsselt auf dem Handy und gehen nur an den jeweiligen Dienst. Du kannst sie jederzeit hinterlegen.${EIN().ki ? "" : " Die KI ist gerade aus – KI-Schlüssel werden erst genutzt, wenn du sie unter Einstellungen → Zusatzmodule einschaltest."}</p>
+    <p class="klein">Eigene Schlüssel gehören zum Internet-Teil: Sie bleiben verschlüsselt auf dem Handy und gehen nur an den jeweiligen Dienst. Du kannst sie jederzeit hinterlegen.</p>
     <section class="karte">
       <p style="margin-top:0"><b>Ohne Schlüssel aktiv</b></p>
       <p class="klein" style="margin:0">Diese Quellen brauchen keinen Schlüssel – sie laufen nur auf Knopfdruck und nur, wenn Internet erlaubt ist:</p>
@@ -414,9 +414,12 @@ function schluesselSeite() {
         <li><b>Google News</b> – Schlagzeilen (RSS)</li>
       </ul>
     </section>
-    <h2>Eigene Schlüssel</h2>
+    <h2>📊 Schlüssel für Kurse und Daten</h2>
     <p class="klein">So geht’s: auf „Gratis-Schlüssel holen“ tippen, beim Anbieter anmelden, Schlüssel kopieren und hier einfügen. Danach erscheint bei jeder passenden Position die Karte „🔑 Eigene Datendienste“. Du nutzt die Anbieter mit deinem eigenen Konto und auf eigene Verantwortung – es gelten deren Bedingungen und Grenzen.</p>
-    ${DIENSTE.map((d) => {
+    ${DIENSTE.filter((d) => !KI_ANBIETER[d.id]).map(schluesselFormular).join("")}
+    ${kiSchluesselBereich()}`;
+}
+function schluesselFormular(d) {
       const ende = schluesselEnde(d.id);
       return `
       <form class="karte formular" data-schluessel-form="${d.id}" style="margin-top:10px">
@@ -428,8 +431,19 @@ function schluesselSeite() {
         <div class="knoepfe" style="margin-top:0"><button class="knopf haupt" type="submit">Speichern</button>
           <a class="knopf" href="${d.link}" style="text-align:center;text-decoration:none;color:inherit">${d.bezahlt ? "Schlüssel holen ↗" : "Gratis-Schlüssel holen ↗"}</a>
           ${ende ? `<button class="knopf" type="button" data-schluessel-pruefen="${d.id}">Prüfen</button><button class="knopf gefahr" type="button" data-schluessel-weg="${d.id}">Entfernen</button>` : ""}</div>
-      </form>`; }).join("")}`;
+      </form>`;
 }
+/** 0.123 (Wunsch 16.12.): KI ist freiwillig – unten, zugeklappt, und nur der gewählte Anbieter. */
+function kiSchluesselBereich() {
+  const a = kiAnbieter(), ende = schluesselEnde(a);
+  return `<details class="karte" id="ki-schluessel" style="margin-top:18px" ${ui.kiSchluesselOffen ? "open" : ""}>
+    <summary><b>🤖 KI (optional)</b> <small>${ende ? `<span data-kein-tr>${esc(dienstName(a))}</span> · <span>gespeichert</span>` : "nicht eingerichtet"}</small></summary>
+    <p class="klein">Die App läuft komplett ohne KI. Wer möchte, wählt hier seinen eigenen Anbieter und trägt dessen Schlüssel ein.${EIN().ki ? "" : " Eingeschaltet wird die KI unter Einstellungen → Zusatzmodule."}</p>
+    <div class="formular" style="margin-bottom:10px"><label>KI-Anbieter<select id="ki-anbieter">${DIENSTE.filter((d) => KI_ANBIETER[d.id]).map((d) => `<option value="${d.id}" ${d.id === a ? "selected" : ""} data-kein-tr>${esc(d.name.replace(" (KI)", ""))}${schluesselEnde(d.id) ? " ✓" : ""}</option>`).join("")}</select></label></div>
+    ${schluesselFormular(DIENSTE.find((d) => d.id === a))}
+  </details>`;
+}
+document.addEventListener("toggle", (ev) => { if (ev.target.id === "ki-schluessel") ui.kiSchluesselOffen = ev.target.open; }, true);
 
 function schluesselSpeichern(id, wert) {
   const ok = APP ? APP.schluesselSetzen(id, wert) : (wert ? localStorage.setItem("test-schluessel-" + id, wert) : localStorage.removeItem("test-schluessel-" + id), true);
@@ -1194,11 +1208,14 @@ function sicherheitSeite() {
     <section class="karte">
       <p style="margin-top:0" class="${alt == null || alt > 14 ? "warn-t" : ""}">${st.letzte ? `Letzte Sicherung: ${new Date(st.letzte).toLocaleString(LOC_DATUM(), { dateStyle: "short", timeStyle: "short" })}<br><span class="klein">${esc(st.datei)}</span>` : "Noch keine Sicherung."}</p>
       <form class="formular" id="pw-form">
-        <label>${st.passwort ? "Sicherungs-Passwort ändern" : "1. Sicherungs-Passwort festlegen"}<input name="pw1" type="password" autocomplete="new-password" minlength="14" placeholder="mindestens 14 Zeichen, eigenes Passwort"></label>
+        <label>${st.passwort ? "Sicherungs-Passwort ändern" : "1. Sicherungs-Passwort festlegen"}<input name="pw1" type="password" autocomplete="new-password" minlength="20" placeholder="mindestens 20 Zeichen, eigenes Passwort"></label>
         <label>Passwort wiederholen<input name="pw2" type="password" autocomplete="new-password"></label>
+        <button class="knopf" type="button" data-pw-neu>🎲 Starkes Passwort erzeugen</button>
+        <p class="klein" data-pw-hinweis hidden style="margin:0"><b>Jetzt aufschreiben oder im Passwort-Manager speichern.</b> Danach zeigt die App es nicht mehr an.</p>
         <button class="knopf" type="submit">${st.passwort ? "Passwort ändern" : "Passwort speichern"}</button>
       </form>
       <p class="klein"><b>Gut aufbewahren</b> (z. B. in einem Passwort-Manager): Ohne Passwort lässt sich keine Sicherung wiederherstellen.</p>
+      <p class="klein">Deine Sicherung ist mit AES-256 verschlüsselt. Das gilt nach heutigem Stand auch gegen Quantencomputer als sicher. Entscheidend ist ein langes, zufälliges Passwort. Ein neues Passwort gilt für neue Sicherungen – ältere Dateien öffnest du weiter mit dem alten.</p>
       <div class="knoepfe">
         <button class="knopf" data-los="ordner-waehlen">${st.ordner ? "Ordner: " + esc(st.ordner) : "2. Ordner wählen"}</button>
         <button class="knopf haupt" data-los="jetzt-sichern" ${st.passwort && st.ordner ? "" : "disabled"}>Jetzt sichern</button>
@@ -1222,7 +1239,7 @@ function entsperrSeite() {
       <button class="knopf haupt" type="submit">Entschlüsseln und laden</button>
       <p class="klein">Geteiltes Depot: wird hinzugefügt, nichts anderes wird verändert.</p>
       <p class="klein">Vollsicherung: Danach wählst du, ob sie hinzugefügt wird (empfohlen) oder alles ersetzt. Verschlüsselte CSV: kommt wie ein normaler Import in die Vorschau.</p>
-      <p class="klein" style="margin-bottom:0">Gefragt ist das <b>Sicherungs-Passwort</b> (mindestens 14 Zeichen), nicht die 6-stellige App-PIN.</p>
+      <p class="klein" style="margin-bottom:0">Gefragt ist das <b>Sicherungs-Passwort</b> (das beim Sichern festgelegte), nicht die 6-stellige App-PIN.</p>
     </form>`;
 }
 
@@ -1403,7 +1420,7 @@ function mehrSeite() {
       ${k("steuer", "🧾", "Steuer-Übersicht", "Gewinne je Jahr, Aktien-Topf, Krypto-Haltefrist, Freibeträge")}
       ${k("sachwerte", "📦", "Sachwerte", `${anzahl((S.sachwerte || []).length, "Eintrag", "Einträge")} · Kamera, Laptop, Auto, Gold …`)}
       ${k("hinweise", "🔔", "Benachrichtigungen", EIN().hinweise?.an ? "an · Kurse, Earnings, Schlagzeilen" : "aus · nur mit Internet")}
-      ${k("schluessel", "🔑", "API-Schlüssel", EIN().ki ? "KI (OpenRouter, Claude, ChatGPT, Gemini) und weitere Dienste – eigene Schlüssel eintragen" : "eigene Schlüssel für Dienste eintragen")}
+      ${k("schluessel", "🔑", "API-Schlüssel", "Kurse und Daten (Finnhub, Twelve Data …), KI freiwillig")}
       ${k("broker", "🔌", "Broker-Verbindungen", "Bestand beim Broker mit der App abgleichen – nur lesen")}
       ${k("daten", "⬆️", "Import, Kurse &amp; Sichern", "Dateien einlesen, Daten aus dem Internet, Sicherung")}
       ${k("einstellungen", "⚙️", "Einstellungen", "Alarme, Sprache, Design hell/dunkel, Verstecken, Kalender, Startseite")}
@@ -1659,7 +1676,7 @@ document.addEventListener("submit", (e) => {
   if (e.target.id === "pw-form") {
     e.preventDefault();
     const a = String(f.get("pw1") || ""), b = String(f.get("pw2") || "");
-    if (a.length < 14) return meldung("Mindestens 14 Zeichen.");
+    if (a.length < 20) return meldung("Mindestens 20 Zeichen.");
     if (!passwortStark(a)) return meldung("Zu einfach – bitte Buchstaben und Zahlen mischen, keine Wiederholungen.");
     if (a !== b) return meldung("Die Passwörter sind nicht gleich.");
     const ok = APP ? APP.schluesselSetzen("sicherung", a) : false;
@@ -1680,7 +1697,7 @@ document.addEventListener("submit", (e) => {
     }
     const pwRoh = String(f.get("pw") || "");   // 0.110: erst genau, dann ohne Rand-Leerzeichen/Zeilenumbruch
     const json = APP ? (APP.entschluesseln(ui.wiederherstellen.text, pwRoh) || (pwRoh.trim() !== pwRoh ? APP.entschluesseln(ui.wiederherstellen.text, pwRoh.trim()) : "")) : "";
-    if (!json) return meldung("Falsches Passwort oder beschädigte Datei. Gefragt ist das Sicherungs-Passwort (mind. 14 Zeichen), nicht die App-PIN.");
+    if (!json) return meldung("Falsches Passwort oder beschädigte Datei. Gefragt ist das Sicherungs-Passwort (das beim Sichern festgelegte), nicht die App-PIN.");
     ui.wiederherstellen = null;
     if (!/^\s*\{/.test(json)) {             // verschluesselter CSV-Export -> normaler Import mit Vorschau
       try { ui.seite = "daten"; ui.vorschau = erkennen(json, "export.csv"); } catch (err) { meldung(err.message); }
@@ -2934,6 +2951,19 @@ function passwortStark(p) {
   return (/[a-zäöüß]/i.test(p) && /\d/.test(p)) || p.length >= 20;
 }
 
+/** 0.124 (Wunsch 16.12.): 32 zufällige Zeichen aus 31 (ohne i, l, o, 0, 1) = rund 158 Bit; in Vierergruppen zum Abschreiben. */
+function passwortErzeugen() {
+  const z = "abcdefghjkmnpqrstuvwxyz23456789", aus = [];
+  while (aus.length < 32) for (const b of crypto.getRandomValues(new Uint8Array(64))) if (b < 248 && aus.length < 32) aus.push(z[b % 31]);   // 248 = 8 × 31: jedes Zeichen gleich wahrscheinlich
+  return aus.join("").match(/.{4}/g).join("-");
+}
+document.addEventListener("click", (ev) => {
+  const k = ev.target.closest?.("[data-pw-neu]"); if (!k) return;
+  const form = k.closest("form"), p = passwortErzeugen();
+  for (const n of form.querySelectorAll('[name="pw"],[name="pw1"],[name="pw2"]')) { n.value = p; n.type = "text"; }
+  const h = form.querySelector("[data-pw-hinweis]"); if (h) h.hidden = false;
+});
+
 // ------------------------------------------------------------ Beta: Version + Fehler melden
 const appVersion = () => (APP && APP.version ? APP.version() : "") || "Test";
 // 0.69/0.70 (Vorgabe 21.11.): Kontakt nur noch ueber ein Discord-Ticket (Scam-Schutz) - keine E-Mail mehr in der App
@@ -3227,8 +3257,10 @@ function depotTeilenKarte(id) {
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px"><b style="min-width:0;overflow-wrap:anywhere">🔐 Depot verschlüsselt teilen</b><button class="knopf klein" type="button" data-depot-teilen="">schließen</button></div>
       <p class="klein" style="margin:0">Erstellt eine verschlüsselte Datei nur mit diesem Depot. Die andere Person liest sie mit dem Passwort ein – als eigenes, beobachtetes Depot. Ihre übrigen Daten bleiben unberührt.</p>
       <label>Name für den Empfänger<input name="name" value="${esc(d.name)}" maxlength="40" required></label>
-      <label>Passwort (mind. 12 Zeichen)<input name="pw" type="password" autocomplete="new-password" required minlength="12"></label>
-      <label>Passwort wiederholen<input name="pw2" type="password" autocomplete="new-password" required minlength="12"></label>
+      <label>Passwort (mind. 20 Zeichen)<input name="pw" type="password" autocomplete="new-password" required minlength="20"></label>
+      <label>Passwort wiederholen<input name="pw2" type="password" autocomplete="new-password" required minlength="20"></label>
+      <button class="knopf" type="button" data-pw-neu>🎲 Starkes Passwort erzeugen</button>
+        <p class="klein" data-pw-hinweis hidden style="margin:0"><b>Jetzt aufschreiben oder im Passwort-Manager speichern.</b> Danach zeigt die App es nicht mehr an.</p>
       <p class="klein" style="margin:0">Enthalten: Wertpapiere, Buchungen und Cash dieses Depots. Nicht enthalten: Notizen, Original-Dokumente, Schlüssel, andere Depots. Das Passwort am besten auf einem anderen Weg weitergeben (z. B. persönlich).</p>
       <div class="knoepfe"><button class="knopf haupt" type="submit" name="aktion" value="teilen">📤 Teilen</button>
         <button class="knopf" type="submit" name="aktion" value="speichern">💾 Speichern</button></div>
@@ -3268,7 +3300,7 @@ document.addEventListener("submit", (ev) => {
     ev.preventDefault();
     const f = new FormData(form), d = S.depots[form.dataset.id], pw = String(f.get("pw") || "");
     if (!d) return;
-    if (pw.length < 12) return meldung("Mindestens 12 Zeichen.");
+    if (pw.length < 20) return meldung("Mindestens 20 Zeichen.");
     if (!passwortStark(pw)) return meldung("Zu einfach – bitte Buchstaben und Zahlen mischen, keine Wiederholungen.");
     if (pw !== String(f.get("pw2") || "")) return meldung("Die Passwörter sind nicht gleich.");
     if (!APP || !APP.verschluesseln) return meldung("Nur in der App möglich.");
@@ -4424,6 +4456,8 @@ const WAS_NEU = {
            "🕯️ Chart mit Kerzen und Volumen, neue Wochenansicht 1W, 5J zeigt Jahre, 1J Monate. Preisskala links, Einstieg lässt sich wie SL und TP mit dem Finger ziehen.",
            "💱 Neu in den Einstellungen: „Währung der Rechner“ (EUR, USD, CAD, CHF, GBP, USDT) – damit starten alle Rechner. Bei „Beträge aus + Kurse“ verbirgt der Hebel-Chart auch die Kurse."],
   "0.112": ["🎯 Hyperliquid je Coin: Der Hebel-Rechner nimmt die Wartungsmarge des Coins (halbe Anfangsmarge beim höchsten Hebel) – BTC bis 40× (1,25 %), ETH 25× (2 %), SOL und XRP 20× (2,5 %), HYPE und viele andere 10× (5 %), Stand 13.12.2026. Bisher galten für alle 2,5 %. Mit Hinweis, wenn der Hebel über dem Erlaubten liegt.", "🕯️ Charts: Kerzen oder Linie frei wählbar – die Wahl gilt für alle Kurs-Charts und bleibt gemerkt. Die Linie gibt es jetzt in jedem Takt (15m, 1h, 4h, 1D), und auch 1J und 5J zeigen Kerzen (gebündelt zu Wochen bzw. 4 Wochen). Geladene Kurse frischen sich beim Anzeigen selbst auf (Intraday nach 2 Minuten, Tageskurse nach 15 Minuten) – mit „Stand hh:mm“ unter dem Chart.", "💵 Alarme wahlweise in Euro oder US-Dollar: Bei „Kurs unter/über“, Zone und Stufen-Alarm wählst du die Währung der Marken. Ein Dollar-Alarm wird am Dollar-Kurs geprüft (Euro-Kurs × EUR/USD vom letzten Aktualisieren) – angezeigt werden $, der Euro-Betrag und der Abstand in %. Gilt auch für die Benachrichtigung im Hintergrund.", "📅 Wochenend-Korrektur: Die Meldung „±x % seit dem letzten Schlusskurs“ kommt nur noch einmal je Handelstag – nicht mehr am Samstag und Sonntag erneut mit derselben Freitags-Bewegung.", "🖼️ Bild als Notiz: Ein Chart-Bild (z. B. mit eingezeichnetem Doppeltop, Einstieg, Take-Profit und Knock-out) über „Teilen“ → Depot-Kompass schicken und „Als Notiz speichern“ wählen – oder in einer Notiz „Bild anhängen“. Das Bild wird verkleinert gespeichert, kommt mit in die Sicherung und lässt sich wieder teilen. Order-Screenshots lassen sich wie bisher auslesen.", "📤 Dollar-Alarme lassen sich als Text teilen und einfügen („unter 54 $“)."],
+  "0.125": ["🎯 Zertifikate mit Chart: Bei Knock-outs und Turbos zeigt „📍 Mein Trade“ jetzt zuverlässig den Chart des Basiswerts. Bisher blieb er bei manchen Produkten leer (zum Beispiel auf Anthropic, NVIDIA oder SpaceX), weil die App den Basiswert nicht erkannte. Fehlende Angaben holt sie jetzt selbst nach, auch bei einem falschen Kürzel.", "📍 Dein Einstieg im Basiswert: Eine Linie zeigt, wo der Basiswert beim Kauf stand – gerechnet aus deinem Kaufpreis und dem Basispreis. Liegt der Knock-out weit weg, steht er als Schild am Rand, damit die Kerzen groß bleiben.", "🎚️ Hebel-Verlauf: Unter dem Chart siehst du, wie sich der Hebel seit deinem Einstieg verändert hat – auch im geteilten Bild."],
+  "0.124": ["📸 Bestand aus dem Screenshot: Stückzahlen mit genau drei Stellen hinter dem Komma (zum Beispiel 2,125) las die App als 2125 – daraus wurden riesige Gewinne. Das ist behoben. Falsch eingelesene Krypto-Bestände korrigiert die App beim Öffnen selbst und vermerkt das in der Buchung.", "🔢 Zahlen mit Komma und Punkt: Dieselbe Prüfung gilt jetzt für alle Wege – Screenshots, CSV-Dateien und Kraken-PDFs, egal von welchem Broker. Ob Komma oder Punkt das Dezimalzeichen ist, erkennt die App an der ganzen Datei. Weicht ein Wert trotzdem um das Tausendfache ab, warnt sie dich.", "🔑 Eigene Datendienste finden jetzt auch Hebelprodukte mit abgekürztem Namen: Bei manchen Trade-Republic-Produkten (zum Beispiel auf SpaceX) kannte die App das Börsenkürzel des Basiswerts nicht. Deshalb kamen trotz gültiger Schlüssel keine Daten und kein Chart.", "🔎 Kürzel selbst suchen: Fehlt das Börsenkürzel, suchst du es direkt in der Karte „🔑 Eigene Datendienste“ und tippst den passenden Wert an. Das geht auch bei europäischen Aktien, die zusätzlich in den USA gehandelt werden.", "🖼️ Trade-Bild aufgeräumt: Der unklare Zusatz „eigene Marken“ unten ist weg, und die Datumsangaben unter dem Chart laufen nicht mehr ineinander.", "🔑 API-Schlüssel neu sortiert: Die Schlüssel für Kurse und Daten stehen oben. Die KI ist freiwillig – sie steht unten zum Ausklappen, dort wählst du deinen Anbieter.", "🔐 Sicherungen besser geschützt: Die App erzeugt auf Wunsch ein starkes Passwort mit 32 zufälligen Zeichen. Neue Passwörter brauchen mindestens 20 Zeichen, und das Durchprobieren von Passwörtern dauert bei neuen Sicherungen dreimal so lange. Die Verschlüsselung (AES-256) gilt nach heutigem Stand auch gegen Quantencomputer als sicher. Alte Sicherungen lassen sich weiter öffnen."],
   "0.122": ["🔑 Eigene Datendienste: Mit einem kostenlosen Schlüssel von Finnhub, Twelve Data, Financial Modeling Prep oder Alpha Vantage holst du dir bei US-Werten zusätzliche Angaben – Quartalszahlen-Termin, Schlagzeilen, Kennzahlen, Umsatz, Gewinn und Schulden. Die Links zum Schlüssel stehen unter ⚙️ → API-Schlüssel. Geladen wird nur auf Knopfdruck, gesendet wird nur das Börsenkürzel.", "⏰ Vorbörslich oder nachbörslich: Mit einem Finnhub-Schlüssel steht beim Quartalszahlen-Termin statt „Uhrzeit offen“, ob die Zahlen vor oder nach dem Handel kommen – wenn der Dienst es weiß.", "🤖 KI zeichnet im Chart: Bei „📍 Mein Trade“ kann deine KI wichtige Kursmarken als gestrichelte Linien einzeichnen, mit kurzer Begründung. Mit + übernimmst du eine Marke als eigene Linie. Gesendet werden nur Kürzel und Kerzen – keine Stückzahl, keine Beträge. Nur wenn du die KI eingeschaltet hast."],
   "0.121": ["🛑 Gesamtrisiko in der Übersicht: Was verlierst du, wenn alle deine Stops greifen – in Euro und in % vom Depotwert. Dazu je Position, welche Hebelprodukte keinen Stop haben und wie viel Geld ganz ohne Stop im Depot liegt. Den Stop setzt du wie bisher bei „📍 Mein Trade“.", "📐 Linien und Muster im Chart: Unterstützung, Widerstand, Doppel-Top und Doppel-Boden zeichnet die App automatisch ein – bei „📍 Mein Trade“, im Hebel-Rechner und in Notizen. Mit einem Tipp auf „Linien & Muster“ blendest du sie aus. Nur aus den gezeigten Kerzen gerechnet, keine Prognose.", "💥 Liquidationszonen im Hebel-Rechner: Bei Perps zeigt eine Tabelle, bei welchem Kurs Long und Short je Hebel liquidiert werden. Auf Wunsch auch als Linien im Chart.", "🕯️ Kerzen 15m, 1h, 4h und 1D jetzt auch im Hebel-Rechner und in Notizen mit Chart.", "🎚️ Hebel bis 200× bei Bitunix: Der Regler im Hebel-Rechner geht bei Bitunix jetzt bis zum Höchsthebel des Coins – BTC und ETH bis 200×, SOL und XRP bis 100×. Gerechnet wird mit der Wartungsmarge des Coins, z. B. 0,3 % bei BTC."],
   "0.120": ["📊 Quartalszahlen mit „Haar in der Suppe“: Nach den Zahlen zeigt die Karte im Kalender sofort, was nicht gut war – Erwartung verfehlt, Umsatz oder Gewinn unter Vorjahr, negativer freier Cashflow, gesenkte Schätzungen. Darunter der Ausblick der Analysten für die nächsten Quartale und Geschäftsjahre.", "⏰ Warnung vor Quartalszahlen: Meldet ein Wert aus deinem Bestand in den nächsten 7 Tagen Zahlen, steht das oben auf der Übersicht. Hebelprodukte stehen zuerst – mit dem Abstand zum Knock-out."],
@@ -4445,12 +4479,12 @@ const WAS_NEU = {
   "0.97": ["🧹 Kleine Aufräumarbeit im Code, sonst wie 0.96."],
   "0.96": ["🔎 Neu: „Nützliche Webseiten“ für die eigene Recherche – Heatmaps, Fear & Greed, Kurse, Termine, Kennzahlen, ETFs und Pflichtmeldungen. Zu finden unter Mehr, in den Einstellungen und bei den Credits.", "⭐ Shoutout an stocknest.app: Aktien vergleichen, DCF-Bewertung und Screener – kostenlos, ohne Anmeldung."],
   "0.95": ["🎯 Hebelprodukte zeigen den Basiswert jetzt auch, wenn Trade Republic ihn nicht mitliefert – dann aus dem Onvista-Namen (z. B. „Space Exploration Technologies Long 48,85 $“), in Liste, Heatmap und Detailseite. Turbos, die als „Zertifikat“ ankamen, heißen jetzt richtig „Knock-out“.", "📐 Detailseite eines Hebelprodukts: „Hebel beim Kauf“ (mit Kauftag) und „Hebel heute“ stehen oben bei den Kennzahlen. Kennt Onvista das Bezugsverhältnis nicht, wird es aus Preis und Abstand ermittelt (mit * markiert).", "✎ Unter „Angaben zum Produkt“ lässt sich der Name des Basiswerts von Hand eintragen (z. B. „SpaceX“) – er geht dann allem anderen vor."],
-  "0.94": ["🎯 Hebelprodukte von Trade Republic zeigen jetzt den Basiswert im Namen (z. B. „NVIDIA Long 106,1296 $“) und den Hebel beim Kauf – genau berechnet aus Knock-out, Bezugsverhältnis (Onvista), deinem Einstand und dem Devisenkurs am Kauftag. Daneben steht der Hebel heute.",
+  "0.94": ["🎯 Hebelprodukte von Trade Republic zeigen jetzt den Basiswert im Namen (z. B. „NVIDIA Long 105,5 $“) und den Hebel beim Kauf – genau berechnet aus Knock-out, Bezugsverhältnis (Onvista), deinem Einstand und dem Devisenkurs am Kauftag. Daneben steht der Hebel heute.",
            "🔄 Notizen: „Kurse aktualisieren“ zieht gespeicherte Rechnungen und Notiz-Charts mit – aktueller Kurs und die Kerzen des gewählten Zeitraums mit Hoch und Tief. Fehlt bei der Kursquelle ein Tag, wird er aus den Stundenkursen ergänzt (z. B. der Bitcoin-Rutsch am 04.12.).",
            "🐞 Fehlerprotokoll: „Bild gespeichert“ ist keine Fehlermeldung mehr (wurde als DK-99 gezählt)."],
   "0.93": ["📍 Positions-Chart „Mein Trade“ in jeder Position: Kurse ab dem Einstieg des aktuellen Trades (Daytrading: alte, geschlossene Runden zählen nicht), ▲ Kauf und ▼ Verkauf genau am Tag, Ø-Einstand und Break-even als Linie, Hoch/Tief im Zeitraum.", "🎯 Hebelprodukte (z. B. Turbo auf NVIDIA): Chart des Basiswerts mit Knock-out-Schwelle und Break-even.", "👆 In den Chart tippen setzt eigene Ausstiegspunkte (Ziel, Teilverkauf, Stop) – mit Gewinn/Verlust bei diesem Kurs und Chance : Risiko. Speichern als Alarm (auch im Hintergrund, beim Zertifikat auf den Basiswert) und teilen als Bild oder Text."],
   "0.92": ["💶 Trade-Republic-Import: Aktien aus einer Zeichnung (IPO) werden jetzt richtig gebucht – die Vorauszahlung und die Rückerstattung sind keine Aus- und Einzahlung mehr, sondern der Kauf selbst. Dadurch stimmt das Guthaben (vorher doppelt abgezogen). Schon importierte Zeichnungen werden beim Öffnen automatisch repariert.", "🎯 Gewinn-Kalender: Trefferquote, Gewinn- und Verlusttage auch über den ganzen Verlauf („ges.“), nicht nur im Monat.", "👆 Gewinn-Kalender: Tag antippen zeigt, welcher Verkauf ihn ausmacht (Stück, Kurs, Einstand, Kosten). Offene Käufe – z. B. ein laufendes Zertifikat – zählen erst, wenn sie verkauft sind."],
-  "0.91": ["🛡️ Sicherheits-Update / Hotfix: Kurse kommen jetzt von der Börse deines Brokers – Standard LS Exchange (Trade Republic, Handel bis 23 Uhr), Geldkurs wie beim Broker. Bisher kamen sie über Yahoo von Xetra oder Frankfurt, dadurch lag „seit Kauf“ teils mehrere Prozentpunkte daneben (im Test bis 4,5). Andere Börse wählbar unter Import → Aus dem Internet laden (gettex, Tradegate, Xetra oder Yahoo wie bisher).", "🔔 Alarme im Hintergrund prüfen mit demselben Börsenkurs wie die App – Kurs-Marken, Zonen und %-Alarme lösen nicht mehr an einem anderen Kurs aus.", "🎯 Trade-Republic-Import: Turbos und Knock-outs (z. B. „Long 106,1296 $“) werden als Hebelprodukt erkannt und bekommen den Geldkurs des Emittenten – schon importierte werden beim nächsten Aktualisieren umgestellt.", "ℹ️ Im Detail einer Position steht jetzt, woher der Kurs kommt (Börse, Geld-/letzter Kurs, Uhrzeit).", "🔊 Alarme mit eigenem Ton: Neben dem Ton je Wert kann jetzt jeder einzelne Alarm einen eigenen Ton bekommen (z. B. Stop anders als Ziel). Werte ohne Yahoo-Ticker, aber mit ISIN (Kurs von der Börse) prüft jetzt auch der Hintergrund – mit Ton.", "🔌 Broker-Verbindungen (nur lesen) für Trading 212, Kraken, Binance, Bitpanda und Alpaca: Schlüssel einfügen – die App erkennt am Aufbau, von welchem Broker er ist, und zeigt, was er liefert. Auf Knopfdruck werden Stückzahlen und Guthaben beim Broker mit der App abgeglichen. Kein Handel, keine Auszahlung, es wird nichts gebucht."],
+  "0.91": ["🛡️ Sicherheits-Update / Hotfix: Kurse kommen jetzt von der Börse deines Brokers – Standard LS Exchange (Trade Republic, Handel bis 23 Uhr), Geldkurs wie beim Broker. Bisher kamen sie über Yahoo von Xetra oder Frankfurt, dadurch lag „seit Kauf“ teils mehrere Prozentpunkte daneben (im Test bis 4,5). Andere Börse wählbar unter Import → Aus dem Internet laden (gettex, Tradegate, Xetra oder Yahoo wie bisher).", "🔔 Alarme im Hintergrund prüfen mit demselben Börsenkurs wie die App – Kurs-Marken, Zonen und %-Alarme lösen nicht mehr an einem anderen Kurs aus.", "🎯 Trade-Republic-Import: Turbos und Knock-outs (z. B. „Long 105,5 $“) werden als Hebelprodukt erkannt und bekommen den Geldkurs des Emittenten – schon importierte werden beim nächsten Aktualisieren umgestellt.", "ℹ️ Im Detail einer Position steht jetzt, woher der Kurs kommt (Börse, Geld-/letzter Kurs, Uhrzeit).", "🔊 Alarme mit eigenem Ton: Neben dem Ton je Wert kann jetzt jeder einzelne Alarm einen eigenen Ton bekommen (z. B. Stop anders als Ziel). Werte ohne Yahoo-Ticker, aber mit ISIN (Kurs von der Börse) prüft jetzt auch der Hintergrund – mit Ton.", "🔌 Broker-Verbindungen (nur lesen) für Trading 212, Kraken, Binance, Bitpanda und Alpaca: Schlüssel einfügen – die App erkennt am Aufbau, von welchem Broker er ist, und zeigt, was er liefert. Auf Knopfdruck werden Stückzahlen und Guthaben beim Broker mit der App abgeglichen. Kein Handel, keine Auszahlung, es wird nichts gebucht."],
   "0.90": ["⚡ Ad-hoc auf Englisch: Steht die App auf Englisch, sucht sie Ad-hoc-Meldungen zusätzlich in englischen Quellen – dieselbe Meldung kommt trotzdem nur einmal.", "✂️ Aktiensplit als Buchungsart: Verhältnis eingeben (z. B. 4:1 oder 1:10) – die Stückzahl wird am Split-Tag umgerechnet, der Einstand bleibt gleich.", "🔁 Sparpläne: unter Mehr → Buchungen anlegen (Sparrate, Tag im Monat). Jede Ausführung kommt als Vorschlag, gebucht wird erst nach deiner Bestätigung mit dem Kurs. Der Broker-Export ersetzt sie später automatisch.", "🐞 Fehler-Hinweis: Gab es seit dem letzten Mal technische Fehler, zeigt die Übersicht einen Hinweis mit „Bericht ansehen“. Gesendet wird nie automatisch.", "📐 Chartmarken-Vorschlag: Im Detail einer Aktie oder eines ETFs rechnet die App aus dem Jahres-Chart Unterstützungen, Widerstände und gleitende Durchschnitte – nur Marken, keine Prognose.", "📱 Tablet, Faltgerät und Querformat: breitere Ansicht auf großen Bildschirmen, kompakte Leiste im Querformat, Fenstergröße frei veränderbar ohne Neustart der App.", "🖥️ Desktop: Aktualisieren mit einem Befehl (aktualisieren.sh bzw. aktualisieren.ps1 im Ordner desktop)."],
   "0.89": ["💱 Rechner in Franken, Pfund, Kanada-Dollar und USDT: rechnen jetzt mit eigenem Zeichen und eigenem Kurs zum Euro statt als Dollar.", "📥 Binance-Import: Käufe und Verkäufe gegen USDT/USDC lassen sich per Knopf in Euro umrechnen (Tageskurs vom Handelstag, nur auf Knopfdruck).", "⚡ Ad-hoc-Meldungen: höchstens 3 je Prüfung, der Rest kommt als eine Sammelmeldung. Dieselbe Meldung aus zwei Quellen kommt nur einmal.", "🔔 Ad-hoc-Abo: Werte ohne Ticker zeigen „erst Ticker suchen“ statt eines Hakens, der nie etwas meldet.", "🧮 Hebel-Rechner: Der Regler zeigt 1,01 statt 1 – so wie gerechnet wird."],
   "0.88": ["🌍 Englisch: Dividenden-Kalender zeigt den Monat in jedem Monat richtig übersetzt („Dividends December“ statt „Dividenden December“).", "📰 News und Ad-hoc-Abos nehmen jetzt Werte aus allen eigenen Depots, nicht nur aus dem gerade offenen. Beobachtete Depots bleiben außen vor (außer das offene)."],
@@ -4471,6 +4505,8 @@ const versionZahl = (v) => String(v).split(".").map((x) => +x || 0).reduce((a, x
 // 0.113 (Wunsch Team 13.12.2026): nur die großen Punkte der AKTUELLEN Version, alle Details auf der Webseite.
 // Kurzfassung je Version in WAS_NEU_KURZ (ohne Eintrag: die Punkte aus WAS_NEU). Ältere Versionen werden nicht mehr gestapelt.
 const WAS_NEU_KURZ = {
+  "0.125": ["🎯 Zertifikate zeigen jetzt zuverlässig den Chart des Basiswerts", "📍 Dein Einstieg als Linie im Basiswert", "🎚️ Hebel-Verlauf unter dem Chart"],
+  "0.124": ["📸 Kraken-Screenshot: Stückzahlen wie 2,125 stimmen jetzt", "🔑 Datendienste finden jetzt auch abgekürzte Basiswerte wie SpaceX", "🔎 Fehlendes Börsenkürzel direkt in der Karte suchen", "🖼️ Trade-Bild aufgeräumt", "🤖 KI-Schlüssel: freiwillig, unten zum Ausklappen", "🔐 Starkes Sicherungs-Passwort auf Knopfdruck"],
   "0.122": ["🔑 Eigene Datendienste: vier kostenlose Schlüssel jetzt nutzbar", "⏰ Quartalszahlen: vor- oder nachbörslich (mit Finnhub)", "🤖 KI zeichnet Kursmarken in deinen Trade-Chart"],
   "0.121": ["🛑 Gesamtrisiko: was weg ist, wenn alle Stops greifen", "📐 Unterstützung, Widerstand, Doppel-Top und Doppel-Boden automatisch im Chart", "💥 Liquidationszonen je Hebel im Rechner", "🎚️ Hebel bis 200× bei Bitunix"],
   "0.120": ["📊 Quartalszahlen: „Haar in der Suppe“ und Ausblick der Analysten auf einen Blick", "⏰ Warnung, wenn ein Wert im Bestand bald Zahlen meldet – Hebelprodukte zuerst"],
@@ -5012,7 +5048,7 @@ function chartMarkenKarte(i) {
 // Yahoo, Bezugsverhältnis aus Preis und Abstand ermittelt (auf übliche Werte gerundet). Alles von Hand änderbar.
 // Rechnerischer Wert = Abstand Basiswert–Basispreis × Bezugsverhältnis ÷ Wechselkurs (ohne Aufgeld/Finanzierungskosten).
 const HEBEL_BESTAND = new Set(["Zertifikat", "Knock-out", "Mini-Future", "Optionsschein"]);
-const istHebelBestand = (i) => !!i && HEBEL_BESTAND.has(i.art) && !!(i.derivat || richtungAusName(i.onvistaName || i.name));
+const istHebelBestand = (i) => !!i && HEBEL_BESTAND.has(i.art) && !!(i.derivat || richtungAusName(i.onvistaName) || richtungAusName(i.name) || i.richtung);   // 0.125: Onvista nennt oft keine Richtung („OPEN END-TURBO-OPTIONSSCHEIN AUF ANTHROPIC A“) – dann zählt der Name im Depot
 const DERIVAT_WORT = /^(O\.?END|OPEN|END|O\.E\.|UNLIMITED|TURBO[A-Z]*|MINI|FUTURE|LONG|SHORT|CALL|PUT|AUF|ON|KO|KNOCK-?OUT|BULL|BEAR|FAKTOR|PRODUCTS|ZERTIFIKAT|WARRANT|OS|X?\d+X?)$/i;
 function derivatZahl(s) {
   const t = String(s ?? "").trim(); if (!t) return null;
@@ -5021,7 +5057,7 @@ function derivatZahl(s) {
 }
 /** Aus dem Produktnamen: „VONTOBEL … TURBOP O.END NVIDIA 224,76“ -> short, Basispreis 224,76, Basiswert „NVIDIA“. */
 function derivatAusName(name) {
-  const n = String(name || "").replace(/\s+/g, " ").trim().replace(/\s*(\$|€|USD|EUR)$/i, "");     // 0.94: TR „Long 106,1296 $“
+  const n = String(name || "").replace(/\s+/g, " ").trim().replace(/\s*(\$|€|USD|EUR)$/i, "");     // 0.94: TR „Long 105,5 $“
   const m = n.match(/\s(\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?)$/);
   const vor = (m ? n.slice(0, m.index) : n).split(" "), basis = [];
   for (let k = vor.length - 1; k >= 0 && basis.length < 4; k--) { if (DERIVAT_WORT.test(vor[k])) break; basis.unshift(vor[k]); }
@@ -5034,10 +5070,18 @@ function derivatFx(w) {
   if (w === "USD") return e.eurUsd?.kurs > 0 ? e.eurUsd.kurs : null;
   return e.eurFx?.[w]?.kurs > 0 ? e.eurFx[w].kurs : null;
 }
-async function basisTickerSuchen(d) {
-  const such = async (q) => ((await kursHolen(q, "suche"))?.quotes || []).filter((x) => x.symbol && !/\.TWO$/.test(x.symbol));
+// 0.123: Broker kürzen Firmennamen („SPACE EXPL.TECHS.“) – ausgeschrieben findet die Yahoo-Suche sie.
+const NAMEN_KURZ = { EXPL: "Exploration", TECHS: "Technologies", TECH: "Technology", TECHNOL: "Technologies", INTL: "International", HLDGS: "Holdings", HLDG: "Holding", PHARMA: "Pharmaceuticals", PHARMACEUT: "Pharmaceuticals", SYS: "Systems", COMMS: "Communications", COMM: "Communications", MTRS: "Motors", GRP: "Group", SVCS: "Services", INDS: "Industries", RES: "Resources", ENTMT: "Entertainment", PLATFS: "Platforms", FINL: "Financial", SEMICOND: "Semiconductor", LABS: "Laboratories" };
+const nameAusgeschrieben = (n) => String(n || "").replace(/\./g, " ").split(/\s+/).filter(Boolean).map((w) => NAMEN_KURZ[w.toUpperCase()] || w).join(" ").replace(/\s+(?:CL\s*)?[A-C]$/i, "").trim();
+/** Suchbegriffe für den Basiswert, bester zuerst: von Hand, Name, ausgeschrieben, Onvista-Name, Eingabe im Feld Ticker. */
+function basisSuchworte(d, i) {
+  const n = [d.basisNameHand, d.basisName, nameAusgeschrieben(d.basisNameHand || d.basisName), i && basisAusText(i.onvistaName, true), i?.ticker];
+  return [...new Set(n.map((x) => String(x || "").trim()).filter((x) => x.length > 1))];
+}
+async function basisTickerSuchen(d, i = null) {
+  const such = async (q) => ((await kursHolen(q, "suche"))?.quotes || []).filter((x) => x.symbol && !/\.TWO$/.test(x.symbol) && !(x.quoteType === "FUTURE" && /stock future/i.test(x.shortname || x.longname || "")));
   let s = d.basisIsin ? await such(d.basisIsin) : [];
-  if (!s.length && (d.basisNameHand || d.basisName)) s = await such(d.basisNameHand || d.basisName);
+  for (const q of basisSuchworte(d, i)) { if (s.length) break; s = await such(q); }
   const w = d.waehrung || "";
   const heim = w === "EUR" ? s.find((x) => /\.(DE|F)$/.test(x.symbol)) : s.find((x) => !x.symbol.includes(".") || x.symbol.startsWith("^"));
   return (heim || s[0])?.symbol || "";
@@ -5074,14 +5118,29 @@ async function derivatAktualisieren(i) {
   }
   if (d.quelle !== "onvista") {
     const n = derivatAusName(i.onvistaName || i.name);
+    n.richtung ||= richtungAusName(i.name);   // 0.125: sonst wurde das Produkt (Anthropic, NVIDIA) verworfen und der Chart blieb leer
+    d.waehrung ||= /(\$|USD)\s*$/i.test(i.name || "") ? "USD" : /(€|EUR)\s*$/i.test(i.name || "") ? "EUR" : "";
     // kein Hebelprodukt erkennbar (z. B. Index-Zertifikat ohne Long/Short) und nichts von Hand: nichts anlegen
     if (!n.richtung && !i.richtung && !d.richtung && !d.basispreisHand) { delete i.derivat; return null; }
-    d.quelle = "name"; d.richtung ||= n.richtung; d.basispreis ??= n.basispreis ?? derivatAusName(i.name).basispreis;   // 0.95: Onvista-Name ohne Basispreis -> TR-Name
+    d.quelle = "name";
+    // 0.125: Onvista hat Vorrang. Kam die Richtung nur aus dem eigenen Namen, korrigiert ein Onvista-Name mit Richtung sie später; von Hand Gewähltes bleibt.
+    const ro = richtungAusName(i.onvistaName);
+    if (ro && (!d.richtung || d.richtungAus === "name")) { d.richtung = ro; delete d.richtungAus; }
+    else if (!d.richtung && n.richtung) { d.richtung = n.richtung; d.richtungAus = "name"; }
+    d.basispreis ??= n.basispreis ?? derivatAusName(i.name).basispreis;   // 0.95: Onvista-Name ohne Basispreis -> TR-Name
     // 0.95: Onvista kennt manche Turbos nur mit Namen („… AUF SPACE EXPLORATION TECHNOLOGIES A“, ohne Basispreis am Ende)
     d.basisName ||= i.basisName || n.basisName || basisAusText(i.onvistaName, true) || "";
   }
   d.richtung ||= i.richtung || richtungAusName(i.name) || "long";
-  if (!d.basisTicker && (d.basisIsin || d.basisNameHand || d.basisName)) d.basisTicker = await basisTickerSuchen(d);
+  if (!d.basisTicker) d.basisTicker = await basisTickerSuchen(d, i);
+  let j = await basisHeute(d.basisTicker);
+  // 0.125: Kürzel ohne Kurs (z. B. „SPACEX“ statt SPCX) oder mit unmöglichem Kurs (Long unter dem Basispreis, obwohl das Produkt etwas wert ist):
+  // neu suchen. Übernommen wird nur ein Kürzel, dessen Kurs passt – ohne Netz bleibt alles, wie es ist.
+  const basisPasst = (x) => { const U = x?.chart?.result?.[0]?.meta?.regularMarketPrice, K = zahl(d.basispreisHand) || d.basispreis; return U > 0 && (!(K > 0) || !(i.kurs > 0.02) || (d.richtung === "short" ? U < K : U > K)); };
+  if (d.basisTicker && !basisPasst(j)) {
+    const neu = await basisTickerSuchen(d, i);
+    if (neu && neu !== d.basisTicker) { const j2 = await basisHeute(neu); if (basisPasst(j2)) { d.basisTicker = neu; d.basisTermine = null; j = j2; } }
+  }
   // 0.120: Termin der Quartalszahlen des Basiswerts (Warnung auf der Übersicht), höchstens einmal am Tag
   if (d.basisTicker && !/[\^=]/.test(d.basisTicker) && d.basisTermine?.stand !== heute() && APP.termine) {
     const c = (await kursHolen(d.basisTicker, "termine"))?.quoteSummary?.result?.[0]?.calendarEvents?.earnings;
@@ -5090,7 +5149,7 @@ async function derivatAktualisieren(i) {
       d.basisTermine = { earnings: tage.map((x) => x[0]), earningsZeit: Object.fromEntries(tage), earningsGeschaetzt: !!c.isEarningsDateEstimate, wann: d.basisTermine?.wann, stand: heute() };
     }
   }
-  const j = await basisHeute(d.basisTicker), r = j?.chart?.result?.[0], m = r?.meta;
+  const r = j?.chart?.result?.[0], m = r?.meta;
   if (m?.regularMarketPrice > 0) {
     const zu = r.indicators?.quote?.[0]?.close || [], z = (r.timestamp || []).map((t, k) => [t, zu[k]]).filter((x) => x[1] > 0), letzt = z.at(-1), tp = m.currentTradingPeriod;
     let aus = null;
@@ -5111,7 +5170,7 @@ async function derivatAktualisieren(i) {
   return d;
 }
 /** 0.94 (Bugliste 05.12.): Hebel BEIM KAUF – steht fest und ändert sich nicht mit dem Kurs (der „heute“-Hebel schon).
- *  Preis C = Ø-Kaufkurs des aktuellen Trades, Basispreis K beim Kauf (TR-Name „Long 106,1296 $“, sonst Onvista),
+ *  Preis C = Ø-Kaufkurs des aktuellen Trades, Basispreis K beim Kauf (TR-Name „Long 105,5 $“, sonst Onvista),
  *  Bezugsverhältnis BV (Onvista/Hand), Devisenkurs am ersten Kauftag (Yahoo-Tagesschluss EURxxx=X).
  *  Turbo: Basiswert beim Kauf U = K ± C·Devisen/BV, Hebel = U·BV/(Devisen·C) = K·BV/(Devisen·C) ± 1. Ohne Devisenkurs: kein Wert (nicht raten). */
 async function derivatKaufHebel(i, d, bvErmittelt = null) {
@@ -5218,7 +5277,7 @@ document.addEventListener("change", (ev) => {
   const i = derivatInstrument(ev.target.dataset.derivatId); if (!i) return;
   const d = (i.derivat ||= {}), v = String(ev.target.value || "").trim();
   if (f === "basisTicker") { d.basisTicker = v.toUpperCase(); d.basisKurs = null; d.ausser = null; }
-  else d[f] = v;
+  else { d[f] = v; if (f === "richtung") delete d.richtungAus; }
   sichern(); zeichnen();
 });
 // 0.94 (Bugliste 05.12.): Rechner-Plan in einer Notiz blieb auf dem Kurs vom Speichertag stehen. Nach „Kurse aktualisieren“
@@ -5325,7 +5384,7 @@ function tradeReihe(i, q, z, buch, k = "1d") {
   if (Array.isArray(geladen) && geladen.length > 1) return { punkte: geladen.map((p) => [p[0], p[1] * q.f, mal(p[2]), mal(p[3]), mal(p[4]), p[5] ?? null, p[6] ? 1 : 0]),
     art: tradeIntraday(k) ? "Kerzen" : z === "5j" ? "Wochenkurse" : "Tageskurse" };
   if (tradeIntraday(k)) return { punkte: [], art: "", leer: geladen === "leer", fehler: tradeFehlschlag(geladen0) };
-  if (q.basis) return { punkte: [], art: "" };
+  if (q.basis) return { punkte: [], art: "", leer: geladen === "leer", fehler: tradeFehlschlag(geladen0) };
   const ab = buch[0]?.datum || "0000";
   const tag = (ts) => new Date(ts * 1000).toISOString().slice(0, 10);
   const w = (i.verlauf?.punkte || []).filter((p) => p[1] > 0).map((p) => [tag(p[0]), p[1] * q.f]);
@@ -5487,13 +5546,34 @@ function tradeJetzt(p, i) {
   if (istHebelBestand(i)) { const x = derivatRechnung(i, p); return x?.U > 0 ? x.U : null; }
   return i.kurs > 0 ? +i.kurs : null;
 }
+/** 0.125 (Wunsch 16.12.): Basiswert-Kurs beim Kauf/Verkauf. Aus dem Preis des Produkts: Basispreis ± Preis × Devisenkurs ÷ Bezugsverhältnis,
+ *  begrenzt auf Hoch/Tief der Kerze dieses Zeitpunkts (der Preis enthält auch Aufgeld). Passt die Rechnung nicht zur Kerze: deren Schlusskurs. */
+function basisBeiKauf(i, b, pk, tag, deckt) {
+  const d = i.derivat || {}, k = d.kaufHebelInfo, x = derivatRechnung(i, null), K = k?.basispreis || x?.K, bv = k?.bv || x?.bv, fx = k?.fx || d.fx;
+  const roh = K > 0 && bv > 0 && fx > 0 && +b.kurs > 0 ? (d.richtung === "short" ? K - b.kurs * fx / bv : K + b.kurs * fx / bv) : null, calc = roh > 0 ? roh : null;
+  let c = null; for (const p of pk) { if (p[0] <= tag) c = p; else break; }
+  if (!c) return calc ?? pk[0]?.[1] ?? null;
+  if (!calc) return c[1];
+  if (c[3] > 0 && c[4] > 0 && (deckt || c[0] === tag)) return calc >= c[4] * 0.95 && calc <= c[3] * 1.05 ? Math.min(c[3], Math.max(c[4], calc)) : c[1];
+  return Math.abs(calc / c[1] - 1) < 0.15 ? calc : c[1];
+}
+/** 0.125: rechnerischer Hebel = Basiswert ÷ Abstand zum Basispreis (ohne Aufgeld). Am oder jenseits des Basispreises: null. */
+function hebelBei(U, K, long) { const a = long ? U - K : K - U; return U > 0 && K > 0 && a > 0 ? U / a : null; }
+/** 0.125: fehlt Basiswert oder Kurs, holt der Chart die Angaben selbst – höchstens alle 10 Minuten, ohne Meldung. */
+function derivatAnstoss(i, id) {
+  if (!APP || !istHebelBestand(i) || ui.gesperrt || sicherheitStatus().netzAus || (i.derivat?.basisTicker && i.derivat.basisKurs > 0)) return;
+  const m = (ui.derivatAnstoss ||= {}); if (Date.now() - (m[id] || 0) < 6e5) return;
+  m[id] = Date.now();
+  setTimeout(async () => { try { await derivatAktualisieren(i); } catch (x) { /* Knopf „Daten holen“ bleibt */ } sichernAlle(); zeichnen(); }, 0);
+}
 function tradeDaten(p, i, id) {
   const q = tradeQuelle(i), buch = tradeBuchungen(id), z = tradeZeitraum(id, buch.find((b) => b.typ === "kauf")?.datum), kerze = tradeKerze(id);
   const r = tradeReihe(i, q, z, buch, kerze), pk = r.punkte, jetzt = tradeJetzt(p, i);
-  const wertAm = (tag) => { let w = null; for (const [t, c] of pk) { if (t <= tag) w = c; else break; } return w ?? pk[0]?.[1] ?? null; };
   // 0.99: in Intraday-Kerzen mit Uhrzeit (TR-Export), sonst am Tag
   const tagVon = (b) => tradeIntraday(kerze) && b.zeit ? new Date(b.zeit).toISOString().slice(0, 16) : b.datum;
-  const marken = buch.filter((b) => !pk.length || tagVon(b) >= pk[0][0] || tagVon(b) === pk[0][0].slice(0, 10)).map((b) => ({ b, kauf: b.typ === "kauf", v: q.basis ? wertAm(tagVon(b)) : +b.kurs, tag: tagVon(b) }));
+  const beiKauf = (b) => basisBeiKauf(i, b, pk, tagVon(b), z === "5j" || (tradeIntraday(kerze) && !!b.zeit));
+  const marken = buch.filter((b) => !pk.length || tagVon(b) >= pk[0][0] || tagVon(b) === pk[0][0].slice(0, 10)).map((b) => ({ b, kauf: b.typ === "kauf", v: q.basis ? beiKauf(b) : +b.kurs, tag: tagVon(b) }));
+  let hebel = null;
   const linien = [];
   if (!q.basis && p.stueck > 0 && !i.ohneStueck) {
     linien.push({ t: "Ø Einstand", v: p.einstand / p.stueck, f: "var(--text)" });
@@ -5502,12 +5582,17 @@ function tradeDaten(p, i, id) {
   }
   if (q.basis) {
     const x = derivatRechnung(i, p);
-    if (x?.KO > 0) linien.push({ t: "Knock-out", v: x.KO, f: "var(--minus)" });
+    // 0.125: Einstieg im Basiswert (Ø über die Käufe des Trades, nach Stück) und der Hebel dazu
+    const kf = buch.filter((b) => b.typ === "kauf" && +b.stueck > 0).map((b) => [+b.stueck, beiKauf(b)]).filter((y) => y[1] > 0), st = kf.reduce((s, y) => s + y[0], 0);
+    const ein = st > 0 ? kf.reduce((s, y) => s + y[0] * y[1], 0) / st : null;
+    if (ein) linien.push({ t: "Einstieg", v: ein, f: "var(--text)" });
+    if (x?.K > 0) hebel = { K: x.K, long: x.long, einstieg: ein, kauf: i.derivat?.kaufHebel > 0 ? i.derivat.kaufHebel : hebelBei(ein, x.K, x.long), jetzt: hebelBei(jetzt, x.K, x.long), ab: buch.find((b) => b.typ === "kauf") ? tagVon(buch.find((b) => b.typ === "kauf")) : "" };
+    if (x?.KO > 0) linien.push({ t: "Knock-out", v: x.KO, f: "var(--minus)", fern: 1 });
     if (x?.uBE > 0) linien.push({ t: "Break-even", v: x.uBE, f: "var(--akzent)", strich: 1 });
   }
   for (const a of i.ausstieg || []) { const k = TRADE_ARTEN[a.art]; if (k && a.kurs > 0) linien.push({ t: k[1], v: a.kurs, f: k[2], strich: a.art === "stop" ? 1 : 0, plan: a.id }); }
   if (ui.tradeTipp?.id === id && ui.tradeTipp.kurs > 0) linien.push({ t: "Neu", v: ui.tradeTipp.kurs, f: "var(--warn)", strich: 1 });
-  return { q, buch, z, r, pk, jetzt, marken, linien, kerze };
+  return { q, buch, z, r, pk, jetzt, marken, linien, kerze, hebel };
 }
 /** 0.118: Kurs mit Währung fürs Bild (139,7 -> 139,70 €), ab 1 mit zwei, darunter mit bis zu vier Stellen. */
 function tradeKursText(v, einheit = "€", achse = false) {
@@ -5527,26 +5612,33 @@ function tradeBildPunkte(x) {
   return kerzen && x.pk.length > 90 ? x.pk.slice(-90) : x.pk;
 }
 function tradeSvg(x, id, bild = false) {
-  const { linien, jetzt } = x, zu = verstecktAuch("kurse");
+  const { jetzt } = x, zu = verstecktAuch("kurse");
+  if (!x.pk.length && (x.q.basis || tradeIntraday(x.kerze))) return "";   // 0.125: ohne Kurse kein leeres Gitter, sondern der Hinweis, was fehlt
   // 0.99: Kerzen (Eroeffnung/Hoch/Tief geladen) statt Linie; viele Kerzen -> breiter Chart zum Wischen, im Bild die letzten 90
   const kerzen = chartModell() !== "linie" && x.pk.length > 1 && x.pk.every((p) => p[2] > 0 && p[3] > 0 && p[4] > 0);
   const pk = bild ? tradeBildPunkte(x) : x.pk;
   // 0.118: im Bild nur Käufe/Verkäufe, die im gezeigten Ausschnitt liegen (sonst säßen sie falsch am linken Rand)
   const marken = bild && pk.length ? x.marken.filter((m) => m.tag >= pk[0][0] || m.tag.slice(0, 10) >= pk[0][0].slice(0, 10)) : x.marken;
   const hochs = kerzen ? pk.map((p) => p[3]) : pk.map((p) => p[1]), tiefs = kerzen ? pk.map((p) => p[4]) : pk.map((p) => p[1]);
-  const alle = [...hochs, ...tiefs, ...marken.map((m) => m.v), ...linien.map((l) => l.v), ...(jetzt ? [jetzt] : [])].filter((v) => v > 0);
+  // 0.125: liegt der Knock-out weit weg, würde er die Kerzen zu einem Strich zusammendrücken -> nur als Schild am Rand (↓/↑)
+  const nah = [...hochs, ...tiefs, ...marken.map((m) => m.v), ...x.linien.filter((l) => !l.fern).map((l) => l.v), ...(jetzt ? [jetzt] : [])].filter((v) => v > 0);
+  const nLo = Math.min(...nah), nHi = Math.max(...nah), weit = (l) => l.fern && nah.length > 1 && nHi > nLo && (l.v < nLo - (nHi - nLo) || l.v > nHi + (nHi - nLo));
+  const linien = x.linien.map((l) => weit(l) ? { ...l, rand: l.v < nLo ? "↓" : "↑" } : l);
+  const alle = [...nah, ...linien.filter((l) => l.fern && !l.rand).map((l) => l.v)].filter((v) => v > 0);
   if (alle.length < 2) return "";
   const n = pk.length, PW = bild ? 360 : kerzen ? Math.max(236, n * 6) : 236, W = PW + (bild ? 132 : 104), H = bild ? 230 : 180;
-  const mitVol = kerzen && pk.some((p) => p[5] > 0), VH = mitVol ? 26 : 0, AH = pk.length > 1 ? 13 : 0, HT = H + VH + AH;
+  const mitVol = kerzen && pk.some((p) => p[5] > 0), VH = mitVol ? 26 : 0, AH = pk.length > 1 ? 13 : 0, HA = H + VH + AH;
+  // 0.125: Hebel-Verlauf unter dem Chart, gleiche Zeitachse
+  const hb = x.hebel && n > 1 ? pk.map((p) => { const h = hebelBei(p[1], x.hebel.K, x.hebel.long); return h ? Math.min(h, 200) : null; }) : [], mitHebel = hb.filter((h) => h).length > 1, HB = mitHebel ? 62 : 0, HT = HA + HB;
   const lo0 = Math.min(...alle), hi0 = Math.max(...alle), pad = (hi0 - lo0) * 0.08 || hi0 * 0.05;
   const lo = lo0 - pad, sp = hi0 - lo0 + 2 * pad, y = (v) => (H - 8 - (v - lo) / sp * (H - 16)).toFixed(1);
   const bw = kerzen ? Math.max(1, Math.min(8, PW / Math.max(n, 1) * 0.7)) : 0;
   const xi = (k) => (n > 1 ? bw / 2 + k / (n - 1) * (PW - bw) : PW / 2).toFixed(1);
   const xTag = (tag) => { let k = pk.findIndex((p) => p[0] >= tag); if (k < 0) k = n - 1; return xi(k); };
   const z = (v) => zu ? "•••" : bild ? tradeKursText(v, x.q.einheit) : fZahl.format(rund(v, v >= 1000 ? 0 : v >= 100 ? 1 : v >= 1 ? 2 : 4));
-  const lab = [...linien, ...(bild && jetzt ? [{ t: "Jetzt", v: jetzt, f: "var(--akzent)" }] : [])].map((l) => ({ l, yy: +y(l.v) })).sort((a, b) => a.yy - b.yy);
+  const lab = [...linien, ...(bild && jetzt ? [{ t: "Jetzt", v: jetzt, f: "var(--akzent)" }] : [])].map((l) => ({ l, yy: l.rand === "↓" ? H - 6 : l.rand === "↑" ? 6 : +y(l.v) })).sort((a, b) => a.yy - b.yy);
   for (let k = 1; k < lab.length; k++) if (lab[k].yy - lab[k - 1].yy < 11) lab[k].yy = lab[k - 1].yy + 11;
-  if (bild) for (let k = lab.length - 1, grenze = H - 6; k >= 0; k--, grenze -= 11) { if (lab[k].yy > grenze) lab[k].yy = grenze; else break; }
+  for (let k = lab.length - 1, grenze = H - 6; k >= 0; k--, grenze -= 11) { if (lab[k].yy > grenze) lab[k].yy = grenze; else break; }
   const intraday = pk.length > 0 && String(pk[0][0]).length > 10;
   const zeitText = (t) => intraday ? new Date(t + ":00Z").toLocaleString(LOC_DATUM(), { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : hebelTagKurz(t);
   const ortTag = (t) => intraday ? new Date(t + ":00Z").toLocaleDateString(LOC_DATUM()) : "";
@@ -5558,19 +5650,36 @@ function tradeSvg(x, id, bild = false) {
       const tag = intraday && k > 0 && ortTag(p[0]) !== ortTag(pk[k - 1][0]) ? `<line class="tagwechsel" x1="${xx}" x2="${xx}" y1="0" y2="${H + VH}" stroke="var(--leise)" stroke-width=".5" stroke-dasharray="2 3" opacity=".6"/>` : "";
       const koerper = `<rect class="${nacht ? "nachtkerze" : "tradekerze"}" x="${(+xx - bw / 2).toFixed(1)}" width="${bw.toFixed(1)}" y="${y(Math.max(p[1], p[2]))}" height="${Math.max(0.8, Math.abs(+y(p[1]) - +y(p[2]))).toFixed(1)}" ${nacht ? `fill="none" stroke="${fa}" stroke-width=".9"` : `fill="${fa}"`}/>`;
       const vol = mitVol && p[5] > 0 ? `<rect class="tradevolumen" x="${(+xx - bw / 2).toFixed(1)}" width="${bw.toFixed(1)}" y="${(H + VH - p[5] / vmax * (VH - 2)).toFixed(1)}" height="${(p[5] / vmax * (VH - 2)).toFixed(1)}" fill="${fa}" opacity=".35"/>` : "";
-      const achse = k % schritt === 0 && k < n - 2 ? `<text class="achse" x="${xx}" y="${HT - 2}" font-size="8" fill="var(--leise)" text-anchor="${k ? "middle" : "start"}">${zeitText(p[0])}</text>` : "";
+      const achse = k % schritt === (intraday ? schritt >> 1 : 0) && k < n - 2 ? `<text class="achse" x="${xx}" y="${HA - 2}" font-size="8" fill="var(--leise)" text-anchor="${k ? "middle" : "start"}">${zeitText(p[0])}</text>` : "";
       return `${tag}<line x1="${xx}" x2="${xx}" y1="${y(p[3])}" y2="${y(p[4])}" stroke="${fa}" stroke-width=".9"/>${koerper}${vol}${achse}`;
     }).join("");
   } else if (n > 1) {
     // 0.111: Linie in jedem Takt (15m/1h/4h/1D) mit Zeitachse
     const ix = [0, Math.round((n - 1) / 3), Math.round(2 * (n - 1) / 3)].filter((v, k, a) => a.indexOf(v) === k);
     verlauf = `<polyline class="tradelinie" points="${pk.map((p, k) => `${xi(k)},${y(p[1])}`).join(" ")}" fill="none" stroke="var(--akzent)" stroke-width="1.6"/>`
-      + ix.map((k) => `<text class="achse" x="${xi(k)}" y="${HT - 2}" font-size="8" fill="var(--leise)" text-anchor="${k ? "middle" : "start"}">${zeitText(pk[k][0])}</text>`).join("");
+      + ix.map((k) => `<text class="achse" x="${xi(k)}" y="${HA - 2}" font-size="8" fill="var(--leise)" text-anchor="${k ? "middle" : "start"}">${zeitText(pk[k][0])}</text>`).join("");
   }
+  const hebelPanel = () => {
+    const w = hb.filter((h) => h), e1 = x.hebel.kauf, alleH = [...w, ...(e1 ? [e1] : []), ...(x.hebel.jetzt ? [Math.min(x.hebel.jetzt, 200)] : [])], mn = Math.min(...alleH), mx = Math.max(...alleH);
+    // Skala nach dem Verlauf seit dem Einstieg: ein Ausschlag davor (Basiswert nahe am Basispreis) wird am Rand gekappt
+    const abK = Math.max(0, pk.findIndex((p) => p[0] >= x.hebel.ab)), seitH = [...hb.slice(abK).filter((h) => h), ...(e1 ? [e1] : []), ...(x.hebel.jetzt ? [Math.min(x.hebel.jetzt, 200)] : [])];
+    const a = Math.max(mn, Math.min(...seitH) * 0.7), o = Math.min(mx, Math.max(...seitH) * 1.4), s = o - a || o * 0.1 || 1;
+    const top = HA + 15, unten = HT - 5, hy = (v) => +(unten - (Math.max(a, Math.min(v, o)) - a) / s * (unten - top)).toFixed(1), ht = (v) => zu ? "•••" : fPct.format(rund(v, v >= 10 ? 1 : 2)) + "×";
+    const ab0 = pk.findIndex((p) => p[0] >= x.hebel.ab), ab = ab0 < 0 ? n - 1 : ab0;   // vor dem Kauf nur blass
+    const zug = (von, bis) => { const t = []; let offen = []; for (let k = von; k <= bis; k++) { if (hb[k]) offen.push(`${xi(k)},${hy(hb[k])}`); else { if (offen.length > 1) t.push(offen); offen = []; } } if (offen.length > 1) t.push(offen); return t; };
+    const pl = (t, op) => t.map((q) => `<polyline class="hebellinie" points="${q.join(" ")}" fill="none" stroke="var(--warn)" stroke-width="1.6" opacity="${op}"/>`).join("");
+    const l2 = [...(e1 ? [[tr("Einstieg"), e1, "var(--text)"]] : []), ...(x.hebel.jetzt ? [[tr("Jetzt"), x.hebel.jetzt, "var(--warn)"]] : [])].map((q) => [...q, Math.max(top + 6, hy(q[1]))]).sort((q, r2) => q[3] - r2[3]);
+    if (l2.length === 2 && l2[1][3] - l2[0][3] < 11) { const m = Math.max(top + 11.5, Math.min(unten - 5.5, (l2[0][3] + l2[1][3]) / 2)); l2[0][3] = m - 5.5; l2[1][3] = m + 5.5; }
+    return `<g class="hebelverlauf"><line x1="0" x2="${PW}" y1="${HA + 2}" y2="${HA + 2}" stroke="var(--leise)" stroke-width=".5" opacity=".5"/>
+      <text class="hebeltitel" x="${PW + 5}" y="${HA + 10}" font-size="9" font-weight="bold" fill="var(--leise)">${tr("Hebel")}</text>
+      ${e1 ? `<line x1="0" x2="${PW}" y1="${hy(e1)}" y2="${hy(e1)}" stroke="var(--text)" stroke-width=".7" stroke-dasharray="2 3" opacity=".7"/>` : ""}
+      ${pl(zug(0, ab), ".4")}${pl(zug(ab, n - 1), "1")}
+      ${l2.map(([t, v, f, yy]) => `<text x="${PW + 5}" y="${(yy + 3.5).toFixed(1)}" font-size="9.5" fill="${f}">${t} ${ht(v)}</text>`).join("")}</g>`;
+  };
   const svg = `<svg viewBox="0 0 ${W} ${HT}" ${bild && pk.length ? `data-von="${pk[0][0]}" data-bis="${pk.at(-1)[0]}" ` : ""}width="${bild || PW <= 236 ? "100%" : (W / 340 * 100).toFixed(1) + "%"}" class="tradechart${kerzen ? " mitkerzen" : ""}" data-trade-svg="${esc(id)}" data-lo="${lo}" data-sp="${sp}" data-h="${H}" data-ht="${HT}" data-w="${W}" data-pw="${PW}" role="img" aria-label="Mein Trade">
     <rect x="0" y="0" width="${PW}" height="${H}" fill="transparent"/>
     ${bild && !zu ? tradeStufen(lo0, hi0).map((v) => `<line x1="0" x2="${PW}" y1="${y(v)}" y2="${y(v)}" stroke="var(--leise)" stroke-width=".5" opacity=".35"/>`).join("") : ""}
-    ${linien.map((l) => `<line x1="0" x2="${PW}" y1="${y(l.v)}" y2="${y(l.v)}" stroke="${l.f}" stroke-width="1.3" ${l.strich ? 'stroke-dasharray="4 3"' : ""}/>`).join("")}
+    ${linien.filter((l) => !l.rand).map((l) => `<line x1="0" x2="${PW}" y1="${y(l.v)}" y2="${y(l.v)}" stroke="${l.f}" stroke-width="1.3" ${l.strich ? 'stroke-dasharray="4 3"' : ""}/>`).join("")}
     ${verlauf}
     ${chartZonenAn() && n > 1 ? kerzenMarkenSvg(kerzenMarken(pk, jetzt), { x: xi, y, x0: 0, x1: PW, lo, hi: lo + sp, kurs: z, fs: bild ? 8.5 : 8 }) : ""}
     ${n > 1 ? kiLinienSvg(kiLinienFuer(D.instrumente[id], x), { y, x1: PW, lo, hi: lo + sp, kurs: z, fs: bild ? 8.5 : 8 }) : ""}
@@ -5580,7 +5689,8 @@ function tradeSvg(x, id, bild = false) {
     ${bild && marken.length <= 4 ? marken.filter((m) => m.v > 0).map((m) => { const cx = +(n > 1 ? xTag(m.tag) : PW / 2), cy = +y(m.v);
       return `<text class="markendatum" x="${Math.max(16, Math.min(PW - 16, cx)).toFixed(1)}" y="${(m.kauf ? Math.min(H - 1, cy + 18) : Math.max(9, cy - 11)).toFixed(1)}" font-size="9" font-weight="bold" text-anchor="middle" fill="${m.kauf ? "var(--plus)" : "var(--minus)"}" stroke="var(--grund)" stroke-width="2.5" paint-order="stroke">${m.b.datum.slice(8, 10)}.${m.b.datum.slice(5, 7)}.</text>`; }).join("") : ""}
     ${jetzt ? `<circle cx="${PW}" cy="${y(jetzt)}" r="3.5" fill="var(--akzent)"/>` : ""}
-    ${lab.map(({ l, yy }) => `<text x="${PW + 5}" y="${(yy + 3.5).toFixed(1)}" font-size="9.5" fill="${l.f}">${bild ? tr(l.t) : l.t} ${z(l.v)}</text>`).join("")}
+    ${lab.map(({ l, yy }) => `<text x="${PW + 5}" y="${(yy + 3.5).toFixed(1)}" font-size="9.5" fill="${l.f}">${bild ? tr(l.t) : l.t} ${z(l.v)}${l.rand ? " " + l.rand : ""}</text>`).join("")}
+    ${mitHebel ? hebelPanel() : ""}
   </svg>`;
   return !bild && PW > 236 ? `<div class="trade-scroll" data-trade-scroll="${esc(id)}">${svg}</div>` : svg;
 }
@@ -5698,7 +5808,7 @@ function tradeKerzenArt({ kerze, pk, z, r }) {
 function tradeChartKarte(p, i, id) {
   if (!p) return "";
   const x = tradeDaten(p, i, id), { q, z, r, jetzt, kerze } = x, key = tradeSchluessel(q.ticker, z, kerze), intra = tradeIntraday(kerze);
-  usTickerAnstoss(i);
+  usTickerAnstoss(i); derivatAnstoss(i, id);
   const nacht = intra ? nachtZiel(i, q) : null;
   if (APP && q.ticker && tradeNeuLaden(ui.tradeVerlauf?.[key], key, z, kerze) && !ui.tradeLaedt?.[key]) setTimeout(() => tradeLaden(q.ticker, z, kerze, nacht), 0);
   const fehlt = tradeFehlschlag(ui.tradeVerlauf?.[key]);
@@ -5712,7 +5822,7 @@ function tradeChartKarte(p, i, id) {
   const plan = i.ausstieg || [], t = ui.tradeTipp?.id === id ? ui.tradeTipp : null;
   const bei = (v) => tradeBeiKurs(p, i, v);
   const erst = x.buch.find((b) => b.typ === "kauf");
-  const seit = erst && jetzt > 0 && x.marken[0]?.v > 0 ? (jetzt / x.marken[0].v - 1) * 100 : null;
+  const seit0 = x.hebel?.einstieg || x.marken[0]?.v, seit = erst && jetzt > 0 && seit0 > 0 ? (jetzt / seit0 - 1) * 100 : null;
   const hoch = x.pk.length ? Math.max(...x.pk.map((p) => p[3] > 0 ? p[3] : p[1])) : null, tief = x.pk.length ? Math.min(...x.pk.map((p) => p[4] > 0 ? p[4] : p[1])) : null;
   const zeile = (a) => { const k = TRADE_ARTEN[a.art], g = bei(a.kurs);
     return `<tr><td>${k[0]} <span>${k[1]}</span></td><td>${kz(a.kurs)}<br><small>${abst(a.kurs)}</small></td>
@@ -5727,16 +5837,20 @@ function tradeChartKarte(p, i, id) {
       ${chartModellKnoepfe()}${chartZonenKnopf()}
       <div class="reiter zeitraum trade-kerzen" style="margin:0 0 4px">⏱️ ${Object.entries(TRADE_KERZEN).map(([k, [t]]) => `<button type="button" data-trade-k="${k}" data-trade-id="${esc(id)}" class="${kerze === k ? "aktiv" : ""}">${t}</button>`).join("")}</div>
       <div class="reiter zeitraum" style="margin:0 0 6px">${(intra ? TRADE_KERZEN[kerze][3] : TRADE_ZEITRAEUME).map((k) => `<button type="button" data-trade-z="${k}" data-trade-id="${esc(id)}" class="${z === k ? "aktiv" : ""}">${tradeZLabel(k)}</button>`).join("")}</div>
-      ${svg || `<p class="klein">${!q.ticker ? (q.basis ? "Für den Chart fehlt der Basiswert – unten bei „🎯 Hebelprodukt“ „Daten holen“ tippen." : "Noch keine Kurse – „Kurse & Daten aktualisieren“.")
-        : intra && fehlt ? "Kerzen konnten nicht geladen werden (keine Verbindung?). Neuer Versuch in 30 Sekunden oder „🔄 Neu laden“."
+      ${svg || `<p class="klein">${!q.ticker ? (q.basis ? "Der Basiswert wird gesucht … Bleibt der Chart leer: unten bei „🎯 Hebelprodukt“ das Kürzel des Basiswerts eintragen (z. B. SPCX für SpaceX)." : "Noch keine Kurse – „Kurse & Daten aktualisieren“.")
+        : (intra || q.basis) && fehlt ? "Kerzen konnten nicht geladen werden (keine Verbindung?). Neuer Versuch in 30 Sekunden oder „🔄 Neu laden“."
         : intra && r.leer ? "Für diesen Zeitraum liefert die Kursquelle keine Kerzen. 15-Min.-Kerzen gibt es nur für die letzten 60 Tage, Stundenkerzen für etwa 2 Jahre."
+        : r.leer ? "Zu diesem Kürzel liefert die Kursquelle keine Kurse. Bitte unten bei „🎯 Hebelprodukt“ das Kürzel des Basiswerts prüfen."
         : intra && !APP ? "Kerzen gibt es nur in der App mit Internet." : q.basis || intra ? "Kerzen werden geladen …" : "Noch keine Kurse – „Kurse & Daten aktualisieren“."}</p>`}
-      ${svg ? `<p class="klein" style="margin:2px 0 0"><span>${q.basis ? "Basiswert" : "Kurs"}</span>${chartModell() === "linie" ? " · <span>📈 Linie aus den Schlusskursen</span>" : ""}${ui.tradeStand?.[key] ? ` · <span>Stand ${chartUhr(ui.tradeStand[key])}</span>` : ""} · <span>${tradeKerzenArt(x)}</span>${nNacht ? ` · <span>hohl = Nachtsitzung Nasdaq (ohne Volumen)</span>` : ""} · <span>▲ Kauf · ▼ Verkauf · Linie antippen = eigene Marke</span></p>${kerzenMarkenText(kerzenMarken(x.pk, jetzt), x.pk, kz)}` : ""}
+      ${svg ? `<p class="klein" style="margin:2px 0 0"><span>${q.basis ? "Basiswert" : "Kurs"}</span>${chartModell() === "linie" ? " · <span>📈 Linie aus den Schlusskursen</span>" : ""}${ui.tradeStand?.[key] ? ` · <span>Stand ${chartUhr(ui.tradeStand[key])}</span>` : ""} · <span>${tradeKerzenArt(x)}</span>${nNacht ? ` · <span>hohl = Nachtsitzung Nasdaq (ohne Volumen)</span>` : ""} · <span>▲ Kauf · ▼ Verkauf · Chart antippen = eigene Linie setzen</span></p>${kerzenMarkenText(kerzenMarken(x.pk, jetzt), x.pk, kz)}` : ""}
       ${(q.basis ? nasdaqSymbol({ art: "Aktie" }, q.ticker) : nasdaqSymbol(i, q.ticker) || (i.usTicker && nasdaqSymbol(i, i.usTicker))) ? usZeitenZeile() : ""}
       ${fehlt ? `<p class="klein" style="margin:4px 0 0">${intra ? "" : "<span>Tageskerzen konnten nicht geladen werden – gezeigt werden gespeicherte Kurse.</span> "}<button class="knopf klein" type="button" data-trade-neu="${esc(key)}">🔄 Neu laden</button></p>` : ""}
       <div class="kennzahlen">
         ${erst ? `<div><small>Erster Kauf</small><b>${esc(datumKurz(erst.datum))}</b></div>` : ""}
         ${seit != null ? `<div><small>${q.basis ? "Basiswert seit Kauf" : "Kurs seit Kauf"}</small><b class="${vz(seit)}-t">${pct(seit)}</b></div>` : ""}
+        ${x.hebel?.einstieg ? `<div><small>Einstieg im Basiswert</small><b>${kz(x.hebel.einstieg)}</b><small>${abst(x.hebel.einstieg)}</small></div>` : ""}
+        ${x.hebel ? `<div><small>Basispreis</small><b>${kz(x.hebel.K)}</b><small>${abst(x.hebel.K)}</small></div>` : ""}
+        ${x.hebel?.kauf && x.hebel.jetzt ? `<div><small>Hebel: Einstieg → jetzt</small><b>${zu ? "•••" : fPct.format(rund(x.hebel.kauf, 2)) + "× → " + fPct.format(rund(x.hebel.jetzt, 2)) + "×"}</b></div>` : ""}
         ${hoch ? `<div><small>Hoch im Zeitraum</small><b>${kz(hoch)}</b><small>${abst(hoch)}</small></div>` : ""}
         ${tief ? `<div><small>Tief im Zeitraum</small><b>${kz(tief)}</b><small>${abst(tief)}</small></div>` : ""}
         ${crv != null ? `<div><small>Chance : Risiko</small><b>${crv > 0 ? fPct.format(rund(crv, 2)) + " : 1" : "–"}</b><small>Ziel ÷ Stop ab jetzt</small></div>` : ""}
@@ -5753,6 +5867,7 @@ function tradeChartKarte(p, i, id) {
         ${plan.length ? `<button class="knopf" type="button" data-trade-text="${esc(id)}">📤 Plan teilen</button>` : ""}
       </div>
       ${q.basis ? `<p class="klein" style="margin:6px 0 0">Linien und Alarme beziehen sich auf den Basiswert – der Hintergrund prüft ihn über seinen Kurs, umgerechnet in Euro. Zertifikatswert rechnerisch, ohne Aufgeld und Finanzierungskosten.</p>` : ""}
+      ${svg && x.hebel ? `<p class="klein" style="margin:4px 0 0">Einstieg und Hebel sind aus deinem Kaufpreis und dem Basispreis gerechnet, ohne Aufgeld. Steigt der Abstand zum Basispreis, sinkt der Hebel.</p>` : ""}
       ${svg ? kiChartKarte(i, x, id, kz) : ""}
       <p class="klein" style="margin:4px 0 0">Nur deine eigenen Marken, keine Prognose, keine Anlageberatung.</p>
     </section>`;
@@ -5930,13 +6045,13 @@ function tradeText(id) {
   const i = tradeInstrument(id), p = tradePosition(id); if (!i || !p) return "";
   const q = tradeQuelle(i), jetzt = tradeJetzt(p, i), e = q.einheit ? " " + q.einheit : "";
   const z = (v) => (verstecktAuch("kurse") ? "•••" : fZahl.format(rund(v, v >= 100 ? 2 : 4))) + e;   // 0.118: Verstecken gilt auch beim Teilen
-  const l = [tr("Depot-Kompass – Ausstiegsplan") + ": " + (i.name || id)];
+  const l = [tr("Depot-Kompass – Ausstiegsplan") + ": " + posName(i, id)];
   if (q.basis) l.push(tr("Basiswert") + ": " + (i.derivat?.basisName || q.ticker));
   if (jetzt) l.push(tr("Kurs jetzt") + ": " + z(jetzt));
   const x = q.basis ? derivatRechnung(i, p) : null;
   if (x?.KO > 0) l.push(tr("Knock-out") + ": " + z(x.KO));
   for (const a of i.ausstieg || []) { const k = TRADE_ARTEN[a.art]; l.push(`${k[0]} ${tr(k[1])}: ${z(a.kurs)}${jetzt ? " (" + pct((a.kurs / jetzt - 1) * 100) + ")" : ""}`); }
-  l.push(tr("Nur eigene Marken, keine Prognose, keine Anlageberatung."));
+  l.push(tr("Keine Prognose, keine Anlageberatung."));
   return l.join("\n");
 }
 /** 0.118 (Wunsch 15.12.: „im Bild fehlen einige Infos“): alle Angaben für das Trade-Bild. Nur Kurse, Prozente und Daten –
@@ -5957,6 +6072,8 @@ function tradeBildDaten(id) {
     [tr("Gewinn/Verlust"), offen ? pct(p.gvPct) : "–", tr("auf den Einstand"), offen && !verstecktAuch("prozente") ? (p.gvPct > 0 ? "--plus" : p.gvPct < 0 ? "--minus" : "") : ""],
     q.basis ? [tr("Knock-out"), k(linie("Knock-out")), abst(linie("Knock-out"))] : [tr("Ø Einstand"), k(linie("Ø Einstand")), abst(linie("Ø Einstand"))],
     [tr("Break-even"), k(linie("Break-even") ?? (q.basis ? null : linie("Ø Einstand"))), abst(linie("Break-even") ?? (q.basis ? null : linie("Ø Einstand")))],
+    ...(x.hebel?.einstieg ? [[tr("Einstieg im Basiswert"), k(x.hebel.einstieg), abst(x.hebel.einstieg)],
+      [tr("Hebel: Einstieg → jetzt"), zu ? "•••" : x.hebel.kauf && x.hebel.jetzt ? `${fPct.format(rund(x.hebel.kauf, 2))}× → ${fPct.format(rund(x.hebel.jetzt, 2))}×` : "–", tr("rechnerisch")]] : []),
     [tr("Hoch im Zeitraum"), k(hoch), abst(hoch)],
     [tr("Tief im Zeitraum"), k(tief), abst(tief)],
   ];
@@ -5972,7 +6089,7 @@ function tradeBildDaten(id) {
     [erst ? `${tr("Erster Kauf")} ${datumKurz(erst.datum)} (${tage === 1 ? tr("vor 1 Tag") : tr(`vor ${tage} Tagen`)})` : "", chartStand ? `${tr("Chart-Stand")} ${zeit(chartStand)}` : ""].filter(Boolean).join(" · "),
   ];
   const quellen = [...new Set([geladen ? "Yahoo Finance" : pk.length ? tr(x.r.art) : "", !q.basis && i.kursQuelle ? tr(i.kursQuelle) : ""].filter(Boolean))];
-  return { x, titel: String(i.name || id), unter, kacheln, trades, mehr, plan, quelle: quellen.length ? `${tr("Quelle")}: ${quellen.join(" · ")}` : "", erstellt: `${tr("Bild vom")} ${zeit(Date.now())}` };
+  return { x, titel: posName(i, id), unter, kacheln, trades, mehr, plan, quelle: quellen.length ? `${tr("Quelle")}: ${quellen.join(" · ")}` : "", erstellt: `${tr("Bild vom")} ${zeit(Date.now())}` };
 }
 async function tradeBild(id) {
   const d = tradeBildDaten(id); if (!d) return;
@@ -5988,7 +6105,7 @@ async function tradeBild(id) {
     const umbruch = (t, w, font) => { g.font = font; const aus = []; let z = ""; for (const wort of String(t).split(" ")) { const n = z ? z + " " + wort : wort; if (g.measureText(n).width > w && z) { aus.push(z); z = wort; } else z = n; } if (z) aus.push(z); return aus; };
     const FU = "24px sans-serif", FZ = "26px sans-serif", FF = "20px sans-serif";
     const unter = d.unter.flatMap((z) => umbruch(z, B, FU)), plan = d.plan.flatMap((z) => umbruch(z, B, FZ));
-    const fuss = [[d.quelle, d.erstellt].filter(Boolean).join(" · "), tr("Depot-Kompass · eigene Marken · keine Anlageberatung")].flatMap((z) => umbruch(z, B, FF));
+    const fuss = [[d.quelle, d.erstellt].filter(Boolean).join(" · "), tr("Depot-Kompass · keine Anlageberatung")].flatMap((z) => umbruch(z, B, FF));
     const sp = d.x.q.basis ? 1 : 2, tZeilen = Math.ceil(d.trades.length / sp) + (d.mehr > 0 ? 1 : 0), kH = Math.ceil(d.kacheln.length / 2) * 108;
     c.width = W; c.height = P + 50 + unter.length * 34 + 16 + chartH + 24 + kH + (tZeilen ? 54 + tZeilen * 38 : 0) + (plan.length ? 54 + plan.length * 36 : 0) + 30 + fuss.length * 28 + P / 2;
     g.fillStyle = farbe("--grund", "#ffffff"); g.fillRect(0, 0, c.width, c.height);

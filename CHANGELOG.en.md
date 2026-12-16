@@ -2,6 +2,20 @@
 
 All versions are **alpha** (test phase). Newest first.
 
+## 0.125 – 16 Dec 2026 – Certificates with chart, entry and leverage over time
+- 🎯 Certificates with a chart: for knock-outs and turbos, “📍 My trade” now reliably shows the chart of the underlying. Until now it stayed empty for some products (for example on Anthropic, NVIDIA or SpaceX) because the app did not recognise the underlying. It now fetches missing details itself, even if the symbol was wrong.
+- 📍 Your entry in the underlying: a line shows where the underlying stood when you bought – calculated from your purchase price and the strike. If the knock-out is far away, it appears as a label at the edge so the candles stay large.
+- 🎚️ Leverage over time: below the chart you can see how the leverage has changed since your entry – also in the shared image.
+
+## 0.124 – 16 Dec 2026 – Numbers read correctly, backups better protected
+- 📸 Holdings from a screenshot: amounts with exactly three digits after the decimal comma (for example 2,125) were read as 2125, which led to huge gains. This is fixed. Crypto holdings that were read incorrectly are corrected when the app opens, with a note in the transaction.
+- 🔢 Numbers with commas and dots: the same check now covers every route – screenshots, CSV files and Kraken PDFs, whatever the broker. The app looks at the whole file to tell whether the comma or the dot is the decimal mark. If a value is still off by a factor of about a thousand, it warns you.
+- 🔑 Your own data services now also work for leveraged products with shortened names: for some Trade Republic products (for example on SpaceX) the app did not know the ticker of the underlying. That is why there was no data and no chart despite valid keys.
+- 🔎 Find the ticker yourself: if the ticker is missing, search for it right in the “🔑 Your own data services” card and tap the matching security. This also works for European stocks that are additionally traded in the US.
+- 🖼️ Trade picture tidied up: the unclear note “own levels” at the bottom is gone, and the dates below the chart no longer overlap.
+- 🔑 API keys reordered: the keys for prices and data are at the top. AI is optional – it is at the bottom, folded up, where you choose your provider.
+- 🔐 Backups better protected: on request the app generates a strong password with 32 random characters. New passwords need at least 20 characters, and guessing passwords takes three times as long for new backups. The encryption (AES-256) is, as things stand today, also considered secure against quantum computers. Old backups can still be opened.
+
 ## 0.122 – 16 Dec 2026 – Your own data services, AI draws in the chart
 - 🔑 Your own data services: with a free key from Finnhub, Twelve Data, Financial Modeling Prep or Alpha Vantage you get extra details for US stocks – earnings date, headlines, key figures, revenue, profit and debt. The links to the keys are under ⚙️ → API keys. Data is only loaded when you tap, and only the ticker symbol is sent.
 - ⏰ Before or after the market: with a Finnhub key, the earnings date shows whether results come before or after trading instead of “time open” – if the service knows.
@@ -118,7 +132,7 @@ All versions are **alpha** (test phase). Newest first.
 - ✎ Under “Product details” you can enter the underlying's name by hand (e.g. “SpaceX”) – it then takes priority over everything else.
 
 ## 0.94 – 5 Dec 2026 – Bug fix: leveraged products with underlying and purchase leverage, note charts up to date
-- 🎯 Trade Republic leveraged products now show the underlying in the name (e.g. “NVIDIA Long 106.1296 $”) and the leverage at purchase – calculated exactly from knock-out, ratio (Onvista), your cost basis and the exchange rate on the purchase day. Next to it: today's leverage.
+- 🎯 Trade Republic leveraged products now show the underlying in the name (e.g. “NVIDIA Long 105.5 $”) and the leverage at purchase – calculated exactly from knock-out, ratio (Onvista), your cost basis and the exchange rate on the purchase day. Next to it: today's leverage.
 - 🔄 Notes: “Update prices” now also refreshes saved calculations and note charts – current price and the candles of the chosen period with high and low. If the price source misses a day, it is filled from hourly prices (e.g. the Bitcoin drop on 4 Dec).
 - 🐞 Error log: “Image saved” is no longer reported as an error (was counted as DK-99).
 
@@ -135,7 +149,7 @@ All versions are **alpha** (test phase). Newest first.
 ## 0.91 – 3 Dec 2026 – Security update / hotfix: prices as at your broker
 - 🛡️ Security update / hotfix: prices now come from your broker's exchange – default LS Exchange (Trade Republic, trading until 11 pm), bid price as at the broker. Until now they came via Yahoo from Xetra or Frankfurt, so “since purchase” was sometimes several percentage points off (up to 4.5 in testing). Choose another exchange under Import → Load from the internet (gettex, Tradegate, Xetra or Yahoo as before).
 - 🔔 Background alerts check with the same exchange price as the app – price levels, zones and % alerts no longer trigger on a different price.
-- 🎯 Trade Republic import: turbos and knock-outs (e.g. “Long 106,1296 $”) are recognised as leveraged products and get the issuer's bid – already imported ones are switched on the next update.
+- 🎯 Trade Republic import: turbos and knock-outs (e.g. “Long 105,5 $”) are recognised as leveraged products and get the issuer's bid – already imported ones are switched on the next update.
 - ℹ️ The position detail now shows where the price comes from (exchange, bid/last price, time).
 - 🔊 Alerts with their own sound: besides the sound per asset, each single alert can now get its own sound (e.g. stop different from target). Assets without a Yahoo ticker but with an ISIN (price from the exchange) are now also checked in the background – with sound.
 - 🔌 Broker connections (read only) for Trading 212, Kraken, Binance, Bitpanda and Alpaca: paste a key – the app recognises from its format which broker it belongs to and shows what it provides. At the push of a button, units and cash at the broker are compared with the app. No trading, no withdrawals, nothing is booked.

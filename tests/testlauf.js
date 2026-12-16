@@ -764,7 +764,7 @@ async function rechnen() {
              schluesselBewerten("alphavantage", { error: { message: "nicht pruefbar" } }).s === "unklar" && /Alpha Vantage/.test(schluesselBewerten("alphavantage", { error: { message: "nicht pruefbar" } }).t) &&
              /ausgeschaltet/.test(schluesselBewerten("openai", { error: { message: "Internet ist in der App ausgeschaltet" } }).t), "Bewertung der Online-Prüfung");
       // Oberflaeche: falscher Schluessel -> rote Ampel, richtiger -> gelb (ohne App keine Online-Pruefung), entfernen -> Ampel weg
-      zeige("schluessel");
+      kiEinst().kiAnbieter = "anthropic"; zeige("schluessel");
       const form = () => document.querySelector('[data-schluessel-form="anthropic"]');
       form().querySelector('[name="wert"]').value = "sk-or-v1-abcdefabcdef1234"; form().dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
       pruefe(form().querySelector(".ampel.falsch") && /OpenRouter/.test(form().querySelector(".ampel").textContent) && EIN().schluesselStatus.anthropic.s === "falsch", `Ampel nicht rot: ${form().textContent.slice(0, 200)}`);
@@ -1665,6 +1665,119 @@ async function neu0103Test() {
 // Sollwerte Drawdown: Python/Decimal (Testreihe erfunden, nur Rechenprüfung): ddP 0,2 · ddE 220. Verluste: aus den Testdateien unabhängig nachgerechnet.
 // 0.122: eigene Datendienste (Antwortformen: Alpha Vantage/Twelve Data echt geprüft, Finnhub/FMP nach Doku) und KI-Linien.
 // Sollwerte (Python): 190/200−1 = −5,0 % · 190/160−1 = +18,75 % · 110/100−1 = +10,0 % · 0,253·100 = 25,3 %
+/** 0.123: abgekürzter Basiswert („…, quantity: 10“), Kürzel-Suche in der Karte, KI-Schlüssel unten zugeklappt, Zeitachse im Bild. */
+/** 0.125 (Meldung 16.12.: Zertifikate auf Anthropic/SpaceX ohne Chart): Erkennung, Kürzel-Suche, Einstieg, Hebel-Verlauf. Kurse im Test sind erfunden. */
+async function neu0125Test() {
+  const f = [], pruefe = (ok, t) => { if (!ok) f.push(t); }, warte = (ms) => new Promise((r) => setTimeout(r, ms)), nah = (a, b, e = 0.01) => a != null && Math.abs(a - b) <= e;
+  localStorage.clear(); S = leererGesamtstand(); S.einstellungen.einfuehrung = 99; S.einstellungen.eurUsd = { kurs: 1.1, stand: heute() }; oeffnen("d1"); ui.einfuehrung = null; ui.verdeckt = false;
+  for (const [x, s] of [["Buy trade DE000TEST001 Open End Turbo auf ANTHROPIC PBC CL. A O.N., quantity: 10", "ANTHROPIC PBC"], ["Buy trade DE000TEST002 Open End Turbo auf NVIDIA CORP.      DL-,001, quantity: 10", "NVIDIA CORP"],
+    ["Buy trade DE000TEST003 Open End Turbo auf OHB SE   O.N., quantity: 10", "OHB SE"], ["Turbo auf SPACE EXPL.TECHS. CL.A, quantity: 10", "SPACE EXPL.TECHS"]]) pruefe(basisAusText(x) === s, "Name: " + basisAusText(x) + " statt " + s);
+  const tag = (n) => new Date(Date.parse(heute() + "T12:00Z") - n * 864e5), T = 20, ts = [], q = { open: [], high: [], low: [], close: [], volume: [] };
+  for (let k = T; k >= 0; k--) { const c = 150 - k; ts.push(Math.floor(+tag(k) / 1000)); q.open.push(c - 1); q.high.push(c + 2); q.low.push(c - 2); q.close.push(c); q.volume.push(100); }
+  const reihe = { chart: { result: [{ meta: { regularMarketPrice: 150, currency: "USD", regularMarketTime: ts.at(-1) }, timestamp: ts, indicators: { quote: [q] } }] } };
+  const falsch = { chart: { result: [{ meta: { regularMarketPrice: 0.0001, currency: "USD" }, timestamp: [], indicators: { quote: [{}] } }] } };
+  window.__zeitraumFn = (t) => t === "ANT" ? reihe : t === "ANTH" ? falsch : null;
+  window.__suche = { kurse: {}, yahoo: { "ANTHROPIC PBC": [{ symbol: "ANT", exchange: "NMS", quoteType: "EQUITY" }] }, onvista: { DE000TEST001: [{ isin: "DE000TEST001", name: "OPEN END-TURBO-OPTIONSSCHEIN AUF ANTHROPIC A", entityType: "DERIVATIVE", entitySubType: "KNOCKOUT_CERTIFICATE" }] } };
+  // Kauf vor 10 Tagen: Basiswert-Schluss 140, Basispreis 90, Verhältnis 0,1, Devise 1,1 -> Preis (140-90)*0,1/1,1; heute (150-90)*0,1/1,1
+  const inst = (mehr) => ({ name: "Long 90 $", isin: "DE000TEST001", art: "Knock-out", kurs: 60 * 0.1 / 1.1, basisName: "ANTHROPIC PBC CL. A O.N", onvistaName: "OPEN END-TURBO-OPTIONSSCHEIN AUF ANTHROPIC A", onvistaTyp: "KNOCKOUT_CERTIFICATE", ...mehr });
+  for (const [was, mehr] of [["ohne Angaben", {}], ["falsches Kürzel ohne Kurs", { derivat: { basisTicker: "ANTHROPIC", richtung: "long" } }], ["falsches Kürzel, unmöglicher Kurs", { derivat: { basisTicker: "ANTH", richtung: "long" } }]]) {
+    const st = leererGesamtstand(); st.einstellungen = S.einstellungen; st.depots.d1.instrumente = { Z: inst(mehr) };
+    st.depots.d1.buchungen = [{ nr: 1, typ: "kauf", datum: tag(10).toISOString().slice(0, 10), instrument: "Z", konto: "K", stueck: 10, kurs: 5 / 1.1, gebuehr: 1 }];
+    S = alsGesamtstand(JSON.parse(JSON.stringify(st))); oeffnen("d1"); Object.assign(ui, { derivatAnstoss: {}, tradeVerlauf: {}, tradeStand: {}, tradeLaedt: {}, tradeZ: {}, tradeK: {} });
+    const i = D.instrumente.Z; pruefe(istHebelBestand(i), was + ": nicht als Hebelprodukt erkannt");
+    ui.detail = "Z"; zeichnen(); pruefe(!document.querySelector('[data-trade-svg="Z"]'), was + ": leeres Gitter ohne Kurse");
+    for (let k = 0; k < 40 && !document.querySelector('[data-trade-svg="Z"]'); k++) await warte(100);   // holt alles von selbst, ohne Knopf
+    pruefe(i.derivat?.basisTicker === "ANT", was + ": Kürzel " + i.derivat?.basisTicker); pruefe(posName(i) === "ANTHROPIC PBC Long 90 $", was + ": Name " + posName(i));
+    const sv = document.querySelector('[data-trade-svg="Z"]'); if (!sv) { f.push(was + ": kein Chart"); continue; }
+    const x = tradeDaten(tradePosition("Z"), i, "Z"), h = x.hebel;
+    pruefe(nah(h.einstieg, 140) && nah(x.marken[0].v, 140), was + ": Einstieg " + h.einstieg);
+    pruefe(nah(h.kauf, 2.8) && nah(h.jetzt, 2.5), was + ": Hebel " + h.kauf + " / " + h.jetzt);
+    pruefe(/Einstieg 140/.test(sv.textContent) && /Knock-out 90 ?↓?/.test(sv.textContent) && /Einstieg 2,80×/.test(sv.textContent) && /Jetzt 2,50×/.test(sv.textContent), was + ": Beschriftung " + sv.textContent.replace(/\s+/g, " "));
+    pruefe(sv.querySelectorAll(".hebelverlauf polyline").length === 2 && sv.querySelectorAll(".tradekerze").length === T + 1, was + ": Verlauf");
+    pruefe(!/NaN|undefined/.test(sv.outerHTML), was + ": NaN im Chart");
+    const d = tradeBildDaten("Z"); pruefe(d.titel === posName(i) && d.kacheln.some((k) => k[1] === "2,80× → 2,50×") && /NaN/.test(tradeSvg(d.x, "Z", true)) === false, was + ": Bild " + JSON.stringify(d.kacheln));
+    ui.verdeckt = true; S.einstellungen.verstecken = "alles"; zeichnen(); pruefe(!/\d/.test([...document.querySelectorAll('[data-trade-svg="Z"] text:not(.achse)')].map((y) => y.textContent).join("")), was + ": Zahlen trotz Verstecken"); ui.verdeckt = false; S.einstellungen.verstecken = undefined;
+  }
+  // Short, jenseits des Basispreises, richtiges Kürzel ohne Netz bleibt stehen
+  pruefe(nah(hebelBei(80, 100, false), 4) && hebelBei(100, 100, true) === null && hebelBei(90, 100, true) === null, "hebelBei");
+  window.__zeitraumFn = () => null; const o = inst({ derivat: { basisTicker: "XYZ", richtung: "long", basisKurs: 150 } }); await derivatAktualisieren(o); pruefe(o.derivat.basisTicker === "XYZ", "Ohne Antwort Kürzel verändert: " + o.derivat.basisTicker);
+  // Onvista-Name mit Richtung korrigiert eine nur aus dem eigenen Namen geratene; von Hand Gewähltes bleibt
+  const r1 = inst({ name: "Test Turbo Long", onvistaName: "BANK TURBOP O.END TEST 200", derivat: { richtung: "long", richtungAus: "name" } }), r2 = inst({ name: "Test Turbo Long", onvistaName: "BANK TURBOP O.END TEST 200", derivat: { richtung: "long" } });
+  await derivatAktualisieren(r1); await derivatAktualisieren(r2); pruefe(r1.derivat.richtung === "short" && r2.derivat.richtung === "long", "Richtung: " + r1.derivat.richtung + " / " + r2.derivat.richtung);
+  ui.detail = null; window.__zeitraumFn = undefined; window.__suche = undefined;
+  return f;
+}
+async function neu0123Test() {
+  const f = [], pruefe = (ok, t) => { if (!ok) f.push(t); }, warte = (ms) => new Promise((r) => setTimeout(r, ms));
+  localStorage.clear(); S = leererGesamtstand(); S.einstellungen.einfuehrung = 99; oeffnen("d1"); ui.einfuehrung = null; ui.verdeckt = false;
+  // 0.124: starkes Passwort auf Knopfdruck, 20 Zeichen Mindestlänge (Sicherung und Depot teilen)
+  const pwe = new Set(Array.from({ length: 200 }, () => passwortErzeugen())), alleZ = new Set([...pwe].join("").replace(/-/g, ""));
+  pruefe(pwe.size === 200 && [...pwe].every((p) => /^([a-hjkmnp-z2-9]{4}-){7}[a-hjkmnp-z2-9]{4}$/.test(p) && passwortStark(p)) && alleZ.size === 31, "Passwort erzeugen: " + [...pwe][0] + " " + alleZ.size);
+  for (const [name, zeigen, nr] of [["Sicherung", () => zeige("sicherheit"), "#pw-form"], ["Teilen", () => { ui.seite = "positionen"; zeichnen(); const d = document.createElement("div"); d.innerHTML = depotTeilenKarte("d1"); document.querySelector("#inhalt").append(d); }, "#depot-teilen-form"]]) {
+    zeigen(); const fo = document.querySelector(nr); if (!fo) { f.push(name + ": Formular fehlt"); continue; }
+    const e1 = fo.querySelector('[name="pw1"],[name="pw"]'), e2 = fo.querySelector('[name="pw2"]'), hin = fo.querySelector("[data-pw-hinweis]");
+    pruefe(e1.minLength === 20 && e1.type === "password" && hin.hidden, name + ": Ausgangslage"); fo.querySelector("[data-pw-neu]").click();
+    pruefe(e1.value.length === 39 && e1.value === e2.value && e1.type === "text" && !hin.hidden, name + ": Knopf füllt nicht beide Felder");
+  }
+  const TRT = "Buy trade DE000TURB0B5 Open End Turbo auf SPACE EXPL.TECHS. CL.A, quantity: 10";
+  pruefe(basisAusText(TRT) === "SPACE EXPL.TECHS", "TR-Text: " + basisAusText(TRT));
+  pruefe(nameAusgeschrieben("SPACE EXPL.TECHS") === "SPACE Exploration Technologies" && nameAusgeschrieben("Apple Inc") === "Apple Inc", "Ausgeschrieben: " + nameAusgeschrieben("SPACE EXPL.TECHS"));
+  // Gespeicherter Altbestand wird beim Laden repariert
+  const alt = leererGesamtstand(); alt.depots.d1.instrumente.X = { name: "Long 48,85 $", art: "Knock-out", basisName: "SPACE EXPL.TECHS. CL.A, quantity", derivat: { basisName: "SPACE EXPL.TECHS. CL.A, quantity" } };
+  const neu = alsGesamtstand(JSON.parse(JSON.stringify(alt))).depots.d1.instrumente.X;
+  pruefe(neu.basisName === "SPACE EXPL.TECHS" && neu.derivat.basisName === "SPACE EXPL.TECHS" && posName(neu) === "SPACE EXPL.TECHS Long 48,85 $", "Reparatur: " + JSON.stringify(neu));
+  window.__schluessel = { finnhub: "x", twelvedata: "x", openrouter: "x" };
+  const SP = [{ symbol: "SSPCX=F", exchange: "CME", quoteType: "FUTURE" }, { symbol: "SPCX", exchange: "NMS", quoteType: "EQUITY", longname: "Space <b>Exploration</b>" }, { symbol: "SPX.DE", exchange: "GER", quoteType: "EQUITY" }];
+  window.__suche = { kurse: {}, onvista: {}, yahoo: { "SPACE Exploration Technologies": SP.slice(1), Testfirma: SP } };
+  // 1) „Daten holen“ findet das Kürzel über den ausgeschriebenen Namen
+  const d = { basisName: "SPACE EXPL.TECHS", waehrung: "USD" }; pruefe(await basisTickerSuchen(d, {}) === "SPCX", "Automatik: " + await basisTickerSuchen(d, {}));
+  // 2) Karte ohne Kürzel: suchen, antippen, Dienste da
+  D.instrumente = { H: { name: "Long 48,85 $", isin: "", art: "Knock-out", ticker: "Spacex", kurs: 9.72, derivat: { richtung: "long", basisName: "Unbekannt", basispreis: 48.85 } }, E: { name: "Test Europa", art: "Aktie", ticker: "TEUR.DE", kurs: 10 } };
+  D.buchungen = ["H", "E"].map((i, n) => ({ nr: n + 1, typ: "kauf", datum: "2026-12-04", instrument: i, konto: "K", stueck: 10, kurs: 8.5, gebuehr: 1 }));
+  for (const [id, ziel] of [["H", () => D.instrumente.H.derivat.basisTicker], ["E", () => D.instrumente.E.datenTicker]]) {
+    ui.detail = id; ui.datenKuerzel = null; zeichnen(); const karte = () => document.querySelector("#daten-karte"), feld = karte()?.querySelector("[data-kuerzel-feld]");
+    if (!feld) { f.push(id + ": Kürzel-Feld fehlt"); continue; }
+    pruefe(!karte().querySelector("[data-daten-holen]"), id + ": Dienste ohne Kürzel");
+    feld.value = "Nixda"; karte().querySelector("[data-kuerzel-suchen]").click(); await warte(400); pruefe(/Nichts an einer US-Börse/.test(karte().textContent), id + ": kein Hinweis ohne Treffer");
+    karte().querySelector("[data-kuerzel-feld]").value = "Testfirma"; karte().querySelector("[data-kuerzel-suchen]").click(); await warte(400);
+    const k = karte().querySelectorAll("[data-kuerzel-nehmen]"); pruefe(k.length === 1 && !k[0].querySelector("b b"), id + ": Treffer " + k.length); k[0]?.click(); await warte(900);
+    pruefe(ziel() === "SPCX" && karte().querySelectorAll("[data-daten-holen]").length === 4, id + ": nach der Wahl " + ziel() + " " + karte().textContent.slice(0, 200));
+  }
+  pruefe(D.instrumente.E.ticker === "TEUR.DE" && !D.instrumente.E.usTicker, "Kurs-Ticker verändert");
+  // 3) Schlüssel-Seite: Daten oben, KI unten zugeklappt, nur ein Anbieter
+  ui.detail = null; ui.seite = "schluessel"; zeichnen(); const form = () => [...document.querySelectorAll("[data-schluessel-form]")].map((x) => x.dataset.schluesselForm).join(",");
+  pruefe(form() === "finnhub,alphavantage,twelvedata,fmp,openrouter" && !document.querySelector("#ki-schluessel").open, "Schlüssel-Seite: " + form());
+  document.querySelector("#ki-schluessel").open = true; await warte(50); const w = document.querySelector("#ki-anbieter"); w.value = "google"; w.dispatchEvent(new Event("change", { bubbles: true })); await warte(50);
+  pruefe(/fmp,google$/.test(form()) && document.querySelector("#ki-schluessel").open && kiAnbieter() === "google", "Anbieter-Wahl: " + form());
+  // 3b) Screenshot-Bestand: drei Nachkommastellen (erfundene Zahlen im Kraken-Muster, deutsch und englisch)
+  const de = "Guthaben · 4 Wallets\nEuro · 20,0 %\n5,00 EUR 5,00 EUR\nOndo · 8,1 % 0,8 EUR\n4,123 ONDO -0,20 EUR (-20,00 %)\nHedera · 6,8 % 0,625 EUR\n12,345 HBAR -0,63 EUR (-50,00 %)\nTRON · 12,3 % 1.234,50 EUR\n4.567,5 TRX -10,00 EUR (-11,73 %)";
+  const en = de.replace(/[.,]/g, (c) => c === "," ? "." : ",");
+  for (const [n2, tx] of [["de", de], ["en", en]]) { const e = screenshotBestand(tx, { name: "Screenshot_20261216-040000.png" }), g = (c) => e?.buchungen.find((b) => b.isin === c || b.name === c), o = g("ONDO"), h = g("HBAR"), tr = g("TRX");
+    pruefe(o?.stueck === 4.123 && Math.abs(o.einstand - 1) < 1e-9 && h?.stueck === 12.345 && Math.abs(h.einstand - 1.25) < 1e-9 && tr?.stueck === 4567.5 && Math.abs(tr.einstand - 1234.5 / 0.8827) < 1e-6, `Screenshot ${n2}: ` + JSON.stringify(e?.buchungen.map((b) => [b.isin, b.stueck, b.einstand]))); }
+  const sch = leererGesamtstand(); sch.depots.d1.instrumente = { ONDO: { name: "Ondo", art: "Krypto", kurs: 0.2 }, GUT: { name: "Viel", art: "Krypto", kurs: 0.0002 } };
+  sch.depots.d1.buchungen = [["ONDO", 4123], ["GUT", 4123]].map(([c, st], n) => ({ nr: n + 1, typ: "einbuchung", datum: "2026-12-14", instrument: c, konto: "K", stueck: st, kurs: 1 / st, ref: "scrb:start:" + c, notiz: "Bestand laut Screenshot (Wert 0,82 €, G/V -20 % → Einstand 1,00 €)" }));
+  const rp = alsGesamtstand(alsGesamtstand(JSON.parse(JSON.stringify(sch)))).depots.d1.buchungen;
+  pruefe(rp[0].stueck === 4.123 && Math.abs(rp[0].stueck * rp[0].kurs - 1) < 1e-9 && rp[1].stueck === 4123, "Screenshot-Reparatur: " + JSON.stringify(rp.map((b) => [b.stueck, b.kurs])));
+  // 3c) Zahlen überall: einzelne Werte, CSV (eigene Zuordnung, deutsch/englisch), Order-Screenshot, Warnungen
+  const zt = [["1.234,50", 1234.5], ["1,234.50", 1234.5], ["1,234,567", 1234567], ["1.234.567", 1234567], ["2,125", 2.125], ["0.044", 0.044], ["1'234.50", 1234.5], ["−12,5 €", -12.5], ["1.076", 1076], ["5164.76", 5164.76]];
+  pruefe(zt.every(([a, b]) => zahl(a) === b), "zahl(): " + zt.map(([a]) => a + "→" + zahl(a)).join(" | "));
+  pruefe(zahlPunkt("2.125") === 2.125 && zahlPunkt("1,234.50") === 1234.5 && zahlPunkt("1.234.567") === 1234567, "zahlPunkt()");
+  const csvT = (st, ku, be) => { const kopf = ["Datum", "Typ", "Name", "Anzahl", "Kurs", "Betrag"], daten = st.map((s, n) => ({ Datum: "2026-12-0" + (n + 1), Typ: "Kauf", Name: "Coin " + n, Anzahl: s, Kurs: ku[n], Betrag: be[n] }));
+    const z = zuordnungRaten(kopf, daten); return zuordnungAnwenden({ kopf, daten, dateiname: "x.csv" }, z).buchungen.map((b) => [b.stueck, b.kurs]); };
+  const c1 = csvT(["2.125", "17.625"], ["0.25", "1,234.50"], ["-0.76", "-14,016.51"]), c2 = csvT(["2,125", "1.500"], ["0,25", "1.234,50"], ["-0,76", "-1.851.750,00"]), c3 = csvT(["1.2e-7"], ["100.5"], ["-0.01"]);
+  pruefe(JSON.stringify(c1) === "[[2.125,0.25],[17.625,1234.5]]" && JSON.stringify(c2) === "[[2.125,0.25],[1500,1234.5]]" && c3[0][0] === 1.2e-7, "CSV Komma/Punkt: " + JSON.stringify([c1, c2, c3]));
+  const or = (tx) => screenshotErkennen(tx, { name: "Screenshot_20261216-040000.png" }).buchungen[0];
+  const o1 = or("Bitvavo\nKauf\nName Ondo\nAnzahl 2.125\nPreis €0.25\nGesamt €0.76\nDatum 12.12.2026"), o2 = or("Bitvavo\nKauf\nName Ondo\nAnzahl 2,125\nPreis 0,25 €\nGesamt 0,76 €\nDatum 12.12.2026");
+  pruefe([o1, o2].every((b) => b.stueck === 2.125 && b.kurs === 0.25), "Order-Screenshot: " + JSON.stringify([o1.stueck, o1.kurs, o2.stueck, o2.kurs]));
+  pruefe(/stueck-hinweis/.test(stueckHinweis([{ name: "X", stueck: 2125, einstand: 1, wert: 580 }])) && !stueckHinweis([{ name: "X", stueck: 2125, einstand: 1, wert: 5 }]), "Stückzahl-Hinweis");
+  // 4) Zeitachse: Beschriftungen überlappen nicht (Breite grob 4,6 je Zeichen bei Schrift 8)
+  const pk = Array.from({ length: 88 }, (_, n) => { const c = 120 + n % 7; return [new Date(Date.UTC(2026, 10, 16, 9) + n * 8 * 36e5).toISOString().slice(0, 16), c, c - 1, c + 2, c - 2, 5, 0]; });
+  const b = document.createElement("div"); b.innerHTML = tradeSvg({ ...tradeDaten(positionen().liste.find((x) => x.id === "E"), D.instrumente.E, "E"), pk, kerze: "4h" }, "E", true); document.body.append(b);
+  const bx = [...b.querySelectorAll("text.achse")].map((x) => x.getBBox()); b.remove();
+  pruefe(bx.length >= 3 && bx.every((x, n) => !n || x.x >= bx[n - 1].x + bx[n - 1].width) && bx[0].x >= -0.5, "Zeitachse: " + bx.map((x) => x.x.toFixed(0) + "+" + x.width.toFixed(0)));
+  pruefe(!/eigene Marken/.test(String(tradeBild) + tradeText("E")), "Zusatz „eigene Marken“ noch da");
+  return f;
+}
 async function neu0122Test() {
   const f = [], pruefe = (ok, t) => { if (!ok) f.push(t); }, warte = (ms) => new Promise((r) => setTimeout(r, ms)), teil = (n, o, s = 200) => ({ teile: { [n]: { status: s, roh: typeof o === "string" ? o : JSON.stringify(o) } } });
   localStorage.clear(); S = leererGesamtstand(); S.einstellungen.einfuehrung = 99; oeffnen("d1"); ui.einfuehrung = null; ui.verdeckt = false;
@@ -1676,7 +1789,7 @@ async function neu0122Test() {
   window.__schluessel = { finnhub: "x", twelvedata: "x", fmp: "x", alphavantage: "x", openrouter: "x" };
   if (!schluesselEnde("finnhub")) return ["Attrappe: Schlüssel fehlen"];
   pruefe(datenSymbol(D.instrumente.B) === "TKL.B" && datenSymbol(D.instrumente.B, "fmp") === "TKL-B" && datenSymbol(D.instrumente.E) === null && datenSymbol(D.instrumente.K) === null, "Kürzel: " + [datenSymbol(D.instrumente.B), datenSymbol(D.instrumente.B, "fmp"), datenSymbol(D.instrumente.E)]);
-  pruefe(/kein US-Kürzel/.test(datenKarte("E", D.instrumente.E)) && datenKarte("K", D.instrumente.K) === "", "Karte Europa/Krypto");
+  pruefe(/Es fehlt das US-Börsenkürzel/.test(datenKarte("E", D.instrumente.E)) && datenKarte("K", D.instrumente.K) === "", "Karte Europa/Krypto");
   // Antworten lesen
   const zeile = (e, n) => e.zeilen?.find((z) => z[0] === n)?.[1];
   const k = datenLesen("twelvedata", "kurs", teil("kurs", { symbol: "TALF", currency: "USD", datetime: "2026-12-15", close: "190", percent_change: "1.234", fifty_two_week: { low: "160", high: "200" } }));
@@ -2370,7 +2483,7 @@ async function neu098Test() {
 }
 
 /** 0.94 (Fehlerliste 05.12.): (1) Fehlerprotokoll – „Bild gespeichert“ ist kein DK-99 (Original-Zeilen aus dem Bericht);
- *  (2) TR-Hebelprodukt „Long 106,1296 $“ zeigt den Basiswert aus der TR-Beschreibung + Hebel; (3) Notiz-Chart zieht beim Aktualisieren nach.
+ *  (2) TR-Hebelprodukt „Long 105,5 $“ zeigt den Basiswert aus der TR-Beschreibung + Hebel; (3) Notiz-Chart zieht beim Aktualisieren nach.
  *  Kurse BTC/USD: echte Kraken-Tagesschlüsse (28.11. 59.323,2 · 04.12. 45.432,7 · 05.12. 44.793,6), Plan wie im Screenshot (Einstieg 42.000, 21.11. 58.753). */
 async function neu094Test() {
   const f = [];
@@ -2382,32 +2495,32 @@ async function neu094Test() {
   localStorage.clear(); S = leererGesamtstand(); S.einstellungen.einfuehrung = 99; oeffnen("d1"); ui.einfuehrung = null;
   const TURBO = "DE000TURB0A7";
   const tr = '"datetime","date","account_type","category","type","asset_class","name","symbol","shares","price","amount","fee","tax","currency","original_amount","original_currency","fx_rate","description","transaction_id","counterparty_name","counterparty_iban","payment_reference","mcc_code"\n'
-    + `"2026-11-24T10:00:00Z","2026-11-24","DEFAULT","TRADING","BUY","DERIVATIVE","Long 106,1296 $","${TURBO}","25.0000000000","4.8700000000","-121.75","-1.00","","EUR","","","","Buy trade ${TURBO} Open End Turbo auf NVIDIA","t2","","","",""\n`;
+    + `"2026-11-24T10:00:00Z","2026-11-24","DEFAULT","TRADING","BUY","DERIVATIVE","Long 105,5 $","${TURBO}","20.0000000000","5.0000000000","-100.00","-1.00","","EUR","","","","Buy trade ${TURBO} Open End Turbo auf NVIDIA","t2","","","",""\n`;
   ui.seite = "daten"; ui.vorschau = erkennen(tr, "Transaktionsexport.csv"); zeichnen();
   document.querySelector('[data-umfang="alles"]')?.click(); vorschauUebernehmen(); oeffnen(Object.keys(S.depots)[0]);
   const t = D.instrumente[TURBO];
   if (t?.basisName !== "NVIDIA") f.push("TR-Basiswert aus Beschreibung: " + t?.basisName);
   const pn = positionen().liste.find((x) => x.id === TURBO)?.name;
-  if (pn !== "NVIDIA Long 106,1296 $") f.push("Positionsname: " + pn);
-  if (derivatAusName("Long 106,1296 $").basispreis !== 106.1296) f.push("Basispreis aus TR-Name: " + derivatAusName("Long 106,1296 $").basispreis);
-  // Onvista (Attrappe, Aufbau wie api.onvista.de): BV 0,1, Basispreis 106,1296 USD; EUR/USD am Kauftag 24.11. = 1,09582 (Kraken-Tagesschluss)
+  if (pn !== "NVIDIA Long 105,5 $") f.push("Positionsname: " + pn);
+  if (derivatAusName("Long 105,5 $").basispreis !== 105.5) f.push("Basispreis aus TR-Name: " + derivatAusName("Long 105,5 $").basispreis);
+  // Onvista (Attrappe, Aufbau wie api.onvista.de): BV 0,1, Basispreis 105,5 USD; EUR/USD am Kauftag 24.11. = 1,09582 (Kraken-Tagesschluss)
   window.__derivat = { [TURBO]: { bid: { last: 2.9, datetimeLast: "2026-12-04T21:55:00.000+00:00" }, ask: { last: 2.91 }, derivativesDetails: { nameExerciseRight: "CALL", quanto: false },
     derivativesIssuer: { name: "Testbank" }, derivativesUnderlyingList: { list: [{ coverRatio: 0.1, isoCurrency: "USD", instrument: { isin: "US67066G1040", name: "NVIDIA" },
-      derivativesBarrierList: { list: [{ typeBarrier: "KNOCK_OUT", barrier: 106.1296 }, { typeBarrier: "STRIKE", barrier: 106.1296 }] } }] } } };
+      derivativesBarrierList: { list: [{ typeBarrier: "KNOCK_OUT", barrier: 105.5 }, { typeBarrier: "STRIKE", barrier: 105.5 }] } }] } } };
   window.__tageskurse = { "EURUSD=X": { chart: { result: [{ timestamp: [1795392000, 1795478400], indicators: { quote: [{ close: [1.09035, 1.09582] }] } }] } } };
   await derivatAktualisieren(t);
   if (t.derivat?.basisName !== "NVIDIA") f.push("Derivat-Basiswert: " + JSON.stringify(t.derivat));
-  // Sollwert Python: 106,1296 × 0,1 / (1,09582 × 4,87) + 1 = 2,98869574084714
-  if (!(Math.abs((t.derivat?.kaufHebel ?? 0) - 2.98869574084714) < 1e-9)) f.push("Hebel beim Kauf: " + t.derivat?.kaufHebel + " " + JSON.stringify(t.derivat?.kaufHebelInfo));
+  // Sollwert Python: 105,5 × 0,1 / (1,09582 × 5) + 1 = 2,92549871329233
+  if (!(Math.abs((t.derivat?.kaufHebel ?? 0) - 2.92549871329233) < 1e-9)) f.push("Hebel beim Kauf: " + t.derivat?.kaufHebel + " " + JSON.stringify(t.derivat?.kaufHebelInfo));
   const zl = zeile(positionen().liste.find((x) => x.id === TURBO));
-  if (!/Hebel beim Kauf 2,99×/.test(zl)) f.push("Positionszeile ohne Kaufhebel");
+  if (!/Hebel beim Kauf 2,93×/.test(zl)) f.push("Positionszeile ohne Kaufhebel");
   ui.seite = "positionen"; ui.ansicht = "heatmap"; zeichnen();
   const html = (typeof heatmap === "function" ? heatmap(positionen().liste, positionen().summe || 1) : "");
-  if (!/NVIDIA Long 106,1296 \$<span> · Hebel 2,99×<\/span>/.test(html)) f.push("Heatmap-Kachel ohne Basiswert/Hebel: " + (html.match(/<b>[^]*?<\/b>/) || [""])[0].slice(0, 160));
+  if (!/NVIDIA Long 105,5 \$<span> · Hebel 2,93×<\/span>/.test(html)) f.push("Heatmap-Kachel ohne Basiswert/Hebel: " + (html.match(/<b>[^]*?<\/b>/) || [""])[0].slice(0, 160));
   // (3) Notiz mit Rechner-Plan: Kurs vom 21.11. -> nach Aktualisieren heute
   S.notizen = [{ id: "n1", titel: "Bitcoin USD", text: "", rechner: { richtung: "long", broker: "zertifikat", titel: "Bitcoin USD", einstieg: "42.000", basis: "frei",
     basisFrei: { name: "Bitcoin USD", symbol: "BTC-USD", waehrung: "USD", punkte: [["2026-11-14", 60000], ["2026-11-21", 58753]] }, kursJetzt: 58753, kursAktuell: "58.753 USD", kursDatum: "2026-11-21" } },
-    { id: "n2", titel: "Turbo", text: "", rechner: { richtung: "long", titel: "Turbo", einstieg: "4,87", basis: "d:" + S.aktiv + ":" + TURBO, kursJetzt: 4.87 } }];
+    { id: "n2", titel: "Turbo", text: "", rechner: { richtung: "long", titel: "Turbo", einstieg: "5", basis: "d:" + S.aktiv + ":" + TURBO, kursJetzt: 5 } }];
   t.kurs = 4.55; t.kursDatum = "2026-12-04";
   window.__verlauf = { "BTC-USD": { chart: { result: [{ meta: { regularMarketPrice: 44793.6, currency: "USD" }, timestamp: [1795824000, 1796342400], indicators: { quote: [{ close: [59323.2, 45432.7] }] } }] } } };
   // Tageskerzen Kraken XBTUSD (abgerufen 05.12.): 03.12. O 58865,9 H 59557,2 T 50731,9 S 52760,7 · 04.12. O 52760,7 H 53518,3 T 42500 S 45432,7
@@ -2430,16 +2543,16 @@ async function neu094Test() {
   if (r.kursDatum !== heute() || r.einstieg !== "42.000") f.push("Notiz Datum/Plan: " + r.kursDatum + " " + r.einstieg);
   if (S.notizen[1].rechner.kursJetzt !== 4.55) f.push("Notiz mit Depot-Basis: " + S.notizen[1].rechner.kursJetzt);
   if (!String(kurseAktualisieren).includes("notizKurseAktualisieren")) f.push("Aktualisieren ruft Notiz-Charts nicht auf");
-  // (4) 0.95 (Fehlerliste 05.12., Screenshot): Turbo DE000FG9Z9D7 hieß nur „Long 48,85 $“, Art „Zertifikat“, kein Hebel.
+  // (4) 0.95 (Fehlerliste 05.12., Screenshot): Turbo DE000TURB0B5 hieß nur „Long 48,85 $“, Art „Zertifikat“, kein Hebel.
   //     Echte Daten 05.12.: Onvista-Suche (Name, KNOCKOUT_CERTIFICATE), Onvista-Derivatdaten LEER; Yahoo SPCX Schluss 04.12. 132,01 USD,
-  //     EUR/USD 04.12. 1,0813149213790894 (Yahoo); Geldkurs Onvista Stuttgart 04.12. 8,01 €; Kauf 12 × 8,42 € (Screenshot), Kauftag hier 04.12. (Testannahme).
-  //     Sollwerte Python (Decimal): BV roh 0,10415 -> 0,1 · Kaufhebel 48,85×0,1/(1,0813149213790894×8,42)+1 = 1,53653774613959 · heute 132,01×0,1/1,0813149213790894/8,01 = 1,52413037706862
-  const SX = "DE000FG9Z9D7", OVN = "OPEN END TURBO CALL-OPTIONSSCHEIN MIT SL AUF SPACE EXPLORATION TECHNOLOGIES A";
+  //     EUR/USD 04.12. 1,0813149213790894 (Yahoo); Geldkurs Onvista Stuttgart 04.12. 8,01 €; Kauf 10 × 8,50 € (erfunden), Kauftag hier 04.12. (Testannahme).
+  //     Sollwerte Python (Decimal): BV roh 0,10415 -> 0,1 · Kaufhebel 48,85×0,1/(1,0813149213790894×8,5)+1 = 1,53148797911710 · heute 132,01×0,1/1,0813149213790894/8,01 = 1,52413037706862
+  const SX = "DE000TURB0B5", OVN = "OPEN END TURBO CALL-OPTIONSSCHEIN MIT SL AUF SPACE EXPLORATION TECHNOLOGIES A";
   if (basisAusText(OVN, true) !== "Space Exploration Technologies") f.push("basisAusText Onvista: " + basisAusText(OVN, true));
   if (basisAusText("Buy trade DE000TURB0A7 Open End Turbo auf NVIDIA") !== "NVIDIA") f.push("basisAusText TR: " + basisAusText("Buy trade DE000TURB0A7 Open End Turbo auf NVIDIA"));
   if (basisAusText("Mini Future Long auf Apple Inc. 150,5 USD") !== "Apple Inc") f.push("basisAusText mit Basispreis: " + basisAusText("Mini Future Long auf Apple Inc. 150,5 USD"));
-  if (basisAusText("Buy trade DE000FG9Z9D7 Long 48,85 $") !== "") f.push("basisAusText ohne „auf“: " + basisAusText("Buy trade DE000FG9Z9D7 Long 48,85 $"));
-  const tr2 = tr.split("\n")[0] + "\n" + `"2026-12-04T15:00:00Z","2026-12-04","DEFAULT","TRADING","BUY","DERIVATIVE","Long 48,85 $","${SX}","12.0000000000","8.4200000000","-101.04","","","EUR","","","","Buy trade ${SX} Long 48,85 $","t95","","","",""\n`;
+  if (basisAusText("Buy trade DE000TURB0B5 Long 48,85 $") !== "") f.push("basisAusText ohne „auf“: " + basisAusText("Buy trade DE000TURB0B5 Long 48,85 $"));
+  const tr2 = tr.split("\n")[0] + "\n" + `"2026-12-04T15:00:00Z","2026-12-04","DEFAULT","TRADING","BUY","DERIVATIVE","Long 48,85 $","${SX}","10.0000000000","8.5000000000","-85.00","","","EUR","","","","Buy trade ${SX} Long 48,85 $","t95","","","",""\n`;
   ui.seite = "daten"; ui.vorschau = erkennen(tr2, "Transaktionsexport.csv"); zeichnen();
   document.querySelector('[data-umfang="alles"]')?.click(); vorschauUebernehmen(); oeffnen(Object.keys(S.depots)[0]);
   const sx = D.instrumente[SX];
@@ -2456,13 +2569,13 @@ async function neu094Test() {
   if (sx.derivat?.basisName !== "Space Exploration Technologies" || sx.derivat?.basisTicker !== "SPCX") f.push("SpaceX-Basiswert: " + JSON.stringify(sx.derivat));
   const pnx = positionen().liste.find((x) => x.id === SX)?.name;
   if (pnx !== "Space Exploration Technologies Long 48,85 $") f.push("SpaceX-Positionsname: " + pnx);
-  if (!(Math.abs((sx.derivat?.kaufHebel ?? 0) - 1.53653774613959) < 1e-9) || !sx.derivat?.kaufHebelInfo?.bvErmittelt) f.push("SpaceX Hebel beim Kauf: " + sx.derivat?.kaufHebel + " " + JSON.stringify(sx.derivat?.kaufHebelInfo));
+  if (!(Math.abs((sx.derivat?.kaufHebel ?? 0) - 1.53148797911710) < 1e-9) || !sx.derivat?.kaufHebelInfo?.bvErmittelt) f.push("SpaceX Hebel beim Kauf: " + sx.derivat?.kaufHebel + " " + JSON.stringify(sx.derivat?.kaufHebelInfo));
   if (!(Math.abs((sx.derivat?.hebel ?? 0) - 1.52413037706862) < 1e-9)) f.push("SpaceX Hebel heute: " + sx.derivat?.hebel);
   const hx = heatmap(positionen().liste, positionen().summe || 1);
-  if (!/Space Exploration Technologies Long 48,85 \$<span> · Hebel 1,54×<\/span>/.test(hx)) f.push("SpaceX-Heatmap: " + (hx.match(/Space[^<]*<span>[^<]*/) || ["fehlt"])[0]);
+  if (!/Space Exploration Technologies Long 48,85 \$<span> · Hebel 1,53×<\/span>/.test(hx)) f.push("SpaceX-Heatmap: " + (hx.match(/Space[^<]*<span>[^<]*/) || ["fehlt"])[0]);
   ui.seite = "positionen"; ui.detail = SX; zeichnen();
   const det = document.querySelector("#inhalt")?.textContent || "";
-  if (!/Hebel beim Kauf\s*1,54×/.test(det)) f.push("Detailseite ohne Hebel beim Kauf");
+  if (!/Hebel beim Kauf\s*1,53×/.test(det)) f.push("Detailseite ohne Hebel beim Kauf");
   if (!/Hebel heute\s*1,52×/.test(det)) f.push("Detailseite ohne Hebel heute");
   if (!document.querySelector('#inhalt [data-derivat-feld="basisNameHand"]')) f.push("Feld Basiswert (Name) fehlt");
   // Name von Hand geht vor
@@ -2885,7 +2998,7 @@ async function boerseTest() {
   const ISIN = "DE000TEST0A1", TURBO = "DE000TURB0A7";
   const tr = '"datetime","date","account_type","category","type","asset_class","name","symbol","shares","price","amount","fee","tax","currency","original_amount","original_currency","fx_rate","description","transaction_id","counterparty_name","counterparty_iban","payment_reference","mcc_code"\n'
     + `"2026-11-23T10:00:00Z","2026-11-23","DEFAULT","TRADING","BUY","STOCK","Testaktie","${ISIN}","3.0000000000","85.9400000000","-257.82","-1.00","","EUR","","","","Buy trade","t1","","","",""\n`
-    + `"2026-11-24T10:00:00Z","2026-11-24","DEFAULT","TRADING","BUY","DERIVATIVE","Long 106,1296 $","${TURBO}","25.0000000000","4.8700000000","-121.75","-1.00","","EUR","","","","Buy trade ${TURBO} Open End Turbo auf NVIDIA","t2","","","",""\n`;
+    + `"2026-11-24T10:00:00Z","2026-11-24","DEFAULT","TRADING","BUY","DERIVATIVE","Long 105,5 $","${TURBO}","20.0000000000","5.0000000000","-100.00","-1.00","","EUR","","","","Buy trade ${TURBO} Open End Turbo auf NVIDIA","t2","","","",""\n`;
   ui.seite = "daten"; ui.vorschau = erkennen(tr, "Transaktionsexport.csv"); zeichnen();
   document.querySelector('[data-umfang="alles"]')?.click(); vorschauUebernehmen(); oeffnen(Object.keys(S.depots)[0]);
   const a = D.instrumente[ISIN], t = D.instrumente[TURBO];
@@ -3631,6 +3744,12 @@ async function seitePruefen(q) {
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "screenshot") {
       const f = await screenshotTest();
+      text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
+    } else if (q.get("modus") === "neu0125") {
+      const f = await neu0125Test();
+      text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
+    } else if (q.get("modus") === "neu0123") {
+      const f = await neu0123Test();
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "neu0122") {
       const f = await neu0122Test();

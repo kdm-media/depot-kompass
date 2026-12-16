@@ -20,12 +20,12 @@ Nur die jeweils **neueste Version** (GitHub „Latest“). Depot-Kompass ist ein
 - Alle Daten bleiben auf dem Gerät, verschlüsselt (AES-GCM mit Schlüssel im Android-Keystore; optionale PIN mit PBKDF2-SHA256, 200 000 Runden). Kein Konto, kein Server, keine Cloud, **keine Tracker**, keine Google-Play-Dienste.
 - Internet nur auf Knopfdruck bzw. für die freiwilligen Benachrichtigungen, nur HTTPS (kein Klartext), feste Adressen. Internet lässt sich ganz abschalten.
 - Oberfläche (WebView) lädt nur eigene Dateien, strenge Content-Security-Policy (keine fremden oder eingebetteten Skripte), kein Datei-Zugriff, kein Debugging, Bildschirmschutz gegen Screenshots.
-- Android-Backup ist abgeschaltet; Sicherungen nur verschlüsselt (`.dksafe`, PBKDF2-SHA256).
+- Android-Backup ist abgeschaltet; Sicherungen nur verschlüsselt (`.dksafe`, AES-256-GCM, PBKDF2-SHA256, 600 000 Runden / rounds).
 - Benachrichtigungen zeigen auf dem Sperrbildschirm keine Inhalte.
 - Fremde Dateien (CSV/PDF/Bilder) werden mit Größen- und Feldgrenzen eingelesen; eingeschleuster Text wird nie als HTML ausgeführt (automatischer Test bei jeder Version).
 
 ### Bekannte Grenzen
-- **ZIP-Export:** Das ZIP-Format (WinZip-AES) leitet den Schlüssel nur mit 1000 Runden ab. Deshalb verlangt die App dafür ein Sicherungs-Passwort mit mindestens 14 Zeichen.
+- **ZIP-Export:** Das ZIP-Format (WinZip-AES) leitet den Schlüssel nur mit 1000 Runden ab. Deshalb verlangt die App dafür ein Sicherungs-Passwort mit mindestens 14 Zeichen; neue Passwörter brauchen seit 0.124 mindestens 20.
 - **Texterkennung:** Tesseract (Apache-2.0) ist als fertig übersetztes WebAssembly enthalten, nicht aus Quellcode gebaut.
 - **Desktop (Docker): PIN ohne Geräteschlüssel.** Am Handy ist die PIN zusätzlich an den Android-Keystore gebunden, am PC nicht. Die PIN-Hülle ist dort mit scrypt geschützt, eine 6-stellige PIN lässt sich mit einer Kopie des Ordners `daten/` aber trotzdem offline durchprobieren. Den Rechner selbst schützen (Benutzerpasswort, Festplattenverschlüsselung).
 - **Desktop im Heimnetz:** nur mit App-PIN, jeder Browser braucht eine eigene Sitzung. Die Verbindung ist unverschlüsseltes `http` – nur im eigenen, vertrauenswürdigen Netz oder über ein eigenes VPN nutzen, nie per Port-Freigabe ins Internet.
@@ -53,12 +53,12 @@ Only the **latest release** (GitHub "Latest"). Depot-Kompass is alpha software.
 - All data stays on the device, encrypted (AES-GCM with a key in the Android Keystore; optional PIN with PBKDF2-SHA256, 200,000 rounds). No account, no server, no cloud, **no trackers**, no Google Play services.
 - Internet only on request or for the optional notifications, HTTPS only, fixed endpoints; internet can be switched off completely.
 - The UI (WebView) loads only bundled files, strict Content Security Policy (no third-party or inline scripts), no file access, no debugging, screenshot protection.
-- Android backup disabled; backups only encrypted (`.dksafe`, PBKDF2-SHA256).
+- Android backup disabled; backups only encrypted (`.dksafe`, AES-256-GCM, PBKDF2-SHA256, 600 000 Runden / rounds).
 - Notifications show no content on the lock screen.
 - Untrusted files (CSV/PDF/images) are read with size and field limits; injected text is never executed as HTML (automated test for every release).
 
 ### Known limitations
-- **ZIP export:** the ZIP format (WinZip AES) derives the key with only 1000 rounds, so the app requires a backup password of at least 14 characters for it.
+- **ZIP export:** the ZIP format (WinZip AES) derives the key with only 1000 rounds, so the app requires a backup password of at least 14 characters for it; new passwords need at least 20 since 0.124.
 - **Text recognition:** Tesseract (Apache-2.0) is bundled as prebuilt WebAssembly, not built from source.
 - **Desktop (Docker): PIN without a device key.** On the phone the PIN is also bound to the Android Keystore, on a PC it is not. The PIN wrapper uses scrypt there, but a 6-digit PIN can still be brute-forced offline with a copy of the `daten/` folder. Protect the computer itself (user password, disk encryption).
 - **Desktop on the home network:** only with an app PIN, every browser needs its own session. The connection is plain `http` – use it only on your own trusted network or through your own VPN, never via port forwarding to the internet.

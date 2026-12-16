@@ -53,6 +53,10 @@ R=$(python3 cdp_lauf.py "http://127.0.0.1:$PORT/tests/testseite.html?modus=scree
 echo "Screenshot-Import (Texterkennung, Export ersetzt Screenshots): ${R:-keine Antwort}"; [[ "$R" == "TEST OK" ]] || FEHLER=1
 R=$(titel "http://127.0.0.1:$PORT/tests/testseite.html?modus=neu090" 60000)
 echo "0.90 (Aktiensplit, Sparplan, Chartmarken, Fehler-Hinweis, Ad-hoc DE+EN): ${R:-keine Antwort}"; [[ "$R" == "TEST OK" ]] || FEHLER=1
+R=$(titel "http://127.0.0.1:$PORT/tests/testseite.html?modus=neu0125&attrappe=1" 60000)
+echo "0.125 (Zertifikate: Basiswert erkannt, Einstieg, Hebel-Verlauf): ${R:-keine Antwort}"; [[ "$R" == "TEST OK" ]] || FEHLER=1
+R=$(titel "http://127.0.0.1:$PORT/tests/testseite.html?modus=neu0123&attrappe=1" 60000)
+echo "0.123/0.124 (starkes Passwort, abgekürzter Basiswert, Kürzel-Suche, KI-Schlüssel unten, Screenshot 2,125, Zeitachse): ${R:-keine Antwort}"; [[ "$R" == "TEST OK" ]] || FEHLER=1
 R=$(titel "http://127.0.0.1:$PORT/tests/testseite.html?modus=neu0122&attrappe=1" 60000)
 echo "0.122 (eigene Datendienste, Finnhub-Uhrzeit, KI-Linien im Chart): ${R:-keine Antwort}"; [[ "$R" == "TEST OK" ]] || FEHLER=1
 R=$(titel "http://127.0.0.1:$PORT/tests/testseite.html?modus=neu0121&attrappe=1" 60000)

@@ -9,7 +9,7 @@ const DATEN_KNOEPFE = [
 /** US-Kürzel für die Dienste (Gratis-Pläne: nur US-Börsen). Hebelprodukte über den Basiswert. Schreibweise je Dienst: BRK.B oder BRK-B. */
 function datenSymbol(i, dienst = "finnhub") {
   if (!i || i.art === "Krypto") return null;
-  for (const t of istHebelBestand(i) ? [i.derivat?.basisTicker] : [i.ticker, i.usTicker]) {
+  for (const t of istHebelBestand(i) ? [i.derivat?.basisTicker] : [i.ticker, i.datenTicker, i.usTicker]) {
     const s = nasdaqSymbol(i, t); if (s) return /^(finnhub|twelvedata)$/.test(dienst) ? s.sym : s.sym.replace(".", "-");
   }
   return null;
@@ -107,12 +107,44 @@ function datenErgebnis(e) {
     <td><span>Umsatz</span> <b data-kein-tr>${datenGross(x.umsatz)}</b><br><small><span>erwartet</span> <span data-kein-tr>${datenGross(x.umsatzErwartet)}</span></small></td></tr>`).join("")}</table>${stand}`;
   return `<table class="tabelle">${e.zeilen.map(([n, w]) => `<tr><td>${esc(n)}</td><td data-kein-tr>${esc(w)}</td></tr>`).join("")}</table>${stand}`;
 }
+/** 0.123 (Fehler 16.12.: Schlüssel gültig, trotzdem keine Daten): Fehlt das US-Kürzel, sucht die Karte danach – oder man trägt es ein. */
+const datenSuchwort = (i) => istHebelBestand(i) ? basisSuchworte(i.derivat || {}, i)[0] || "" : nameAusgeschrieben(i.name);
+function datenKuerzelWahl(id, i, sym) {
+  const k = ui.datenKuerzel?.id === id ? ui.datenKuerzel : null, hebel = istHebelBestand(i);
+  return `<p class="klein" style="margin:0 0 8px">${sym ? `<span>Jetzt eingestellt:</span> <b data-kein-tr>${esc(sym)}</b>` : `<b>${hebel ? "Es fehlt das Börsenkürzel des Basiswerts." : "Es fehlt das US-Börsenkürzel."}</b> <span>Deine Schlüssel sind in Ordnung – ohne Kürzel kann die App die Dienste nur nicht fragen.</span>`}</p>
+    <div class="formular"><label>${hebel ? "Name oder Kürzel des Basiswerts" : "Firmenname oder US-Kürzel"}<input data-kuerzel-feld autocapitalize="off" autocomplete="off" value="${esc(k?.wort ?? datenSuchwort(i))}" placeholder="z. B. NVIDIA oder NVDA"></label></div>
+    <div class="knoepfe" style="margin-top:6px"><button class="knopf haupt" type="button" data-kuerzel-suchen="${esc(id)}" ${k?.laeuft ? "disabled" : ""}>${k?.laeuft ? "⏳ wird geladen …" : "🔎 Kürzel suchen"}</button>${sym ? `<button class="knopf" type="button" data-kuerzel-zu>Abbrechen</button>` : ""}</div>
+    ${k?.treffer ? (k.treffer.length ? `<p class="klein" style="margin:8px 0 4px">Passenden Wert antippen:</p>${k.treffer.map((t) => `<button class="knopf" type="button" style="width:100%;margin:3px 0" data-kuerzel-nehmen="${esc(t.sym)}" data-kuerzel-id="${esc(id)}" data-kein-tr><b>${esc(t.sym)}</b> · ${esc(t.name)}</button>`).join("")}` : `<p class="klein warn-t" style="margin:8px 0 0">Nichts an einer US-Börse gefunden – bitte den Firmennamen ausschreiben.</p>`) : ""}
+    <p class="klein" style="margin:8px 0 0">Gesucht wird bei Yahoo Finance, gesendet wird nur dieses Wort. Die Gratis-Pläne liefern nur Werte von US-Börsen.</p>`;
+}
+async function datenKuerzelSuchen(id) {
+  const i = D.instrumente[id], wort = String(document.querySelector("[data-kuerzel-feld]")?.value || "").trim().slice(0, 80); if (!i || wort.length < 1) return;
+  if (!APP?.suche) return meldung("Nur in der App.");
+  if (netzGesperrt()) return;
+  const k = ui.datenKuerzel = { id, wort, laeuft: true }; zeichnen();
+  const voll = nameAusgeschrieben(wort); let l = [], da = false;
+  for (const q of [...new Set([wort, voll])]) {
+    const j = await kursHolen(q, "suche"); if (Array.isArray(j?.quotes)) da = true;
+    l = (j?.quotes || []).filter((x) => x && US_BOERSEN.has(x.exchange) && ["EQUITY", "ETF"].includes(x.quoteType) && nasdaqSymbol({ art: "Aktie" }, x.symbol)); if (l.length) break;
+  }
+  if (ui.datenKuerzel !== k) return;
+  k.laeuft = false;
+  if (da) k.treffer = l.slice(0, 5).map((x) => ({ sym: String(x.symbol), name: String(x.longname || x.shortname || "").slice(0, 60) })); else meldung("Keine Antwort – bitte Internetverbindung prüfen.");
+  zeichnen();
+}
+async function datenKuerzelNehmen(id, sym) {
+  const i = D.instrumente[id]; if (!i || !nasdaqSymbol({ art: "Aktie" }, sym)) return;
+  ui.datenKuerzel = null;
+  if (istHebelBestand(i)) { const d = (i.derivat ||= {}); if (d.basisTicker !== sym) Object.assign(d, { basisTicker: sym, basisKurs: null, basisTermine: null, ausser: null }); sichern(); zeichnen(); if (!netzGesperrt()) { try { await derivatAktualisieren(i); } catch { /* Kurs kommt beim nächsten Aktualisieren */ } } }
+  else i.datenTicker = sym;
+  sichern(); zeichnen(); meldung("Kürzel gespeichert: " + sym);
+}
 function datenKarte(id, i) {
   const da = DATEN_KNOEPFE.filter(([d]) => schluesselEnde(d)); if (!da.length || !i || i.art === "Krypto") return "";
   const sym = datenSymbol(i);
   return `<h2>🔑 Eigene Datendienste</h2><section class="karte" id="daten-karte">
-    ${!sym ? `<p class="klein" style="margin:0">Die Gratis-Pläne liefern nur Werte von US-Börsen. Für diesen Wert kennt die App kein US-Kürzel.</p>`
-      : `<p class="klein" style="margin:0 0 8px"><b data-kein-tr>${esc(sym)}</b>${istHebelBestand(i) ? " <span>(Basiswert)</span>" : ""} · <span>Nur auf Knopfdruck, mit deinem eigenen Schlüssel. Gesendet wird nur das Börsenkürzel.</span></p>
+    ${!sym || ui.datenKuerzel?.id === id ? datenKuerzelWahl(id, i, sym)
+      : `<p class="klein" style="margin:0 0 8px"><b data-kein-tr>${esc(sym)}</b>${istHebelBestand(i) ? " <span>(Basiswert)</span>" : ""} · <span>Nur auf Knopfdruck, mit deinem eigenen Schlüssel. Gesendet wird nur das Börsenkürzel.</span>${nasdaqSymbol(i, i.ticker) && !istHebelBestand(i) ? "" : ` <button class="knopf klein" type="button" data-kuerzel-offen="${esc(id)}">✎ Kürzel ändern</button>`}</p>
       ${da.map(([d, a, t]) => { const key = id + d + a, e = i.dienste?.[d + ":" + a], f = ui.datenFehler?.[key];
         return `<div class="daten-dienst"><button class="knopf" type="button" style="width:100%;margin:4px 0" data-daten-holen="${d}|${a}" data-daten-id="${esc(id)}" ${ui.datenLaeuft?.[key] ? "disabled" : ""}>${ui.datenLaeuft?.[key] ? "⏳ wird geladen …" : `<span>${t}</span> <small data-kein-tr>(${dienstName(d)})</small>`}</button>
           ${f ? `<p class="klein warn-t" style="margin:2px 0 6px">${f}</p>` : ""}${e && e.sym === datenSymbol(i, d) ? (a === "kurs" && verstecktAuch("kurse") ? `<p class="klein">Kurse sind ausgeblendet.</p>` : datenErgebnis(e)) : ""}</div>`; }).join("")}
@@ -185,7 +217,11 @@ function kiChartKarte(i, x, id, kz) {
     <details class="klein" style="margin-top:4px"><summary>Was wird gesendet?</summary><p>Nur das Kürzel und die letzten bis zu 120 Kerzen des Charts – an den Anbieter, den du auf der KI-Seite gewählt hast. Keine Stückzahl, kein Einstand, keine Beträge.</p></details></div>`;
 }
 document.addEventListener("click", (ev) => {
-  let b = ev.target.closest?.("[data-daten-holen]"); if (b) { const [d, a] = b.dataset.datenHolen.split("|"); return datenHolen(b.dataset.datenId, d, a); }
+  let b = ev.target.closest?.("[data-kuerzel-suchen]"); if (b) return datenKuerzelSuchen(b.dataset.kuerzelSuchen);
+  if ((b = ev.target.closest?.("[data-kuerzel-nehmen]"))) return datenKuerzelNehmen(b.dataset.kuerzelId, b.dataset.kuerzelNehmen);
+  if ((b = ev.target.closest?.("[data-kuerzel-offen]"))) { ui.datenKuerzel = { id: b.dataset.kuerzelOffen }; return zeichnen(); }
+  if (ev.target.closest?.("[data-kuerzel-zu]")) { ui.datenKuerzel = null; return zeichnen(); }
+  b = ev.target.closest?.("[data-daten-holen]"); if (b) { const [d, a] = b.dataset.datenHolen.split("|"); return datenHolen(b.dataset.datenId, d, a); }
   if ((b = ev.target.closest?.("[data-ki-chart]"))) return kiChartZeichnen(b.dataset.kiChart);
   if ((b = ev.target.closest?.("[data-ki-chart-weg]"))) { const i = D.instrumente[b.dataset.kiChartWeg]; if (i) { delete i.kiLinien; sichern(); zeichnen(); } return; }
   if ((b = ev.target.closest?.("[data-ki-linie]"))) { ui.tradeTipp = { id: b.dataset.kiLinieId, kurs: +b.dataset.kiLinie }; zeichnen(); document.querySelector(".trade-neu")?.scrollIntoView?.({ block: "center" }); }

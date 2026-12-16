@@ -47,7 +47,7 @@ function alsGesamtstand(x) {
     s = leererGesamtstand();
     Object.assign(s.depots.d1, { instrumente: x.instrumente || {}, buchungen: x.buchungen || [], geaendert: x.geaendert || null });
   }
-  ipoReparieren(s);
+  ipoReparieren(s); basisReparieren(s); screenshotReparieren(s);
   return s;
 }
 /** 0.92: Trade-Republic-Zeichnung (IPO), vor 0.92 importiert: Zuteilung ohne Betrag zog Stueck x Kurs ein zweites Mal
@@ -1430,19 +1430,28 @@ function meldung(text) {
 function zahlPunkt(s) {
   const t = String(s ?? "").trim();
   if (t === "") return null;
-  if (t.includes(",")) return zahl(t);
-  const n = parseFloat(t);
+  if (t.includes(",") || /\.\d+\./.test(t)) return zahl(t);
+  const n = parseFloat(t.replace(/^[−–]/, "-"));
   return isNaN(n) ? null : n;
 }
 
+/** 0.123: Stehen Komma UND Punkt in der Zahl, ist das HINTERE Zeichen das Dezimalzeichen ("1.234,50" und "1,234.50");
+ *  mehrfach dasselbe Zeichen = Tausender ("1,234,567"); Schweizer Schreibweise "1'234.50". */
 function zahl(s) {
   if (s == null) return null;
-  s = String(s).trim().replace(/[€\s"]/g, "");
+  s = String(s).trim().replace(/[€$£\s"'’]/g, "").replace(/^[−–]/, "-");
   if (!s) return null;
-  if (s.includes(",")) s = s.replace(/\./g, "").replace(",", ".");
+  const k = s.lastIndexOf(","), p = s.lastIndexOf(".");
+  if (k >= 0 && p > k || /,\d+,/.test(s)) s = s.replace(/,/g, "");
+  else if (k >= 0) s = s.replace(/\./g, "").replace(",", ".");
   else if (/^-?[1-9]\d{0,2}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, "");
   const n = parseFloat(s);
   return isNaN(n) ? null : n;
+}
+/** 0.123: Spalten einer CSV-Datei: Punkt oder Komma entscheidet die ganze Spalte, sonst alle Zahlenspalten zusammen, sonst sonst(). */
+function spaltenZahlen(daten, spalten, sonst) {
+  const text = (k) => daten.map((z) => z[k] ?? "").join("\n"), alle = spalten.filter(Boolean).map(text).join("\n"), datei = bildZahlen(alle, sonst), je = {};
+  return (zeile, k) => k ? (je[k] ??= bildZahlen(text(k), datei))(zeile[k]) : null;
 }
 
 // ------------------------------------------------------------ Seiten
@@ -1788,17 +1797,29 @@ function positionenSeite() {
   const reiter = `${sichtLeiste()}${posReiter()}<div class="reiter" style="margin:8px 0 0">
       <button data-posansicht="liste" class="${ui.posAnsicht !== "heatmap" ? "aktiv" : ""}">Liste</button>
       <button data-posansicht="heatmap" class="${ui.posAnsicht === "heatmap" ? "aktiv" : ""}">Heatmap</button></div>`;
-  if (ui.posAnsicht === "heatmap") return `${reiter}<h2>${liste.length} Positionen</h2>${heatmap(liste, liste.reduce((s, p) => s + p.wert, 0))}`;
+  if (ui.posAnsicht === "heatmap") return `${reiter}${stueckHinweis(liste)}<h2>${liste.length} Positionen</h2>${heatmap(liste, liste.reduce((s, p) => s + p.wert, 0))}`;
   return `${reiter}
     <h2>${anzahl(liste.length, "Position", "Positionen")}
       <select id="sortierung" class="knopf klein">${[["wert", "Nach Wert"], ["gewinn", "Beste zuerst"], ["abweichung", "Abweichung vom Ziel"], ["name", "Name"]]
         .map(([k, t]) => `<option value="${k}" ${ui.sortierung === k ? "selected" : ""}>${t}</option>`).join("")}</select></h2>
-    ${kursHinweis(liste.length)}
+    ${kursHinweis(liste.length)}${stueckHinweis(liste)}
     <section class="karte liste">${liste.map(zeile).join("") || `<p class="klein" style="margin:8px">Noch keine Positionen.</p>`}</section>`;
 }
 
 /** Positionen: Hinweis, wenn Kurse fehlen oder aelter als 24 Std. sind (Vorgabe 15.11.2026:
  *  ohne Internet stimmen die Zahlen nicht - das muss man sofort sehen, mit Weg zu Internet + API-Schluesseln). */
+/** 0.123: Sicherheitsnetz gegen verrutschte Kommas (2,125 -> 2125), egal aus welcher Quelle. */
+const tausendfach = (f) => f > 500 && f < 2000;
+function vorschauVerdacht(v) {
+  const z = S.depots[v.ziel] || D;
+  return (v.buchungen || []).filter((b) => { if (b.ueberspringen || b.kontobewegung || !(b.kurs > 0)) return false;
+    const k = +z.instrumente?.[instrumentId(b.isin, b.name, false)]?.kurs; return k > 0 && (tausendfach(k / b.kurs) || tausendfach(b.kurs / k)); }).slice(0, 5);
+}
+function stueckHinweis(liste) {
+  const l = liste.filter((p) => p.stueck >= 1000 && Number.isInteger(p.stueck) && p.einstand > 0 && tausendfach(p.wert / p.einstand));
+  return l.length ? `<section class="karte" id="stueck-hinweis" style="border-color:var(--warn)"><b>Bitte Stückzahl prüfen</b>${l.slice(0, 5).map((p) => `<p class="klein" style="margin:6px 0 0"><b data-kein-tr>${esc(p.name)}</b> · ${stk(p.stueck)}</p>`).join("")}
+    <p class="klein" style="margin:6px 0 0">Der Gewinn ist ungewöhnlich hoch. Vielleicht ist beim Einlesen das Komma verrutscht (2125 statt 2,125). Position öffnen, Buchung antippen und die Stückzahl verbessern.</p></section>` : "";
+}
 function kursHinweis(anzahl) {
   const a = S.einstellungen?.letzterAbruf;
   if (!anzahl || (a && Date.now() - new Date(a) < 24 * 36e5)) return "";
@@ -2048,7 +2069,7 @@ function datenSeite() {
       <ol class="klein" style="margin:0 0 12px;padding-left:18px">
         <li>Datei aufs Gerät holen (USB-Kabel, Cloud, Messenger).</li>
         <li>Hier wählen – oder in Telegram, Signal, Dateien-App auf die Datei tippen bzw. „Teilen“ und Depot-Kompass wählen.</li>
-        <li>Sicherungs-Passwort eingeben (das beim Sichern festgelegte, mindestens 14 Zeichen – nicht die App-PIN).</li>
+        <li>Sicherungs-Passwort eingeben (das beim Sichern festgelegte – nicht die App-PIN).</li>
         <li>Wählen: ➕ Hinzufügen (empfohlen – deine jetzigen Daten bleiben, die Depots aus der Sicherung kommen als neue Depots dazu) oder ♻️ Alles ersetzen (Umzug auf ein neues Handy).</li>
       </ol>
       <label class="knopf haupt" style="display:block;text-align:center;cursor:pointer">📂 Sicherung (.dksafe) wählen
@@ -2222,6 +2243,7 @@ function vorschauSeite() {
       <p class="klein" style="margin:0">${v.buchungen.filter((b) => b.kontobewegung).length} Kontobewegungen in der Datei
         (Ein-/Auszahlungen, Karte, Zinsen). „Alles“ zeigt zusätzlich Kontostand und Kartenausgaben.</p>` : ""}
       ${v.hinweis ? `<p class="klein" style="margin:0"><b>${esc(v.hinweis)}</b></p>` : ""}
+      ${vorschauVerdacht(v).map((b) => `<p class="klein warn-t" style="margin:0"><b data-kein-tr>${esc(b.name)}</b>: <span>Stückzahl oder Kurs weicht etwa um das Tausendfache vom bekannten Kurs ab – bitte vor dem Übernehmen prüfen.</span></p>`).join("")}
       ${v.buchungen.some((b) => b.fx && !b.fx.umgerechnet) ? `<p class="klein" style="margin:0">${v.buchungen.filter((b) => b.fx && !b.fx.umgerechnet).length} Buchungen gegen USDT/USDC. Umrechnen lädt den Tageskurs vom Handelstag (Yahoo) – nur auf Knopfdruck.</p>
       <button class="knopf" data-los="binance-fx">💱 In Euro umrechnen</button>` : ""}
       <p class="klein" style="margin:0">${neu} von ${v.buchungen.length} Buchungen werden übernommen.
@@ -2369,7 +2391,7 @@ function erkennen(text, dateiname) {
                // 0.91: DERIVATIVE (Turbo/Knock-out) war "Aktie" -> Kurs kam von Yahoo statt Geldkurs des Emittenten
                art: { STOCK: "Aktie", FUND: "ETF", CRYPTO: "Krypto", BOND: "Anleihe" }[z.asset_class]
                     || (z.asset_class === "DERIVATIVE" ? (/turbo|knock|ko\b|mini/i.test(z.description || "") ? "Knock-out" : "Zertifikat") : "Aktie"),
-               // 0.94 (Bugliste 05.12.): Basiswert aus der TR-Beschreibung ("… Open End Turbo auf NVIDIA") - Name allein ist nur "Long 106,1296 $"
+               // 0.94 (Bugliste 05.12.): Basiswert aus der TR-Beschreibung ("… Open End Turbo auf NVIDIA") - Name allein ist nur "Long 105,5 $"
                // 0.95: allgemeiner (basisAusText) - auch "… auf Apple Inc." mitten im Text, Onvista-Schreibweise usw.
                ...(z.asset_class === "DERIVATIVE" && basisAusText(z.description) ? { basisName: basisAusText(z.description) } : {}),
                kasse: typ === "dividende" ? null : p(z.amount),      // wie gebucht, nicht Stueck x Kurs
@@ -2584,45 +2606,48 @@ function erkennen(text, dateiname) {
     }
   } else if (hat("date", "type", "isin", "shares", "price", "amount")) {
     format = "Scalable Capital – Transaktionen"; konto = "Scalable";
+    const sz = spaltenZahlen(daten, ["shares", "price", "amount", "fee", "tax"], zahl);
     for (const z of daten) {
       if (z.assetType !== "Security") continue;
       const typ = { Buy: "kauf", "Savings plan": "kauf", Sell: "verkauf", Distribution: "dividende" }[z.type];
       if (!typ) continue;
       const storno = z.status && z.status !== "Executed";
-      B.push({ typ, datum: z.date, name: z.description, isin: z.isin, art: artRaten(z.description), stueck: Math.abs(zahl(z.shares) || 0),
-               kurs: zahl(z.price), betrag: typ === "dividende" ? Math.abs(zahl(z.amount) || 0) : null,
-               gebuehr: Math.abs(zahl(z.fee) || 0), steuer: Math.abs(zahl(z.tax) || 0),
+      B.push({ typ, datum: z.date, name: z.description, isin: z.isin, art: artRaten(z.description), stueck: Math.abs(sz(z, "shares") || 0),
+               kurs: sz(z, "price"), betrag: typ === "dividende" ? Math.abs(sz(z, "amount") || 0) : null,
+               gebuehr: Math.abs(sz(z, "fee") || 0), steuer: Math.abs(sz(z, "tax") || 0),
                ref: "sc:" + z.date + z.time + z.isin + z.type + z.shares,
                ueberspringen: storno, grund: storno ? "Status " + z.status : "" });
     }
   } else if (hat("TRANSAKTIONSTYP", "ISIN", "STÜCKE")) {
     format = "Smartbroker+ – Transaktionen"; konto = "Smartbroker";
+    const sz = spaltenZahlen(daten, ["STÜCKE", "AUSFÜHRUNGSKURS", "GESAMTBETRAG IN KONTOWÄHRUNG", "GEBÜHREN IN KONTOWÄHRUNG", "STEUERN IN KONTOWÄHRUNG"], zahl);
     for (const z of daten) {
       const typ = { BUY: "kauf", SELL: "verkauf", DIVIDEND: "dividende" }[z.TRANSAKTIONSTYP];
       if (!typ) continue;
       const storno = z["STATUS DER TRANSAKTION"] && z["STATUS DER TRANSAKTION"] !== "CONFIRMED";
       B.push({ typ, datum: (z.HANDELSDATUM || z.VALUTADATUM || "").slice(0, 10), name: z["NAME 1"] || z["KÜRZEL"],
-               isin: z.ISIN, art: artRaten(z["NAME 1"]), stueck: Math.abs(zahl(z["STÜCKE"]) || 0), kurs: zahl(z["AUSFÜHRUNGSKURS"]),
-               betrag: typ === "dividende" ? zahl(z["GESAMTBETRAG IN KONTOWÄHRUNG"]) : null,
-               gebuehr: Math.abs(zahl(z["GEBÜHREN IN KONTOWÄHRUNG"]) || 0), steuer: Math.abs(zahl(z["STEUERN IN KONTOWÄHRUNG"]) || 0),
+               isin: z.ISIN, art: artRaten(z["NAME 1"]), stueck: Math.abs(sz(z, "STÜCKE") || 0), kurs: sz(z, "AUSFÜHRUNGSKURS"),
+               betrag: typ === "dividende" ? sz(z, "GESAMTBETRAG IN KONTOWÄHRUNG") : null,
+               gebuehr: Math.abs(sz(z, "GEBÜHREN IN KONTOWÄHRUNG") || 0), steuer: Math.abs(sz(z, "STEUERN IN KONTOWÄHRUNG") || 0),
                ref: "sb:" + z.DEPOTNUMMER + z["AUSFÜHRUNGSZEITPUNKT"] + z.ISIN + z.TRANSAKTIONSTYP + z["STÜCKE"],
                ueberspringen: storno, grund: storno ? "storniert" : "" });
     }
   } else if (hat("ISIN", "STÜCKE", "EINSTANDSWERT", "MARKTWERT")) {
     format = "Smartbroker+ – Depotbestand"; konto = "Smartbroker";
+    const sz = spaltenZahlen(daten, ["STÜCKE", "EINSTANDSWERT", "MARKTKURS PRO STÜCK", "MARKTWERT"], zahl);
     for (const z of daten) {
-      const st = zahl(z["STÜCKE"]);
+      const st = sz(z, "STÜCKE");
       B.push({ typ: "einbuchung", datum: (z.DATUM || "").slice(0, 10), name: z["NAME 1"], isin: z.ISIN, stueck: st,
-               einstand: zahl(z.EINSTANDSWERT), kurs: zahl(z["MARKTKURS PRO STÜCK"]),
+               einstand: sz(z, "EINSTANDSWERT"), kurs: sz(z, "MARKTKURS PRO STÜCK"),
                art: { Aktien: "Aktie", Fonds: "ETF" }[z.ASSETKLASSE] || z.ASSETKLASSE,
                ref: "sbb:" + z.DEPOTNUMMER + z.DATUM + z.ISIN, kursAusDatei: true });
     }
   } else if (hat("datum", "kennung", "kurs_eur")) {
     // Kursliste (Wochenkurse in Euro) - Kurse ohne Internet einspielen, z. B.
     // fuer den Testlauf oder wer Yahoo ganz meiden will. Keine Buchungen.
-    const jeKennung = {};
+    const jeKennung = {}, sz = spaltenZahlen(daten, ["kurs_eur"], zahl);
     for (const z of daten) {
-      const k = z.kennung.trim().toUpperCase(), c = zahl(z.kurs_eur), d = z.datum.trim();
+      const k = z.kennung.trim().toUpperCase(), c = sz(z, "kurs_eur"), d = z.datum.trim();
       if (!k || c == null || !/^\d{4}-\d\d-\d\d$/.test(d)) continue;
       (jeKennung[k] ??= []).push([Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 1000, c]);
     }
@@ -2630,8 +2655,8 @@ function erkennen(text, dateiname) {
   } else if (hat("Konto", "Instrument", "Stueck", "Wert_EUR", "Einstand_EUR")) {
     format = "Depot-Bestand (bestand.csv)";
     for (const z of daten) {
-      // bestand.csv schreibt Zahlen mit Punkt ("11.354" = 11,354 Stueck Krypto),
-      // also NICHT die deutsche Lesart von zahl() - die macht daraus 11354.
+      // bestand.csv schreibt Zahlen mit Punkt ("17.625" = 17,625 Stueck Krypto),
+      // also NICHT die deutsche Lesart von zahl() - die macht daraus 17625.
       const st = z.Stueck.trim() ? parseFloat(z.Stueck) : null, wert = parseFloat(z.Wert_EUR);
       const isin = (z.Notiz.match(/ISIN ([A-Z]{2}[A-Z0-9]{10})/) || [])[1] || "";
       // Ohne Stueckzahl (z. B. Sparplan nur mit Betrag): 1 "Stueck" zum Wert,
@@ -2784,7 +2809,7 @@ function krakenAuszug(pdf, dateiname) {
   if ((!t1 && !t2) || (!kopfA && !alle.some((z) => z.zellen.some((c) => c.s === "Open Qty")))) return null;
   const beginn = t1 ? isoTag(t1[3], MONATE[t1[1].toLowerCase()] || 1, +t1[2]) : isoTag(t2[2], MONATE[t2[1].toLowerCase()] || 1, 1);
   const vortag = vortagVon(beginn);
-  const p = (s) => zahlPunkt(String(s).replace(/,/g, "")) ?? 0;        // Kraken schreibt 1,234.56
+  const pz = bildZahlen(alle.map((z) => z.text).join("\n"), (z) => zahlPunkt(z.replace(/,/g, ""))), p = (s) => pz(s) ?? 0;        // Kraken schreibt 1,234.56 (deutsche Fassung: 1.234,56)
 
   // Portfolio: je Asset Anfangs- und Endbestand (Spot + Earn zusammen)
   const bestandP = {};
@@ -2908,7 +2933,7 @@ function krakenBestandPdf(pdf) {
   const titel = alle.map((z) => z.text.match(/^Balance Report\s*\S?\s*Statement Date:\s*(.+)$/)).find(Boolean);
   if (!titel) return null;
   const tag = datumText(titel[1]) || heute();
-  const p = (s) => zahlPunkt(String(s).replace(/,/g, "")) ?? 0;
+  const pz = bildZahlen(alle.map((z) => z.text).join("\n"), (z) => zahlPunkt(z.replace(/,/g, ""))), p = (s) => pz(s) ?? 0;
   const waehrung = (alle.map((z) => z.text.match(/Price \(([A-Z]{3})\)/)).find(Boolean) || [])[1] || "USD";
   const reihen = [];
   let aktie = false;
@@ -3026,11 +3051,11 @@ function krakenBeleg(pdf) {
   if (!kopf || !menge || !/Transaktions-ID/.test(t)) return null;
   const bezahlt = t.match(/€\s?([\d.,]+)\s+mit\s+[^\n]*bezahlt/), id = t.match(/Transaktions-ID:\s*(\S+)/), tag = t.match(/Datum:\s*(\d{1,2}\.\d{1,2}\.\d{4})/);
   const geb = t.match(/Gebühren:\s*€\s?([\d.,]+)/);
-  const st = zahl(menge[1]), euro = bezahlt ? zahl(bezahlt[1]) : null;
+  const bz = bildZahlen(t, zahl), st = bz(menge[1]), euro = bezahlt ? bz(bezahlt[1]) : null;
   if (!st || !euro || !tag) throw new Error("Kraken-Kaufbeleg: Stückzahl, Betrag oder Datum nicht lesbar.");
   const c = krakenName(menge[2]);
   const b = { typ: "kauf", datum: datumText(tag[1]), name: c.name, isin: c.code, art: "Krypto", stueck: st, kurs: euro / st, gebuehr: 0, kasse: -euro,
-              notiz: "Kraken-Kaufbeleg" + (geb ? " · inkl. Gebühr " + fEur.format(zahl(geb[1])) : ""), ref: "krb:" + (id ? id[1] : tag[1] + c.code + st), weich: true, auszug: true };
+              notiz: "Kraken-Kaufbeleg" + (geb ? " · inkl. Gebühr " + fEur.format(bz(geb[1])) : ""), ref: "krb:" + (id ? id[1] : tag[1] + c.code + st), weich: true, auszug: true };
   return { format: "Kraken – Kaufbeleg (PDF)", konto: "Kraken", buchungen: [b], mitKonto: true };
 }
 
@@ -3268,13 +3293,41 @@ function screenshotDatum(t, x) {
   return isoLokal(basis);
 }
 
+/** 0.123 (Fehler 16.12.: Kraken „2,125 ONDO“ wurde 2125 Stück): Ob Komma oder Punkt das Dezimalzeichen ist, entscheidet das GANZE Bild –
+ *  an Zahlen, die nur so oder so gelesen werden können (0,87 · -11,73 · 2,718281 bzw. 0.87 · 1,234.50). Datum und Uhrzeit zählen nicht.
+ *  Ohne klare Mehrheit gilt sonst(z) wie bisher. Führende Null („0,565“) ist nie ein Tausender. */
+function bildZahlen(t, sonst) {
+  const roh = String(t || "").replace(/\b\d{1,2}\.\s?\d{1,2}\.(?:\s?\d{2,4})?/g, " ").replace(/\b\d{1,2}[:.]\d{2}\s?(?:Uhr|AM|PM)/gi, " ");
+  const n = (k) => (roh.match(new RegExp(`\\d\\${k}(?:\\d{1,2}|\\d{4,})(?![\\d.,]*\\d)|(?<![\\d.,])0\\${k}\\d`, "g")) || []).length, de = n(","), en = n("."), k = de > en ? "," : en > de ? "." : "";
+  return (s) => {
+    if (s == null) return null;
+    if (/\de[-+]?\d/i.test(s)) { const e = parseFloat(String(s).replace(",", ".")); return isNaN(e) ? null : e; }   // 1.2e-7
+    const z = String(s).replace(/[−–]/g, "-").replace(/[^\d.,-]/g, "").replace(/[.,]$/, ""); if (!/\d/.test(z)) return null;
+    if (/^-?0[.,]\d+$/.test(z)) return parseFloat(z.replace(",", "."));
+    if (!k) return sonst(z);
+    const a = k === "," ? "." : ",";   // a = Tausenderzeichen
+    if (z.includes(k) && z.includes(a) && z.lastIndexOf(a) > z.lastIndexOf(k)) return zahl(z);   // einzelne Zahl in der anderen Schreibweise
+    if (!z.includes(k) && z.split(a).length === 2 && !/[.,]\d{3}$/.test(z)) return parseFloat(z.replace(a, "."));   // Lesefehler der Texterkennung: „28.4 %“
+    const w = parseFloat(z.split(a).join("").replace(k, ".")); return isNaN(w) ? null : w;
+  };
+}
+/** 0.123: schon falsch eingelesene Screenshot-Bestände (genau Faktor 1000 zwischen Wert laut Bild und heutigem Kurs) geradeziehen. */
+function screenshotReparieren(s) {
+  for (const d of Object.values(s.depots || {})) for (const b of d.buchungen || []) {
+    if (b.typ !== "einbuchung" || !/^scrb:start:/.test(b.ref || "") || b.korrigiert || !(b.stueck > 0) || !(b.kurs > 0)) continue;
+    const i = d.instrumente?.[b.instrument], w = zahl((/Wert\s+([\d.,]+)/.exec(b.notiz || "") || [])[1]), jetzt = +i?.kurs;
+    if (i?.art !== "Krypto" || !(w > 0) || !(jetzt > 0)) continue;
+    const f = w / b.stueck / jetzt;
+    if (f > 1 / 2000 && f < 1 / 500 && Number.isInteger(b.stueck)) { const alt = b.stueck; b.stueck = alt / 1000; b.kurs *= 1000; b.korrigiert = true; b.notiz += ` · Stückzahl korrigiert: ${String(alt / 1000).replace(".", ",")} statt ${alt}`; }
+  }
+}
 /** Screenshot einer BESTANDSÜBERSICHT (Fehler 14.12.2026: Kraken-App „Guthaben“ war nicht importierbar – nur Order-Screenshots gingen).
  *  Je Wert zwei Zeilen:  „TRON · 11,8 %   0,8658 EUR“  und  „3,366879 TRX   -0,13 EUR (-12,88 %)“.
  *  Einstand = Wert ÷ (1 + G/V-%), Euro-Guthaben als Kontostand. Wie der Kraken-Balance-Report: nur für Werte, die noch nicht im Depot sind. */
 function screenshotBestand(t, x) {
-  const zahlAus = (s) => { if (s == null) return null; const z = String(s).replace(/[−–]/g, "-").replace(/[^\d.,-]/g, "").replace(/[.,]$/, "");
+  const zahlAus = bildZahlen(t, (z) => {
     if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(z) || /^-?\d+\.\d+$/.test(z) && !/,/.test(z)) return parseFloat(z.replace(/,/g, ""));
-    return zahl(z); };
+    return zahl(z); });
   const zeilen = t.split("\n").map((z) => z.trim()).filter(Boolean);
   const RE = /^(\d[\d.,]*)\s+([A-Z][A-Z0-9]{1,9})\s+([+\-−–]?\s*€?\s*\d[\d.,]*)\s*(?:EUR|€)?\s*\(\s*([+\-−–]?\s*\d[\d.,]*)\s*%\s*\)/;
   const treffer = [];
@@ -3313,9 +3366,9 @@ function screenshotBestand(t, x) {
  *  Je Position wird eine Stückzahl gesucht („15 Stk.“, „Stück 15“, „0,5 BTC“), dazu im selben Block
  *  Wert/Kurswert, Einstand/Kaufkurs oder G/V (€ bzw. %). Mindestens 2 Positionen, sonst kein Bestandsbild. */
 function screenshotBestandListe(t, x) {
-  const zahlAus = (s) => { if (s == null) return null; const z = String(s).replace(/[−–]/g, "-").replace(/[^\d.,-]/g, "").replace(/[.,]$/, "");
+  const zahlAus = bildZahlen(t, (z) => {
     if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(z) || /^-?\d+\.\d+$/.test(z) && !/,/.test(z) && !/^-?\d{1,3}\.\d{3}$/.test(z)) return parseFloat(z.replace(/,/g, ""));
-    return zahl(z); };
+    return zahl(z); });
   const N = "(\\d[\\d.,]*)", EUR = "(?:€|EUR)";
   const zeilen = t.split("\n").map((z) => z.trim()).filter(Boolean);
   const KRYPTO = Object.keys(KRYPTO_NAMEN).join("|");
@@ -3396,8 +3449,8 @@ function screenshotBestandListe(t, x) {
  *  dazu Kauf/Verkauf, ISIN, Name und Datum. Stück x Kurs wird gegen den Gesamtbetrag geprueft. */
 function screenshotAllgemein(t, x) {
   // Englisches Format mit Tausender-Komma ("60,000.00") erkennen, sonst deutsch lesen
-  const zahlAus = (s) => { if (s == null) return null; const z = String(s).replace(/[^\d.,-]/g, "").replace(/[.,]$/, "");
-    return /,\d{3}(\.\d+)?$/.test(z) && z.includes(".") || /^\d{1,3}(,\d{3})+\.\d+$/.test(z) ? parseFloat(z.replace(/,/g, "")) : zahl(z); };
+  const zahlAus = bildZahlen(t, (z) => {
+    return /,\d{3}(\.\d+)?$/.test(z) && z.includes(".") || /^\d{1,3}(,\d{3})+\.\d+$/.test(z) ? parseFloat(z.replace(/,/g, "")) : zahl(z); });
   // zwischen Feldname und Zahl bis zu 3 Stoerzeichen (Texterkennung liest "€" auf dunklem Grund z. B. als "<")
   const wert = (labels) => { const m = t.match(new RegExp("(?:^|[\\s|])(?:" + labels + ")\\s*:?\\s*[^\\d\\n]{0,3}?(\\d[\\d.,]*)", "im")); return m ? zahlAus(m[1]) : null; };
   const broker = /scalable/i.test(t) ? "Scalable" : /smartbroker/i.test(t) ? "Smartbroker" : /revolut/i.test(t) ? "Revolut"
@@ -3447,7 +3500,7 @@ function screenshotAllgemein(t, x) {
 /** Trade-Republic-Screenshot einer ausgefuehrten Order ("Du hast 501,00 € investiert" / "… erhalten"). */
 function screenshotErkennen(text, x) {
   const t = String(text || "").replace(/[‘’]/g, "'"), z = (re) => (t.match(re) || [])[1];
-  const g = (s) => s == null ? null : zahl(String(s).replace(/[^\d.,-]/g, ""));
+  const g = bildZahlen(t, zahl);
   const bestand = screenshotBestand(t, x); if (bestand) return bestand;   // 14.12.2026: Bestandsübersicht (Kraken „Guthaben“ …)
   const kopf = t.match(/Du hast\s+([\d.,]+)\s*€\s*(erhalten|investiert|gekauft|verkauft)/i);
   const label = z(/^\s*(Verkaufen|Verkauf|Kaufen|Kauf|Sparplan)\b/mi);
@@ -3560,14 +3613,15 @@ function zuordnungAnwenden(roh, z) {
   const { kopf, daten, dateiname } = roh, sp = z.spalten;
   const wert = (zeile, feld) => sp[feld] >= 0 ? zeile[kopf[sp[feld]]] ?? "" : "";
   const nurKonto = sp.stueck < 0 && sp.isin < 0;            // Kontoauszug: nur Geld
+  const sz = spaltenZahlen(daten, ["betrag", "stueck", "kurs", "gebuehr", "steuer"].map((f) => sp[f] >= 0 ? kopf[sp[f]] : ""), zahlPunkt), geld = (zeile, f) => sp[f] >= 0 ? sz(zeile, kopf[sp[f]]) : null;
   const B = [];
   daten.forEach((zeile, n) => {
     const tag = datumLesen(wert(zeile, "datum"));
     const ref = "map:" + kopf.map((k) => zeile[k]).join("|").slice(0, 300);
     let ziel = sp.typ >= 0 ? z.typen[wert(zeile, "typ")] || "auto" : "auto";
     if (ziel === "ignorieren") return;
-    const betrag = zahlPunkt(wert(zeile, "betrag")), stueck = zahlPunkt(wert(zeile, "stueck")), kurs = zahlPunkt(wert(zeile, "kurs"));
-    const geb = Math.abs(zahlPunkt(wert(zeile, "gebuehr")) || 0), steu = Math.abs(zahlPunkt(wert(zeile, "steuer")) || 0);
+    const betrag = geld(zeile, "betrag"), stueck = geld(zeile, "stueck"), kurs = geld(zeile, "kurs");
+    const geb = Math.abs(geld(zeile, "gebuehr") || 0), steu = Math.abs(geld(zeile, "steuer") || 0);
     const zweck = wert(zeile, "zweck"), name = (wert(zeile, "name") || zweck || "").trim(), isin = wert(zeile, "isin").trim().toUpperCase();
     if (!tag) return B.push({ typ: "einzahlung", kontobewegung: true, datum: "", betrag: 0, ref, storno: true, grund: "Datum unlesbar (Zeile " + (n + 2) + ")" });
     const kontoTyp = KONTO_TYPEN.has(ziel) || (ziel === "auto" && nurKonto);
@@ -3727,7 +3781,7 @@ function artRaten(name) {
 }
 
 /** Wertpapiere werden ueber die ISIN zusammengefuehrt, sonst ueber den Namen. */
-/** 0.94 (Bugliste 05.12.): TR nennt Hebelprodukte nur "Long 106,1296 $" - Anzeige mit Basiswert davor ("NVIDIA Long 106,1296 $"). */
+/** 0.94 (Bugliste 05.12.): TR nennt Hebelprodukte nur "Long 105,5 $" - Anzeige mit Basiswert davor ("NVIDIA Long 105,5 $"). */
 function posName(i, id) {
   const n = String(i?.name || id || "").trim(), b = String(i?.derivat?.basisNameHand || i?.derivat?.basisName || i?.basisName || "").trim();
   if (!n) return "Wertpapier ohne Namen";   // 0.110: nie eine leere Zeile (Buchung ohne Wertpapier-Bezug)
@@ -3737,10 +3791,18 @@ function posName(i, id) {
 /** 0.95 (Fehlerliste 05.12.: SpaceX-Turbo zeigte nur „Long 48,85 $“): Basiswert aus einem Produkttext – alles hinter dem letzten „auf“/„on“.
  *  TR: „… Open End Turbo auf NVIDIA“, Onvista: „OPEN END TURBO CALL-OPTIONSSCHEIN MIT SL AUF SPACE EXPLORATION TECHNOLOGIES A“.
  *  Weg: Basispreis/Währung am Ende, einzelne Aktienklasse („A“, „CL A“). schoen = reine GROSSSCHRIFT lesbar machen (Onvista). */
+/** 0.123 (Fehler 16.12.: „SPACE EXPL.TECHS. CL.A, quantity“): TR hängt „, quantity: 10“ an die Beschreibung – gehört nicht zum Namen. */
+/** 0.125: TR hängt auch Aktienart/Nennwert an („ANTHROPIC PBC CL. A O.N.“, „NVIDIA CORP. DL-,001“, „OHB SE O.N.“) – damit findet die Kurssuche nichts. */
+const BASIS_ANHANG = /\s+(?:O\.?\s?N\.?|INH\.?|NA|VNA|(?:DL|EO|LS|SF|YC|HD|SK|NK|DK|YN|CD|AD)\s?-?[\d.,]+)$/i;
+const basisSauber = (s) => { let t = String(s || "").replace(/\s+/g, " ").replace(/[\s,;]*\bquantity\b.*$/i, "").trim(); for (let n = 0; n < 4 && BASIS_ANHANG.test(t); n++) t = t.replace(BASIS_ANHANG, "").trim(); return t; };
+function basisReparieren(s) {
+  for (const d of Object.values(s.depots || {})) for (const i of Object.values(d.instrumente || {})) for (const o of [i, i?.derivat])
+    if (o && (/\bquantity\b/i.test(o.basisName || "") || /\s(?:O\.N\.?|(?:DL|EO)\s?-?[\d.,]+)$/i.test(o.basisName || ""))) o.basisName = basisAusText("auf " + o.basisName);
+}
 function basisAusText(s, schoen = false) {
-  const m = /^.*\b(?:auf|on)\s+(\S.*)$/i.exec(String(s || "").replace(/\s+/g, " ").trim());
+  const m = /^.*\b(?:auf|on)\s+(\S.*)$/i.exec(basisSauber(s));
   if (!m) return "";
-  let b = m[1].replace(/\s*(\$|€|USD|EUR)$/i, "").replace(/\s+\d[\d.,]*$/, "").replace(/\s+(?:CL\.?\s+)?[A-C]$/i, "").replace(/[\s.,;:-]+$/, "").trim();
+  let b = m[1].replace(/\s*(\$|€|USD|EUR)$/i, "").replace(/\s+\d[\d.,]*$/, "").replace(/\s+(?:CL\.?\s*)?[A-C]$/i, "").replace(/[\s.,;:-]+$/, "").trim();
   if (b.length < 2 || b.length > 50 || !/[A-Za-zÄÖÜäöü]{2}/.test(b)) return "";
   if (schoen && b === b.toUpperCase()) b = b.split(" ").map((w) => /^[A-ZÄÖÜ]{4,}$/.test(w) ? w[0] + w.slice(1).toLowerCase() : w).join(" ");
   return b;
@@ -4044,7 +4106,7 @@ async function kurseAktualisieren() {
       const k = (await kursHolen(t))?.chart?.result?.[0]?.meta?.regularMarketPrice;
       if (k > 0) fx[w] = { kurs: um ? rund(1 / k, 6) : k, datum: heute() };
     } }
-  // 0.91: TR-Hebelprodukte, die bis 0.90 als "Aktie" importiert wurden (Name "Long 106,1296 $" / "Short …"), richtig einordnen
+  // 0.91: TR-Hebelprodukte, die bis 0.90 als "Aktie" importiert wurden (Name "Long 105,5 $" / "Short …"), richtig einordnen
   for (const i of Object.values(S.depots).flatMap((d) => Object.values(d.instrumente)))
     if (i.art === "Aktie" && /^(long|short)\s+[\d.,]+\s*\S{0,3}$/i.test(String(i.name || "").trim())) { i.art = "Knock-out"; delete i.ticker; }
   // Fehlende Ticker einmalig ueber die ISIN suchen (z. B. nach TR-Import).

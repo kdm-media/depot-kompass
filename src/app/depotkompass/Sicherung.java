@@ -32,7 +32,7 @@ import javax.crypto.spec.SecretKeySpec;
 final class Sicherung {
     static final String PRAEFIX = "Depot-Kompass-Sicherung-";
     static final int BEHALTEN = 10;
-    private static final int RUNDEN = 200000;
+    private static final int RUNDEN = 600000;   // 0.124: vorher 200000 - alte Dateien nennen ihre Rundenzahl selbst
 
     private Sicherung() { }
 
@@ -53,6 +53,7 @@ final class Sicherung {
     static String entschluesseln(String datei, String passwort) {
         try {
             int runden = Integer.parseInt(feld(datei, "runden"));
+            if (runden < 1000 || runden > 2000000) return null;
             Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
             c.init(Cipher.DECRYPT_MODE, schluessel(passwort, unb64(feld(datei, "salz")), runden),
                     new GCMParameterSpec(128, unb64(feld(datei, "iv"))));

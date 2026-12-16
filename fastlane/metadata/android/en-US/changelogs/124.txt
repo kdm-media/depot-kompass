@@ -1,0 +1,6 @@
+📸 Kraken screenshot: amounts like 2,125 are now correct
+🔑 Data services now also find shortened underlyings such as SpaceX
+🔎 Find a missing ticker right in the card
+🖼️ Trade picture tidied up
+🤖 AI keys: optional, folded up at the bottom
+🔐 Strong backup password at the tap of a button
