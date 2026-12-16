@@ -12,6 +12,9 @@ if (new URLSearchParams(location.search).get("attrappe")) {
     schluesselEnde: (d) => ((window.__schluessel || {})[d] || "").slice(-4),
     schluesselSetzen: (d, w) => { (window.__schluessel ||= {})[d] = w || ""; if (!w) delete window.__schluessel[d]; return true; },
     brokerAbruf: (b, id) => { window.__aufrufe.push("brokerAbruf:" + b); antwort(id, (window.__broker || {})[b] || { error: { message: "kein Schluessel" } }); },
+    // 0.122: eigene Datendienste + KI – Antworten aus window.__daten["dienst:art"] bzw. window.__kiAntwort
+    datenAbruf: (d, art, sym, id) => { window.__aufrufe.push("datenAbruf:" + d + ":" + art + ":" + sym); antwort(id, (window.__daten || {})[d + ":" + art] || { error: { message: "kein Schluessel" } }); },
+    kiAnfrage: (a, m, k, id) => { window.__aufrufe.push("kiAnfrage:" + a + ":" + m); window.__kiKoerper = k; antwort(id, window.__kiAntwort ?? null); },
     sicherheitStatus: () => JSON.stringify({ sperre: false, schutz: false, netzAus: false, pin: true, passwort: false, ordner: null, letzte: 0, datei: "" }),
     kurs: (t, id) => { window.__aufrufe.push("kurs:" + t); const S2 = window.__suche;
       if (window.__kursFn) { const r = window.__kursFn(t); if (r !== undefined) return antwort(id, r); }   // 0.100: echte 5-Tage-Antworten

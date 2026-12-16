@@ -2,6 +2,11 @@
 
 All versions are **alpha** (test phase). Newest first.
 
+## 0.122 – 16 Dec 2026 – Your own data services, AI draws in the chart
+- 🔑 Your own data services: with a free key from Finnhub, Twelve Data, Financial Modeling Prep or Alpha Vantage you get extra details for US stocks – earnings date, headlines, key figures, revenue, profit and debt. The links to the keys are under ⚙️ → API keys. Data is only loaded when you tap, and only the ticker symbol is sent.
+- ⏰ Before or after the market: with a Finnhub key, the earnings date shows whether results come before or after trading instead of “time open” – if the service knows.
+- 🤖 AI draws in the chart: in “📍 My trade”, your AI can draw important price levels as dashed lines, with a short reason. Tap + to adopt a level as your own line. Only the ticker and the candles are sent – no quantity, no amounts. Only if you have switched the AI on.
+
 ## 0.121 – 16 Dec 2026 – Total risk, automatic lines, liquidation zones
 - 🛑 Total risk on the overview: what you lose if all your stops are hit – in euros and in % of the portfolio value. Also per position, which leveraged products have no stop and how much money has no stop at all. You set the stop in “📍 My trade” as before.
 - 📐 Lines and patterns in the chart: the app draws support, resistance, double tops and double bottoms automatically – in “📍 My trade”, in the leverage calculator and in notes. Tap “Lines & patterns” to hide them. Calculated only from the candles shown, not a forecast.

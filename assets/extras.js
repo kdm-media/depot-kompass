@@ -334,10 +334,10 @@ const DIENSTE = [
   { id: "anthropic", name: "Anthropic (Claude)", link: "https://console.anthropic.com/settings/keys", bezahlt: true, nutzt: "KI-Chat mit Claude – kostenpflichtig nach Verbrauch (kein Abo nötig, ein Claude-Abo lässt sich nicht verbinden)" },
   { id: "openai", name: "OpenAI (ChatGPT)", link: "https://platform.openai.com/api-keys", bezahlt: true, nutzt: "KI-Chat mit GPT-Modellen – kostenpflichtig nach Verbrauch" },
   { id: "google", name: "Google (Gemini)", link: "https://aistudio.google.com/apikey", nutzt: "KI-Chat mit Gemini – mit kostenlosem Kontingent" },
-  { id: "finnhub", name: "Finnhub", link: "https://finnhub.io/register", nutzt: "noch nicht genutzt – kann schon hinterlegt werden (geplant: Nachrichten, Earnings)" },
-  { id: "alphavantage", name: "Alpha Vantage", link: "https://www.alphavantage.co/support/#api-key", nutzt: "noch nicht genutzt – kann schon hinterlegt werden (geplant: Kurse, Fundamentaldaten)" },
-  { id: "twelvedata", name: "Twelve Data", link: "https://twelvedata.com/register", nutzt: "noch nicht genutzt – kann schon hinterlegt werden (geplant: Kurse, Devisen)" },
-  { id: "fmp", name: "Financial Modeling Prep", link: "https://site.financialmodelingprep.com/register", nutzt: "noch nicht genutzt – kann schon hinterlegt werden (geplant: Bilanzen, Kennzahlen)" },
+  { id: "finnhub", name: "Finnhub", link: "https://finnhub.io/register", nutzt: "Termin der Quartalszahlen mit vor-/nachbörslich, Schlagzeilen und Kennzahlen (US-Aktien) – Gratis-Plan, 60 Abrufe je Minute" },
+  { id: "alphavantage", name: "Alpha Vantage", link: "https://www.alphavantage.co/support/#api-key", nutzt: "Kennzahlen und Kursziel der Analysten (US-Aktien) – Gratis-Plan, 25 Abrufe am Tag" },
+  { id: "twelvedata", name: "Twelve Data", link: "https://twelvedata.com/register", nutzt: "Kurs als zweite Quelle zum Vergleich (US-Aktien, ETFs) – Gratis-Plan, 800 Punkte am Tag, 8 je Minute" },
+  { id: "fmp", name: "Financial Modeling Prep", link: "https://site.financialmodelingprep.com/register", nutzt: "Umsatz, Gewinn und Schulden aus den Jahresberichten (US-Aktien, nicht alle im Gratis-Plan) – 250 Abrufe am Tag" },
 ];
 // Schluessel-Ampel (0.52, Vorgabe 16.11.: zwei Schluessel vertauscht, keine Meldung). Zwei Stufen:
 // 1. Format sofort beim Speichern (ohne Internet): erkennt Schluessel eines ANDEREN Dienstes am Anfang.
@@ -415,6 +415,7 @@ function schluesselSeite() {
       </ul>
     </section>
     <h2>Eigene Schlüssel</h2>
+    <p class="klein">So geht’s: auf „Gratis-Schlüssel holen“ tippen, beim Anbieter anmelden, Schlüssel kopieren und hier einfügen. Danach erscheint bei jeder passenden Position die Karte „🔑 Eigene Datendienste“. Du nutzt die Anbieter mit deinem eigenen Konto und auf eigene Verantwortung – es gelten deren Bedingungen und Grenzen.</p>
     ${DIENSTE.map((d) => {
       const ende = schluesselEnde(d.id);
       return `
@@ -777,12 +778,12 @@ const KI_SYSTEM_EN = "You are my personal stock and crypto analyst – as knowle
   "as detailed as needed. For follow-up questions refer to the conversation so far. The decision is mine; end with the sentence: “Not investment advice – the decision is yours.”";
 
 /** Anfrage-Koerper je Anbieter aus dem Gespraech bauen. */
-function kiKoerper(anbieter, modell, nachrichten) {
+function kiKoerper(anbieter, modell, nachrichten, system = kiSystem()) {
   const msgs = nachrichten.map((n) => ({ role: n.rolle === "ki" ? "assistant" : "user", content: n.text }));
-  if (anbieter === "anthropic") return { model: modell, max_tokens: 4096, system: kiSystem(), messages: msgs };
-  if (anbieter === "google") return { systemInstruction: { parts: [{ text: kiSystem() }] },
+  if (anbieter === "anthropic") return { model: modell, max_tokens: 4096, system: system, messages: msgs };
+  if (anbieter === "google") return { systemInstruction: { parts: [{ text: system }] },
     contents: msgs.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })) };
-  return { model: modell, messages: [{ role: "system", content: kiSystem() }, ...msgs] };
+  return { model: modell, messages: [{ role: "system", content: system }, ...msgs] };
 }
 function kiAntwortText(anbieter, j) {
   if (!j || j.status || j.error) return null;
@@ -885,7 +886,7 @@ function kiChatSeite() {
     <section class="karte">
       <div style="display:flex;justify-content:space-between;gap:8px;align-items:center">
         <b data-kein-tr style="min-width:0;overflow-wrap:anywhere">${esc(chat.titel)}</b>
-        <button class="knopf klein" data-los="ki-neu">＋ Neu</button></div>
+        <button class="knopf klein" data-los="ki-neu">+ Neu</button></div>
       <p class="klein" style="margin:4px 0 0" data-kein-tr>${esc(KI_ANBIETER[chat.anbieter]?.name || chat.anbieter)} · ${esc(chat.modell)}</p></section>
     ${chat.nachrichten.map((n) => n.rolle === "nutzer" ? (n.daten
       ? `<section class="karte ki-du"><details><summary class="klein">Deine Frage mit den gesendeten Daten anzeigen</summary><pre style="white-space:pre-wrap;font:13px/1.45 system-ui;margin:6px 0 0">${esc(n.text)}</pre></details></section>`
@@ -4423,6 +4424,7 @@ const WAS_NEU = {
            "🕯️ Chart mit Kerzen und Volumen, neue Wochenansicht 1W, 5J zeigt Jahre, 1J Monate. Preisskala links, Einstieg lässt sich wie SL und TP mit dem Finger ziehen.",
            "💱 Neu in den Einstellungen: „Währung der Rechner“ (EUR, USD, CAD, CHF, GBP, USDT) – damit starten alle Rechner. Bei „Beträge aus + Kurse“ verbirgt der Hebel-Chart auch die Kurse."],
   "0.112": ["🎯 Hyperliquid je Coin: Der Hebel-Rechner nimmt die Wartungsmarge des Coins (halbe Anfangsmarge beim höchsten Hebel) – BTC bis 40× (1,25 %), ETH 25× (2 %), SOL und XRP 20× (2,5 %), HYPE und viele andere 10× (5 %), Stand 13.12.2026. Bisher galten für alle 2,5 %. Mit Hinweis, wenn der Hebel über dem Erlaubten liegt.", "🕯️ Charts: Kerzen oder Linie frei wählbar – die Wahl gilt für alle Kurs-Charts und bleibt gemerkt. Die Linie gibt es jetzt in jedem Takt (15m, 1h, 4h, 1D), und auch 1J und 5J zeigen Kerzen (gebündelt zu Wochen bzw. 4 Wochen). Geladene Kurse frischen sich beim Anzeigen selbst auf (Intraday nach 2 Minuten, Tageskurse nach 15 Minuten) – mit „Stand hh:mm“ unter dem Chart.", "💵 Alarme wahlweise in Euro oder US-Dollar: Bei „Kurs unter/über“, Zone und Stufen-Alarm wählst du die Währung der Marken. Ein Dollar-Alarm wird am Dollar-Kurs geprüft (Euro-Kurs × EUR/USD vom letzten Aktualisieren) – angezeigt werden $, der Euro-Betrag und der Abstand in %. Gilt auch für die Benachrichtigung im Hintergrund.", "📅 Wochenend-Korrektur: Die Meldung „±x % seit dem letzten Schlusskurs“ kommt nur noch einmal je Handelstag – nicht mehr am Samstag und Sonntag erneut mit derselben Freitags-Bewegung.", "🖼️ Bild als Notiz: Ein Chart-Bild (z. B. mit eingezeichnetem Doppeltop, Einstieg, Take-Profit und Knock-out) über „Teilen“ → Depot-Kompass schicken und „Als Notiz speichern“ wählen – oder in einer Notiz „Bild anhängen“. Das Bild wird verkleinert gespeichert, kommt mit in die Sicherung und lässt sich wieder teilen. Order-Screenshots lassen sich wie bisher auslesen.", "📤 Dollar-Alarme lassen sich als Text teilen und einfügen („unter 54 $“)."],
+  "0.122": ["🔑 Eigene Datendienste: Mit einem kostenlosen Schlüssel von Finnhub, Twelve Data, Financial Modeling Prep oder Alpha Vantage holst du dir bei US-Werten zusätzliche Angaben – Quartalszahlen-Termin, Schlagzeilen, Kennzahlen, Umsatz, Gewinn und Schulden. Die Links zum Schlüssel stehen unter ⚙️ → API-Schlüssel. Geladen wird nur auf Knopfdruck, gesendet wird nur das Börsenkürzel.", "⏰ Vorbörslich oder nachbörslich: Mit einem Finnhub-Schlüssel steht beim Quartalszahlen-Termin statt „Uhrzeit offen“, ob die Zahlen vor oder nach dem Handel kommen – wenn der Dienst es weiß.", "🤖 KI zeichnet im Chart: Bei „📍 Mein Trade“ kann deine KI wichtige Kursmarken als gestrichelte Linien einzeichnen, mit kurzer Begründung. Mit + übernimmst du eine Marke als eigene Linie. Gesendet werden nur Kürzel und Kerzen – keine Stückzahl, keine Beträge. Nur wenn du die KI eingeschaltet hast."],
   "0.121": ["🛑 Gesamtrisiko in der Übersicht: Was verlierst du, wenn alle deine Stops greifen – in Euro und in % vom Depotwert. Dazu je Position, welche Hebelprodukte keinen Stop haben und wie viel Geld ganz ohne Stop im Depot liegt. Den Stop setzt du wie bisher bei „📍 Mein Trade“.", "📐 Linien und Muster im Chart: Unterstützung, Widerstand, Doppel-Top und Doppel-Boden zeichnet die App automatisch ein – bei „📍 Mein Trade“, im Hebel-Rechner und in Notizen. Mit einem Tipp auf „Linien & Muster“ blendest du sie aus. Nur aus den gezeigten Kerzen gerechnet, keine Prognose.", "💥 Liquidationszonen im Hebel-Rechner: Bei Perps zeigt eine Tabelle, bei welchem Kurs Long und Short je Hebel liquidiert werden. Auf Wunsch auch als Linien im Chart.", "🕯️ Kerzen 15m, 1h, 4h und 1D jetzt auch im Hebel-Rechner und in Notizen mit Chart.", "🎚️ Hebel bis 200× bei Bitunix: Der Regler im Hebel-Rechner geht bei Bitunix jetzt bis zum Höchsthebel des Coins – BTC und ETH bis 200×, SOL und XRP bis 100×. Gerechnet wird mit der Wartungsmarge des Coins, z. B. 0,3 % bei BTC."],
   "0.120": ["📊 Quartalszahlen mit „Haar in der Suppe“: Nach den Zahlen zeigt die Karte im Kalender sofort, was nicht gut war – Erwartung verfehlt, Umsatz oder Gewinn unter Vorjahr, negativer freier Cashflow, gesenkte Schätzungen. Darunter der Ausblick der Analysten für die nächsten Quartale und Geschäftsjahre.", "⏰ Warnung vor Quartalszahlen: Meldet ein Wert aus deinem Bestand in den nächsten 7 Tagen Zahlen, steht das oben auf der Übersicht. Hebelprodukte stehen zuerst – mit dem Abstand zum Knock-out."],
   "0.119": ["📷 Trade als Bild teilen: Das Bild zeigt jetzt Gewinn/Verlust in %, Ø Einstand und Break-even mit Währung, Preisachse, Datum am Kauf- und Verkaufspfeil, die letzten Käufe und Verkäufe mit Kurs, Hoch und Tief, Zeitraum, Kerzenart, Stand und Quelle. Stückzahlen und Beträge stehen nicht drin, und „Beträge aus“ gilt auch im Bild.", "🐞 Fehlerprotokoll: Beim Einschalten eines Alarms erscheint kein Fehler mehr, solange Android noch nach der Erlaubnis fragt. Auch beim Einlesen von Screenshots steht kein falscher Fehler (DK-99) mehr im Protokoll. Hinweise wie „Die PINs sind nicht gleich“ zählen nicht mehr als technischer Fehler."],
@@ -4469,6 +4471,7 @@ const versionZahl = (v) => String(v).split(".").map((x) => +x || 0).reduce((a, x
 // 0.113 (Wunsch Team 13.12.2026): nur die großen Punkte der AKTUELLEN Version, alle Details auf der Webseite.
 // Kurzfassung je Version in WAS_NEU_KURZ (ohne Eintrag: die Punkte aus WAS_NEU). Ältere Versionen werden nicht mehr gestapelt.
 const WAS_NEU_KURZ = {
+  "0.122": ["🔑 Eigene Datendienste: vier kostenlose Schlüssel jetzt nutzbar", "⏰ Quartalszahlen: vor- oder nachbörslich (mit Finnhub)", "🤖 KI zeichnet Kursmarken in deinen Trade-Chart"],
   "0.121": ["🛑 Gesamtrisiko: was weg ist, wenn alle Stops greifen", "📐 Unterstützung, Widerstand, Doppel-Top und Doppel-Boden automatisch im Chart", "💥 Liquidationszonen je Hebel im Rechner", "🎚️ Hebel bis 200× bei Bitunix"],
   "0.120": ["📊 Quartalszahlen: „Haar in der Suppe“ und Ausblick der Analysten auf einen Blick", "⏰ Warnung, wenn ein Wert im Bestand bald Zahlen meldet – Hebelprodukte zuerst"],
   "0.119": ["📷 Trade als Bild: mit Gewinn/Verlust in %, Preisachse, Kaufdaten, Stand und Quelle", "🐞 Kein falscher Fehlercode mehr beim Einschalten von Alarmen"],
@@ -4868,7 +4871,7 @@ function sparplanKarte() {
         <button class="knopf klein" data-spar-weg="${esc(p.id)}" aria-label="Sparplan löschen">🗑️</button>
       </div>`).join("")}
       ${!plaene.length ? `<p class="klein" style="margin:8px">Noch kein Sparplan. Die App merkt jede Ausführung als Vorschlag vor – gebucht wird erst, wenn du bestätigst.</p>` : ""}
-      ${namen.length ? `<details style="padding:0 12px 12px"><summary>＋ Sparplan anlegen</summary>
+      ${namen.length ? `<details style="padding:0 12px 12px"><summary>+ Sparplan anlegen</summary>
         <form class="formular" id="sparplan-form" style="margin-top:8px">
           <label>Wertpapier<select name="instrument">${namen.map(([id, i]) => `<option value="${esc(id)}">${esc(i.name || id)}</option>`).join("")}</select></label>
           <div class="zwei"><label>Sparrate €<input name="betrag" inputmode="decimal" required placeholder="z. B. 25"></label>
@@ -5084,7 +5087,7 @@ async function derivatAktualisieren(i) {
     const c = (await kursHolen(d.basisTicker, "termine"))?.quoteSummary?.result?.[0]?.calendarEvents?.earnings;
     if (c) {
       const tage = (c.earningsDate || []).filter((x) => x?.raw).map((x) => [new Date(x.raw * 1000).toISOString().slice(0, 10), x.raw]);
-      d.basisTermine = { earnings: tage.map((x) => x[0]), earningsZeit: Object.fromEntries(tage), earningsGeschaetzt: !!c.isEarningsDateEstimate, stand: heute() };
+      d.basisTermine = { earnings: tage.map((x) => x[0]), earningsZeit: Object.fromEntries(tage), earningsGeschaetzt: !!c.isEarningsDateEstimate, wann: d.basisTermine?.wann, stand: heute() };
     }
   }
   const j = await basisHeute(d.basisTicker), r = j?.chart?.result?.[0], m = r?.meta;
@@ -5570,6 +5573,7 @@ function tradeSvg(x, id, bild = false) {
     ${linien.map((l) => `<line x1="0" x2="${PW}" y1="${y(l.v)}" y2="${y(l.v)}" stroke="${l.f}" stroke-width="1.3" ${l.strich ? 'stroke-dasharray="4 3"' : ""}/>`).join("")}
     ${verlauf}
     ${chartZonenAn() && n > 1 ? kerzenMarkenSvg(kerzenMarken(pk, jetzt), { x: xi, y, x0: 0, x1: PW, lo, hi: lo + sp, kurs: z, fs: bild ? 8.5 : 8 }) : ""}
+    ${n > 1 ? kiLinienSvg(kiLinienFuer(D.instrumente[id], x), { y, x1: PW, lo, hi: lo + sp, kurs: z, fs: bild ? 8.5 : 8 }) : ""}
     ${marken.filter((m) => m.v > 0).map((m) => { const cx = +(n > 1 ? xTag(m.tag) : PW / 2), cy = +y(m.v);
       return m.kauf ? `<path class="trademarke-kauf" d="M${cx - 5},${cy + 8} L${cx + 5},${cy + 8} L${cx},${cy} Z" fill="var(--plus)" stroke="var(--grund, #000)" stroke-width=".7"/>` : `<path class="trademarke-verkauf" d="M${cx - 5},${cy - 8} L${cx + 5},${cy - 8} L${cx},${cy} Z" fill="var(--minus)" stroke="var(--grund, #000)" stroke-width=".7"/>`; }).join("")}
     ${bild && !zu ? tradeStufen(lo0, hi0).map((v) => `<text class="preisachse" x="2" y="${(+y(v) - 2).toFixed(1)}" font-size="8.5" fill="var(--leise)" stroke="var(--grund)" stroke-width="2" paint-order="stroke">${tradeKursText(v, "", true)}</text>`).join("") : ""}
@@ -5749,6 +5753,7 @@ function tradeChartKarte(p, i, id) {
         ${plan.length ? `<button class="knopf" type="button" data-trade-text="${esc(id)}">📤 Plan teilen</button>` : ""}
       </div>
       ${q.basis ? `<p class="klein" style="margin:6px 0 0">Linien und Alarme beziehen sich auf den Basiswert – der Hintergrund prüft ihn über seinen Kurs, umgerechnet in Euro. Zertifikatswert rechnerisch, ohne Aufgeld und Finanzierungskosten.</p>` : ""}
+      ${svg ? kiChartKarte(i, x, id, kz) : ""}
       <p class="klein" style="margin:4px 0 0">Nur deine eigenen Marken, keine Prognose, keine Anlageberatung.</p>
     </section>`;
 }

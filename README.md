@@ -111,11 +111,15 @@ und **alles wird auf dem Handy gerechnet**. Kein Server, kein Konto, keine Werbu
 | **Google (Gemini)** | KI-Chat | ja, mit **kostenlosem Kontingent** |
 | **Anthropic (Claude)** | KI-Chat für genauere Analysen | ja, Abrechnung nach Verbrauch |
 | **OpenAI (ChatGPT)** | KI-Chat | ja, Abrechnung nach Verbrauch |
+| **Finnhub** | Quartalszahlen-Termin mit vor-/nachbörslich, Schlagzeilen, Kennzahlen (US-Aktien) | ja, kostenlos: [Schlüssel holen](https://finnhub.io/register) |
+| **Twelve Data** | Kurs als zweite Quelle (US-Aktien, ETFs) | ja, kostenlos: [Schlüssel holen](https://twelvedata.com/register) |
+| **Financial Modeling Prep** | Umsatz, Gewinn, Schulden (US-Aktien, nicht alle gratis) | ja, kostenlos: [Schlüssel holen](https://site.financialmodelingprep.com/register) |
+| **Alpha Vantage** | Kennzahlen, Kursziel der Analysten (US-Aktien) | ja, kostenlos: [Schlüssel holen](https://www.alphavantage.co/support/#api-key) |
 
 Alle Abrufe laufen nur auf Knopfdruck und nur, wenn Internet in der App erlaubt ist.
 Unter **⚙️ → API-Schlüssel** steht neben jedem Dienst ein direkter Link zur Seite, auf der du in wenigen
-Klicks einen Schlüssel erstellst (OpenRouter und Google kostenlos, Claude und ChatGPT nach Verbrauch; ein Claude- oder ChatGPT-Abo lässt sich nicht verbinden). Für Finnhub, Alpha Vantage, Twelve Data und Financial
-Modeling Prep lassen sich dort schon Schlüssel hinterlegen; genutzt werden sie in einer späteren Version.
+Klicks einen Schlüssel erstellst (OpenRouter und Google kostenlos, Claude und ChatGPT nach Verbrauch; ein Claude- oder ChatGPT-Abo lässt sich nicht verbinden). Mit einem Schlüssel von Finnhub, Alpha Vantage, Twelve Data
+oder Financial Modeling Prep erscheint bei passenden Positionen die Karte „Eigene Datendienste“. Du nutzt die Anbieter mit deinem eigenen Konto; es gelten deren Bedingungen und Grenzen.
 Die Schlüssel liegen verschlüsselt auf dem Handy und gehen nur an den jeweiligen Dienst.
 
 ## Ausprobieren ohne eigenen Broker
@@ -292,11 +296,15 @@ calculated on your phone**. No server, no account, no ads.
 | **Google (Gemini)** | AI chat | yes, with a **free quota** |
 | **Anthropic (Claude)** | AI chat for more detailed analyses | yes, billed by usage |
 | **OpenAI (ChatGPT)** | AI chat | yes, billed by usage |
+| **Finnhub** | earnings date with before/after market, headlines, key figures (US stocks) | yes, free: [get a key](https://finnhub.io/register) |
+| **Twelve Data** | price as a second source (US stocks, ETFs) | yes, free: [get a key](https://twelvedata.com/register) |
+| **Financial Modeling Prep** | revenue, profit, debt (US stocks, not all free) | yes, free: [get a key](https://site.financialmodelingprep.com/register) |
+| **Alpha Vantage** | key figures, analysts’ price target (US stocks) | yes, free: [get a key](https://www.alphavantage.co/support/#api-key) |
 
 All requests are made only at the push of a button and only if internet is allowed in the app.
 Under **⚙️ → API keys** every service has a direct link to the page where you can create a key in a few clicks
-(OpenRouter and Google free, Claude and ChatGPT billed by usage; a Claude or ChatGPT subscription cannot be connected). Keys for Finnhub, Alpha Vantage, Twelve Data and Financial Modeling Prep can already be
-stored there; they will be used in a later version. Keys are stored encrypted on the phone and only sent to their service.
+(OpenRouter and Google free, Claude and ChatGPT billed by usage; a Claude or ChatGPT subscription cannot be connected). With a key from Finnhub, Alpha Vantage, Twelve Data or Financial Modeling Prep,
+matching holdings show the card “Your own data services”. You use the providers with your own account; their terms and limits apply. Keys are stored encrypted on the phone and only sent to their service.
 
 ## Try it without your own broker
 

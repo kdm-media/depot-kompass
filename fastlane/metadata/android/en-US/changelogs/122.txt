@@ -1,0 +1,5 @@
+Your own data services, AI draws in the chart
+- 🔑 Four free keys now usable: Finnhub, Twelve Data, FMP, Alpha Vantage – dates, headlines, key figures, balance sheet (US stocks).
+- ⏰ Earnings before or after the market, with a Finnhub key.
+- 🤖 AI draws price levels into your trade chart. Only ticker and candles are sent.
+Only when you tap. Not investment advice.

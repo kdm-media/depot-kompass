@@ -1156,6 +1156,27 @@ public class MainActivity extends Activity {
             return s == null ? "" : s.length() > 4 ? s.substring(s.length() - 4) : "****";
         }
 
+        /** 0.122: eigene Datendienste (nur lesen, feste Adressen in DatenApi). Der Schluessel wird erst hier eingesetzt. Nur auf Knopfdruck. */
+        @JavascriptInterface
+        public void datenAbruf(final String dienst, final String art, final String sym, final String id) {
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    String antwort;
+                    try {
+                        if (netzAus()) throw new Exception("Internet ist in der App ausgeschaltet");
+                        if (dienst == null || !dienst.matches("finnhub|twelvedata|fmp|alphavantage")) throw new Exception("unbekannter Dienst");
+                        antwort = DatenApi.abrufen(dienst, art, sym, schluessel(dienst));
+                    } catch (java.io.IOException e) {
+                        antwort = "{\"error\":{\"message\":\"keine Verbindung\"}}";      // Text koennte die Adresse enthalten
+                    } catch (Exception e) {
+                        antwort = "{\"error\":{\"message\":\"" + String.valueOf(e.getMessage()).replaceAll("[^\\w .:-]", "") + "\"}}";
+                    }
+                    antworten(id, antwort);
+                }
+            }).start();
+        }
+
         /** Schluessel pruefen (ab 0.52): ein kleiner, fest eingebauter Lese-Abruf je Dienst - nur auf Knopfdruck bzw.
          *  nach dem Speichern, nur wenn Internet erlaubt ist. Antwort: {"status":HTTP-Code,"text":"Anfang der Antwort"}.
          *  Der Schluessel wird hier eingesetzt und erreicht nie die Oberflaeche. */

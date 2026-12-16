@@ -452,6 +452,50 @@ def broker_abruf(broker: str) -> str:
     return json.dumps({"broker": broker, "teile": t})
 
 
+DATEN_SYM = re.compile(r"[A-Z0-9]{1,10}([.-][A-Z]{1,2})?")
+
+
+class _KeineUmleitung(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):
+        return None
+
+
+def daten_abruf(dienst: str, art: str, sym: str) -> str:
+    """0.122 wie DatenApi.java: eigene Datendienste, NUR LESEN. Feste Adressen, den Schluessel setzt erst der Server ein."""
+    import datetime
+    def fehler(msg): return json.dumps({"error": {"message": msg}})
+    if netz_aus():
+        return fehler("Internet ist in der App ausgeschaltet")
+    if not DATEN_SYM.fullmatch(sym or ""):
+        return fehler("ungueltiges Kuerzel")
+    tag = lambda n: (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=n)).strftime("%Y-%m-%d")
+    fh, fm = "https://finnhub.io/api/v1/", "https://financialmodelingprep.com/stable/"
+    ziele = {("finnhub", "termine"): {"termine": f"{fh}calendar/earnings?from={tag(-30)}&to={tag(120)}&symbol={sym}&token="},
+             ("finnhub", "news"): {"news": f"{fh}company-news?symbol={sym}&from={tag(-7)}&to={tag(0)}&token="},
+             ("finnhub", "kennzahlen"): {"kennzahlen": f"{fh}stock/metric?symbol={sym}&metric=all&token="},
+             ("twelvedata", "kurs"): {"kurs": f"https://api.twelvedata.com/quote?symbol={sym}&apikey="},
+             ("fmp", "bilanz"): {"guv": f"{fm}income-statement?symbol={sym}&limit=4&apikey=", "bilanz": f"{fm}balance-sheet-statement?symbol={sym}&limit=1&apikey="},
+             ("alphavantage", "kennzahlen"): {"kennzahlen": f"https://www.alphavantage.co/query?function=OVERVIEW&symbol={sym}&apikey="}}.get((dienst, art))
+    if not ziele:
+        return fehler("unbekannter Dienst")
+    key = ((api_schluessel() if schluessel_holen() else {}).get(dienst) or "").strip()
+    if not key:
+        return fehler("kein Schluessel")
+    oeffner, teile = urllib.request.build_opener(_KeineUmleitung), {}
+    try:
+        for name, u in ziele.items():
+            r = urllib.request.Request(u + urllib.parse.quote(key, safe=""), headers={"Accept": "application/json", "User-Agent": "Depot-Kompass"})
+            try:
+                with oeffner.open(r, timeout=25) as a:
+                    st, roh = a.status, a.read(2_000_000)
+            except urllib.error.HTTPError as e:
+                st, roh = e.code, e.read(100_000)
+            teile[name] = {"status": st, "roh": roh.decode("utf-8", "replace").replace(key, "***")}
+    except Exception as e:
+        return fehler(re.sub(r"[^\w .:-]", "", type(e).__name__))
+    return json.dumps({"dienst": dienst, "teile": teile})
+
+
 def ki_anfrage(anbieter: str, modell: str, koerper: str) -> str:
     """Wie MainActivity.kiAnfrage - Schluessel setzt erst der Server ein."""
     def fehler(msg): return json.dumps({"error": {"message": msg}})
@@ -781,7 +825,7 @@ class Anfrage(BaseHTTPRequestHandler):
         try:
             if pfad.startswith("/api/netz/"):
                 art = pfad[len("/api/netz/"):]
-                antwort = broker_abruf(str(a[0])) if art == "brokerAbruf" else ki_anfrage(*a) if art == "kiAnfrage" else ki_anfrage("openrouter", "", a[0]) if art == "ki" else netz_abruf(art, a)
+                antwort = broker_abruf(str(a[0])) if art == "brokerAbruf" else daten_abruf(*map(str, a[:3])) if art == "datenAbruf" else ki_anfrage(*a) if art == "kiAnfrage" else ki_anfrage("openrouter", "", a[0]) if art == "ki" else netz_abruf(art, a)
                 return self.senden(200, antwort.encode())
             if pfad.startswith("/api/"):
                 r = bruecke(name, a)

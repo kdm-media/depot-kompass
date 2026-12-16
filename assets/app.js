@@ -458,12 +458,14 @@ function deZeit(sek) {
 /** 0.105: vorbörslich / nachbörslich / während der Börsenzeit + Call-Uhrzeit. Ohne Uhrzeit von Yahoo: „Uhrzeit offen“. */
 function earningsZeitText(t, tag) {
   const sek = t?.earningsZeit?.[tag], call = t?.callZeit?.[tag], teile = [];
+  // 0.122: Yahoo nennt keine Uhrzeit, aber der eigene Finnhub-Schlüssel kennt vor-/nachbörslich
+  const offen = { bmo: "vorbörslich", amc: "nachbörslich", dmh: "während der Börsenzeit" }[t?.wann?.[tag]] || "Uhrzeit offen";
   if (sek) {
     const [h, m] = new Intl.DateTimeFormat("en-GB", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(sek * 1000)).split(":").map(Number);
     const min = h * 60 + m;
-    if (min === 0) teile.push("Uhrzeit offen");
+    if (min === 0) teile.push(offen);
     else teile.push(min < 570 ? "vorbörslich" : min >= 960 ? "nachbörslich" : "während der Börsenzeit", "ca. " + deZeit(sek));
-  } else teile.push("Uhrzeit offen");
+  } else teile.push(offen);
   if (call) teile.push("Call " + deZeit(call));
   if (t?.earningsGeschaetzt) teile.push("Termin geschätzt");
   return teile.join(" · ");
@@ -1839,6 +1841,7 @@ function detailSeite(id) {
     ${p && typeof derivatKarte === "function" ? derivatKarte(p, i) : ""}
     ${quartalsTabelle(i)}
     ${analystenKarte(i)}
+    ${typeof datenKarte === "function" ? datenKarte(id, i) : ""}
     ${typeof chartMarkenKarte === "function" ? chartMarkenKarte(i) : ""}
     ${typeof kryptoMarktKarte === "function" ? kryptoMarktKarte(id, i) : ""}
     ${typeof optionsMarktKarte === "function" ? optionsMarktKarte(id, i) : ""}
@@ -4180,7 +4183,8 @@ async function zusatzdaten(ticker, instrumente) {
       // Vergangene Earnings-Termine aufheben (Yahoo nennt nur den naechsten) - damit sie im Kalender bleiben und man die Auswertung sieht
       const alt = [...(i.termine?.earnings || []), ...(i.termine?.earningsGewesen || [])].filter((d) => d < heute());
       termine.earningsGewesen = [...new Set([...alt, ...termine.earnings.filter((d) => d < heute())])].sort().slice(-12);
-      i.termine = termine;
+      termine.wann = i.termine?.wann;   // 0.122: Angabe aus Finnhub behalten
+      i.termine = { ...termine };
     }
   }
 }

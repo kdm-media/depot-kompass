@@ -1,0 +1,5 @@
+Eigene Datendienste, KI zeichnet im Chart
+- 🔑 Vier kostenlose Schlüssel jetzt nutzbar: Finnhub, Twelve Data, FMP, Alpha Vantage – Termine, Schlagzeilen, Kennzahlen, Bilanz (US-Werte).
+- ⏰ Quartalszahlen: vor- oder nachbörslich, mit Finnhub-Schlüssel.
+- 🤖 KI zeichnet Kursmarken in deinen Trade-Chart. Gesendet werden nur Kürzel und Kerzen.
+Alles nur auf Knopfdruck. Keine Anlageberatung.

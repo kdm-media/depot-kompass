@@ -1663,6 +1663,68 @@ async function neu0103Test() {
 
 // 0.115 (Wunsch 13.12.2026): realisierte Verluste in der Kachel „Realisiert“ + Max. Drawdown unter dem Wertverlauf.
 // Sollwerte Drawdown: Python/Decimal (Testreihe erfunden, nur Rechenprüfung): ddP 0,2 · ddE 220. Verluste: aus den Testdateien unabhängig nachgerechnet.
+// 0.122: eigene Datendienste (Antwortformen: Alpha Vantage/Twelve Data echt geprüft, Finnhub/FMP nach Doku) und KI-Linien.
+// Sollwerte (Python): 190/200−1 = −5,0 % · 190/160−1 = +18,75 % · 110/100−1 = +10,0 % · 0,253·100 = 25,3 %
+async function neu0122Test() {
+  const f = [], pruefe = (ok, t) => { if (!ok) f.push(t); }, warte = (ms) => new Promise((r) => setTimeout(r, ms)), teil = (n, o, s = 200) => ({ teile: { [n]: { status: s, roh: typeof o === "string" ? o : JSON.stringify(o) } } });
+  localStorage.clear(); S = leererGesamtstand(); S.einstellungen.einfuehrung = 99; oeffnen("d1"); ui.einfuehrung = null; ui.verdeckt = false;
+  const plus = (n) => new Date(Date.parse(heute()) + n * 864e5).toISOString().slice(0, 10), T1 = plus(5);
+  D.instrumente = { A: { name: "Test Alpha", art: "Aktie", ticker: "TALF", waehrung: "USD", kurs: 100, termine: { earnings: [T1], earningsZeit: {}, stand: heute() } }, B: { name: "Test Klasse", art: "Aktie", ticker: "TKL-B", kurs: 10 },
+    E: { name: "Test Europa", art: "Aktie", ticker: "TEUR.DE", kurs: 10 }, K: { name: "Test Coin", art: "Krypto", ticker: "BTC-USD", kurs: 10 } };
+  D.buchungen = ["A", "B", "E", "K"].map((i, n) => ({ nr: n + 1, typ: "kauf", datum: "2026-08-03", instrument: i, konto: "K", stueck: 10, kurs: 90, gebuehr: 0 }));
+  window.__schluessel = {}; pruefe(datenKarte("A", D.instrumente.A) === "", "Karte ohne Schlüssel sichtbar");
+  window.__schluessel = { finnhub: "x", twelvedata: "x", fmp: "x", alphavantage: "x", openrouter: "x" };
+  if (!schluesselEnde("finnhub")) return ["Attrappe: Schlüssel fehlen"];
+  pruefe(datenSymbol(D.instrumente.B) === "TKL.B" && datenSymbol(D.instrumente.B, "fmp") === "TKL-B" && datenSymbol(D.instrumente.E) === null && datenSymbol(D.instrumente.K) === null, "Kürzel: " + [datenSymbol(D.instrumente.B), datenSymbol(D.instrumente.B, "fmp"), datenSymbol(D.instrumente.E)]);
+  pruefe(/kein US-Kürzel/.test(datenKarte("E", D.instrumente.E)) && datenKarte("K", D.instrumente.K) === "", "Karte Europa/Krypto");
+  // Antworten lesen
+  const zeile = (e, n) => e.zeilen?.find((z) => z[0] === n)?.[1];
+  const k = datenLesen("twelvedata", "kurs", teil("kurs", { symbol: "TALF", currency: "USD", datetime: "2026-12-15", close: "190", percent_change: "1.234", fifty_two_week: { low: "160", high: "200" } }));
+  pruefe(/190/.test(zeile(k, "Kurs")) && /[−-]5[,.]0/.test(zeile(k, "52-Wochen-Hoch")) && /18[,.]75/.test(zeile(k, "52-Wochen-Tief")), "Kurs: " + JSON.stringify(k));
+  const av = datenLesen("alphavantage", "kennzahlen", teil("kennzahlen", { Currency: "USD", PERatio: "21.5", ProfitMargin: "0.253", Beta: "None", AnalystTargetPrice: "-" }));
+  pruefe(/21[,.]5/.test(zeile(av, "KGV")) && /25[,.]3/.test(zeile(av, "Nettomarge")) && !zeile(av, "Beta") && !zeile(av, "Kursziel der Analysten"), "Alpha Vantage: " + JSON.stringify(av));
+  const fm = datenLesen("fmp", "bilanz", { teile: { guv: { status: 200, roh: JSON.stringify([{ date: "2024-12-31", revenue: 100e9, netIncome: 10e9 }, { date: "2025-12-31", revenue: 110e9, netIncome: -2e9, reportedCurrency: "USD" }]) }, bilanz: { status: 402, roh: "Premium" } } });
+  pruefe(fm.zeilen?.[0][0].includes(datum("2025-12-31")) && /110.*10[,.]0/.test(fm.zeilen[0][1]) && !zeile(fm, "Schulden"), "FMP: " + JSON.stringify(fm));
+  for (const [x, muster] of [[teil("a", { error: "Invalid API key" }, 401), /ungültig/], [teil("a", { code: 429, status: "error", message: "run out of API credits" }), /Kontingent/], [teil("a", { Information: "standard API rate limit is 25 requests per day" }), /Kontingent/], [teil("a", "Premium Query Parameter", 402), /Gratis-Plan/],
+    [teil("a", { code: 401, status: "error", message: "apikey parameter is incorrect" }), /ungültig/], [teil("a", "<html>", 200), /nicht lesbar/], [null, /Internetverbindung/], [{ error: { message: "Internet ist in der App ausgeschaltet" } }, /ausgeschaltet/], [teil("kennzahlen", {}), /liefert zu diesem Wert nichts/]])
+    pruefe(muster.test(datenLesen("alphavantage", "kennzahlen", x).fehler || ""), "Fehlertext " + muster + ": " + JSON.stringify(datenLesen("alphavantage", "kennzahlen", x)));
+  // Knopf -> Abruf -> Anzeige, Finnhub füllt die Uhrzeit
+  window.__daten = { "finnhub:termine": teil("termine", { earningsCalendar: [{ date: T1, hour: "amc", epsEstimate: 1.5, revenueEstimate: 2.5e9 }, { date: "kaputt" }] }), "finnhub:news": teil("news", [{ headline: "<b>Böse</b>", url: "https://example.com/a", source: "Q", datetime: 1765800000 }, { headline: "x", url: "javascript:alert(1)" }]) };
+  pruefe(earningsZeitText(D.instrumente.A.termine, T1) === "Uhrzeit offen", "vorher Uhrzeit offen"); window.__aufrufe = [];
+  ui.detail = "A"; zeichnen(); document.querySelector('[data-daten-holen="finnhub|termine"]')?.click(); await warte(400); document.querySelector('[data-daten-holen="finnhub|news"]')?.click(); await warte(400);
+  pruefe(window.__aufrufe.includes("datenAbruf:finnhub:termine:TALF") && earningsZeitText(D.instrumente.A.termine, T1) === "nachbörslich", "Finnhub-Uhrzeit: " + earningsZeitText(D.instrumente.A.termine, T1) + " " + window.__aufrufe.filter((x) => /daten/.test(x)));
+  const karte = document.querySelector("#daten-karte"); pruefe(karte && /nachbörslich|after the market/.test(karte.textContent) && karte.querySelectorAll("a").length === 1 && !karte.querySelector("a b"), "Karte: " + karte?.textContent.slice(0, 300));
+  // KI-Linien: prüfen, zeichnen, übernehmen, entfernen
+  const pk = Array.from({ length: 130 }, (_, n) => { const c = 100 + 10 * Math.sin(n / 8); return [new Date(Date.parse(heute()) - (130 - n) * 864e5).toISOString().slice(0, 10), c, c - 0.5, c + 1, c - 1, 10, 0]; });
+  const x0 = { pk, jetzt: 100, q: { ticker: "TALF", einheit: "USD", f: 1 } };
+  const gut = JSON.stringify({ linien: [{ art: "unterstuetzung", kurs: 109, grund: "<img src=x>" + "a".repeat(300) }, { art: "widerstand", kurs: 91 }, { art: "marke", kurs: 100 }, { art: "marke", kurs: 5000 }, { art: "marke", kurs: "95" }, { art: "marke", kurs: 109.01 }], fazit: "Seitwärts" });
+  const kl = kiLinienLesen("Klar:\n```json\n" + gut + "\n```", x0);
+  pruefe(kl?.linien.map((l) => l.art + l.kurs).join() === "widerstand109,marke100,unterstuetzung91" && kl.linien[0].grund.length === 140, "KI-Prüfung: " + JSON.stringify(kl?.linien.map((l) => l.art + l.kurs)));
+  pruefe(kiLinienLesen("leider nein", x0) === null && kiLinienLesen('{"linien":[]}', x0) === null, "KI ohne Marken");
+  const text = kiChartText({ name: "Geheim GmbH" }, x0); pruefe(text.split("\n").filter((z) => /^\d{4}-/.test(z)).length === 120 && !/Geheim|Stück/.test(text), "KI-Text");
+  S.einstellungen.ki = false; pruefe(kiChartKarte(D.instrumente.A, x0, "A", String) === "", "KI-Knopf trotz KI aus");
+  S.einstellungen.ki = true; if (!EIN().ki) f.push("KI-Schalter heißt anders");
+  D.instrumente.A.kiLinien = { ...kl, ticker: "TALF", einheit: "USD", modell: "test/modell", stand: new Date().toISOString() };
+  const svg = document.createElement("div"); svg.innerHTML = `<svg>${kiLinienSvg(kiLinienFuer(D.instrumente.A, x0), { y: (v) => 200 - v, x1: 300, lo: 95, hi: 115, kurs: String })}</svg>`;
+  pruefe(svg.querySelectorAll(".ki-linie").length === 2, "KI-Linien im Bild: " + svg.querySelectorAll(".ki-linie").length); pruefe(kiLinienFuer(D.instrumente.A, { q: { ticker: "X", einheit: "USD" } }) === null, "KI-Linien bei falschem Wert");
+  const kb = document.createElement("div"); kb.innerHTML = kiChartKarte(D.instrumente.A, x0, "A", String); pruefe(kb.querySelectorAll("[data-ki-linie]").length === 3 && !kb.querySelector("img"), "KI-Tabelle");
+  document.body.append(kb); kb.querySelector("[data-ki-linie]").click(); pruefe(ui.tradeTipp?.id === "A" && ui.tradeTipp.kurs === 109, "übernehmen: " + JSON.stringify(ui.tradeTipp)); kb.querySelector("[data-ki-chart-weg]").click(); pruefe(!D.instrumente.A.kiLinien, "entfernen"); kb.remove(); ui.tradeTipp = null;
+  // ganzer Ablauf über die Brücke
+  const a = kiAnbieter(); kiEinst().kiModellJe[a] = "test/modell";
+  if (kiModell(a)) { const q = tradeQuelle(D.instrumente.A), z = tradeZeitraum("A", "2026-08-03"); ui.tradeVerlauf = { [tradeSchluessel(q.ticker, z, "1d")]: pk }; ui.tradeStand = { [tradeSchluessel(q.ticker, z, "1d")]: Date.now() };
+    const xe = tradeDaten(positionen().liste.find((p) => p.id === "A"), D.instrumente.A, "A"), mitte = rund(xe.pk.at(-1)[1], 2);
+    window.__kiAntwort = { choices: [{ message: { content: JSON.stringify({ linien: [{ art: "marke", kurs: mitte, grund: "Mitte" }], fazit: "ok" }) } }], content: [{ type: "text", text: JSON.stringify({ linien: [{ art: "marke", kurs: mitte }] }) }] };
+    await kiChartZeichnen("A"); pruefe(D.instrumente.A.kiLinien?.linien.length === 1 && document.querySelector("#inhalt .ki-linie") && !/"90"|;90;|Stück: /.test(window.__kiKoerper || ""), "KI-Ablauf: " + JSON.stringify(D.instrumente.A.kiLinien || null)); }
+  else f.push("KI-Modell im Test nicht gesetzt");
+  ui.verdeckt = false;
+  if (typeof trKern === "function") { const sammeln = (h) => { const b = document.createElement("div"); b.innerHTML = h; const w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT), aus = []; while (w.nextNode()) { const n = w.currentNode, t = n.textContent.trim(); if (/[A-Za-zÄÖÜäöü]{3}/.test(t) && !n.parentElement.closest("[data-kein-tr]")) aus.push(t); } return aus; };
+    const st = { stand: new Date().toISOString() }, texte = [k, av, fm, ...Object.values(D.instrumente.A.dienste || {})].flatMap((e) => sammeln(datenErgebnis({ ...st, ...e }))).concat(sammeln(datenKarte("A", D.instrumente.A)), sammeln(datenKarte("E", D.instrumente.E)), sammeln(kiChartKarte(D.instrumente.A, x0, "A", () => "1")), sammeln(schluesselSeite()),
+      ["Keine Antwort – bitte Internetverbindung prüfen.", "Das Gratis-Kontingent ist aufgebraucht – bitte später noch einmal.", "Dieser Wert oder diese Abfrage ist im Gratis-Plan des Dienstes nicht enthalten.", "Kurse sind ausgeblendet.", "vorbörslich", "während der Börsenzeit", ...(WAS_NEU["0.122"] || ["WAS_NEU fehlt"]), ...(WAS_NEU_KURZ["0.122"] || ["KURZ fehlt"])]);
+    for (const t of new Set(texte)) if (!/^(· )?[\d.,:\s·]*$/.test(t) && !DIENSTE_NAMEN_TEST.test(t) && trKern(t, "en") == null) f.push("Englisch fehlt: " + t.slice(0, 120)); }
+  ui.detail = null; ui.tradeVerlauf = {}; ui.tradeStand = {}; window.__daten = null; window.__kiAntwort = null;
+  return f;
+}
+const DIENSTE_NAMEN_TEST = /^(OpenRouter|Claude|ChatGPT|Google|Gemini|Finnhub|Alpha Vantage|Twelve Data|Financial Modeling Prep|FMP|Beta|EV\/EBITDA|Bitpanda|Kraken|Hyperliquid|Bitunix|Anthropic|OpenAI|USD|·.*)\b.*$/;
 // 0.121: Gesamtrisiko, automatische Linien, Doppel-Top/-Boden, Liquidationszonen, Kerzen-Leiste im Hebel-Rechner und in Notizen.
 // Sollwerte (Python/Decimal): 1200−10·110·0,99 = 111 · 250−100·1,5·0,99 = 101,5 · zusammen 212,5 = 13,955 % von 1522,75 · gegen Einstand 89−51,5 = 37,5
 // Liquidation BTC 50.000, 10×, 1,25 % + 0,045 %: Long 45.613,19 · Short 54.274,64
@@ -3569,6 +3631,9 @@ async function seitePruefen(q) {
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "screenshot") {
       const f = await screenshotTest();
+      text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
+    } else if (q.get("modus") === "neu0122") {
+      const f = await neu0122Test();
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "neu0121") {
       const f = await neu0121Test();
