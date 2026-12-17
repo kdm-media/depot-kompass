@@ -177,6 +177,7 @@ function watchFormular() {
         <label>WKN, ISIN oder Ticker<input name="kennung" value="${esc(w.kennung || "")}" placeholder="z. B. 723610, DE0007236101, SIE.DE, BTC" autocapitalize="characters"></label>
         <label>Art<select name="art">${WATCH_ARTEN.map((a) => `<option ${w.art === a ? "selected" : ""}>${a}</option>`).join("")}</select></label>
       </div>
+      <div id="watch-vorschlag"></div>
       <p class="klein" style="margin:0">🔔 Alarme (Marken, Zonen, Bewegung in %) für diesen Wert stellst du unten unter „Alarme“ oder in der Watchlist im Reiter „🔔 Alarme“ ein.</p>
       <div class="zwei">
         <label>Kurs € (leer = automatisch)<input name="kurs" inputmode="decimal" value="${w.kursHand ? z(w.kurs) : ""}" placeholder="${w.kurs != null && !w.kursHand ? fZahl.format(w.kurs) : ""}"></label>
@@ -304,7 +305,7 @@ function notizFormular() {
   return `
     <h2><button class="knopf klein" data-los="zurueck">‹ Zurück</button><span>${ui.notiz.id ? "Notiz" : "Neue Notiz"}</span></h2>
     <form class="karte formular" id="notiz-form">
-      ${n.bezug ? `<p class="klein" style="margin:0">Zu: <b>${esc(bezugName(n.bezug))}</b></p>` : ""}
+      ${notizProduktWahl(n)}
       <label>Titel<input name="titel" value="${esc(ent.titel ?? n.titel ?? "")}" placeholder="z. B. Einstieg geplant, Earnings abwarten"></label>
       ${bild ? `<figure style="margin:0"><img src="${esc(bild.daten)}" alt="${esc(bild.name || "Bild")}" data-notiz-bild="gross" style="width:100%;${ui.notiz.gross ? "" : "max-height:320px;object-fit:contain;"}border-radius:8px;background:#111;cursor:zoom-in">
         <figcaption class="klein">${esc(bild.name || "")} · ${bild.breite || "?"}×${bild.hoehe || "?"} px · antippen = ${ui.notiz.gross ? "kleiner" : "größer"}</figcaption></figure>
@@ -325,7 +326,8 @@ function bezugName(bezug) {
   if (!bezug) return "";
   if (bezug.startsWith("w:")) return ((S.watchlist || []).find((w) => "w:" + w.id === bezug) || {}).name || "Watchlist";
   if (bezug.startsWith("ki:")) return "KI-Zusammenfassung";
-  return (D.instrumente[bezug] || {}).name || bezug;
+  if (bezug.startsWith("t:")) return (S.notizen || []).find((n) => n.bezug === bezug && n.bezugName)?.bezugName || bezug.slice(2);   // 0.127: gesuchtes Produkt
+  return (D.instrumente[bezug] || Object.values(S.depots || {}).map((d) => (d.instrumente || {})[bezug]).find(Boolean) || {}).name || bezug;
 }
 
 // ------------------------------------------------------------ API-Schluessel
@@ -1717,7 +1719,9 @@ document.addEventListener("submit", (e) => {
     if (ui.notiz.rechner) n.rechner = ui.notiz.rechner;          // Hebel-Rechnung mit speichern (Chart in der Notiz)
     if (ui.notiz.plan) n.plan = ui.notiz.plan;                   // Rechner-Plan (Positionsgroesse, Nachkauf, Gewinnmitnahme) mit speichern
     if (ui.notiz.bildWeg) delete n.bild; else if (ui.notiz.bild) n.bild = ui.notiz.bild;   // 0.111: Bild in der Notiz
-    n.bezugName = bezugName(n.bezug); n.geaendert = new Date().toISOString();
+    if (ui.notiz.produkt) { n.bezug = ui.notiz.produkt.bezug; n.bezugName = ui.notiz.produkt.name; }   // 0.127
+    else n.bezugName = bezugName(n.bezug) || n.bezugName || "";
+    n.geaendert = new Date().toISOString();
     ui.notiz = null; sichern(); meldung("Notiz gespeichert."); return zeichnen();
   }
   if (e.target.dataset.schluesselForm) {
@@ -1917,10 +1921,11 @@ function bitunixCoin(r) { const s = perpCoin(r), b = BITUNIX_HEBEL[s]; return b 
 /** Wie weit der Schieberegler geht: Einstellung, bei Bitunix bis zum hoechsten Hebel des Coins. */
 const hebelReglerMax = (r) => Math.max(EIN().maxHebel || 10, hebelBroker(r).key === "bitunix" ? bitunixCoin(r)?.max || 200 : 0);
 function perpCoin(r) {
-  const b = typeof hebelBasis === "function" ? hebelBasis(r || {}) : null;
+  const b = typeof hebelBasis === "function" ? hebelBasis(r || {}) || (r?.basis === "frei" ? r.basisFrei : null) : null;   // 0.127: auch ohne Kursverlauf
   let s = String(b?.ticker || b?.symbol || r?.coin || "").toUpperCase().split(/[-\/ ]/)[0].replace(/(USDT|USDC|USD|EUR|CAD)$/, "");
   if (s === "XBT") s = "BTC";
-  return s;
+  const ohne = s.replace(/\d{3,}$/, "");            // 0.127: Yahoo nennt manche Coins mit Nummer (HYPE32196, SUI20947) – sonst fehlt die Marge je Coin
+  return HL_MAX_HEBEL[ohne] || BITUNIX_HEBEL[ohne] ? ohne : s;
 }
 function hlCoin(r) { const s = perpCoin(r); return HL_MAX_HEBEL[s] ? { coin: s, max: HL_MAX_HEBEL[s], boerse: "Hyperliquid" } : null; }
 const HEBEL_BROKER = [
@@ -2116,6 +2121,7 @@ function hebelRechnen(r) {
     bv: bvBekannt ? bv : null, bvAbgeleitet, aufgeld, spread, spreadIgnoriert, geb, gebIgnoriert, fin, tage,
     kostenEur: prod && eurSichtbar ? (bvBekannt ? n * spread : 0) + 2 * geb : null,
     stopHinterKo: S > 0 && hinterKo(S),
+    zielFalsch: Z > 0 && vz * (Z - E) <= 0,                      // 0.127: Long unter bzw. Short ueber dem Einstieg
   };
   ret.ergebnisBei = ergebnis; ret.inPct = inPct; ret.r = r;
   return ret;
@@ -2284,7 +2290,7 @@ function hebelChart(r, skala) {
     ? [["Take-Profit", x.Z, "var(--plus)"], ["Cap", x.B, "var(--akzent)"], ["Einstieg", x.E, "var(--text)"], ["Break-even", x.be, "var(--warn)"]]
     : x.option
     ? [["Take-Profit", x.Z, "var(--plus)"], ["Einstieg", x.E, "var(--text)"], ["Break-even", x.be, "var(--warn)"], ["Basispreis", x.B, "var(--minus)"]]
-    : [["Take-Profit", x.Z, "var(--plus)"], ["Einstieg", x.E, "var(--text)"], ["Stop-Loss", x.ohneStop ? null : x.S, "var(--warn)"], ["Knock-out", x.ko, "var(--minus)"]])
+    : [["Take-Profit", x.zielFalsch ? null : x.Z, "var(--plus)"], ["Einstieg", x.E, "var(--text)"], ["Stop-Loss", x.ohneStop ? null : x.S, "var(--warn)"], ["Knock-out", x.ko, "var(--minus)"]])
     .concat([["Jetzt", jetzt && Math.abs(jetzt / x.E - 1) > 0.0005 ? jetzt : null, "var(--akzent)"]])).filter((m) => m[1] > 0);
   const alle = [...marken.map((m) => m[1]), ...hochs, ...tiefs];
   let lo = Math.min(...alle), hi = Math.max(...alle), pad = (hi - lo) * 0.08 || hi * 0.05;
@@ -2341,7 +2347,7 @@ function hebelChart(r, skala) {
   const auto = chartZonenAn() && nK > 1 ? kerzenMarken(P, jetzt) : null, feld = { x: xK, y, x0: X0, x1: L, lo: lo - pad, hi: hi + pad, kurs: hebelKurzV };
   return `<svg viewBox="0 0 ${B} ${Math.max(H + (datum ? 12 : 0), (lab.at(-1)?.yy || 0) + 16)}" width="100%" aria-label="Hebel-Chart mit Marken" class="hebelchart" style="touch-action:none"
       data-lo="${lo}" data-hi="${hi}" data-pad="${pad}" data-h="${H}" data-kerzen="${kerzen ? 1 : 0}" data-volumen="${volumen ? 1 : 0}">
-    ${x.discount ? zone(x.be, lo - pad, "var(--minus)") + zone(x.be, x.B, "var(--plus)") : x.option ? zone(x.B, x.be, "var(--minus)") + (x.Z > 0 && (x.call ? x.Z > x.be : x.Z < x.be) ? zone(x.be, x.Z, "var(--plus)") : "") : (x.spot && (x.ohneStop || !(x.S > 0)) ? "" : zone(x.E, x.ohneStop || !(x.S > 0) ? x.ko : x.S, "var(--minus)")) + (x.Z > 0 ? zone(x.E, x.Z, "var(--plus)") : "")}
+    ${x.discount ? zone(x.be, lo - pad, "var(--minus)") + zone(x.be, x.B, "var(--plus)") : x.option ? zone(x.B, x.be, "var(--minus)") + (x.Z > 0 && (x.call ? x.Z > x.be : x.Z < x.be) ? zone(x.be, x.Z, "var(--plus)") : "") : (x.spot && (x.ohneStop || !(x.S > 0)) ? "" : zone(x.E, x.ohneStop || !(x.S > 0) ? x.ko : x.S, "var(--minus)")) + (x.Z > 0 && !x.zielFalsch ? zone(x.E, x.Z, "var(--plus)") : "")}
     ${skalaLinks}${volumen}${verlauf}${kerzenMarkenSvg(auto, feld)}${liqSvg(x, r || {}, feld)}
     ${marken.map(([t, v, f]) => `<line x1="${X0}" x2="${L}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="${f}" stroke-width="${t === "Einstieg" ? 1.6 : ziehbar(t) ? 2.2 : 1.3}" ${t === "Stop-Loss" ? 'stroke-dasharray="5 3"' : t === "Jetzt" ? 'stroke-dasharray="2 3"' : ""} data-marke="${t}"/>`).join("")}
     ${jetzt > 0 ? `<circle cx="${L}" cy="${y(jetzt).toFixed(1)}" r="3.5" fill="var(--akzent)"/>` : ""}
@@ -2403,9 +2409,9 @@ function hebelKacheln(x) {
     ["Einstieg", z(x.E), j ? `Jetzt ${z(j)} · bis Einstieg ${pct((x.E / j - 1) * 100)}` : "Basiswert", ""],
     x.spot ? ["Hebel", "1× (Spot)", "ohne Hebel, kein Knock-out", ""] : ["Hebel", fPct.format(rund(x.H, 2)) + "×", x.produkt ? (x.koAusProdukt ? "aus dem Basispreis laut Produkt" : "Basispreis " + z(x.B)) : x.long ? "Long" : "Short", ""],
     ["Stop-Loss", x.ohneStop ? "ohne" : z(x.S), x.ohneStop ? (x.spot ? "Risiko: bis der Kurs auf 0 fällt" : "Risiko: alles bis zum Knock-out") : `${pct(x.stopAbstand)} Basiswert${x.stopAuto ? " · aus deinem Max.-Verlust" : ""}`, x.ohneStop ? "" : "warn-t"],
-    ["Take-Profit", x.Z ? z(x.Z) : "–", x.Z ? `${pct(x.zielAbstand)} Basiswert` : "Gewinnziel eintragen", x.Z ? "plus-t" : ""],
+    ["Take-Profit", x.Z ? z(x.Z) : "–", x.zielFalsch ? "liegt auf der falschen Seite" : x.Z ? `${pct(x.zielAbstand)} Basiswert` : "Gewinnziel eintragen", x.zielFalsch ? "warn-t" : x.Z ? "plus-t" : ""],
     x.spot ? ["Gebühr je Seite", fPct.format(rund(x.gebuehr, 3)) + " %", "Vorgabe – beim Broker prüfen", ""] : [x.koAusProdukt ? "Knock-out laut Produkt" : x.broker === "faktor" ? "Totalverlust-Grenze (vereinfacht)" : "Knock-out ca.", z(x.ko), `${pct(x.koAbstand)} entfernt`, "minus-t"],
-    ["Gewinn am Take-Profit", x.gewinn != null ? eurPct(x.gewinnEur, x.gewinn) : "–", "Produkt", "plus-t"],
+    ["Gewinn am Take-Profit", x.gewinn != null && !x.zielFalsch ? eurPct(x.gewinnEur, x.gewinn) : "–", "Produkt", "plus-t"],
     ["Verlust am Stop-Loss", !x.ohneStop && x.verlust != null ? eurPct(x.verlustEur, x.verlust) : x.risikoEur != null ? hGeldVz(-x.risikoEur) + " · " + pct(-x.risikoPct) : pct(-x.risikoPct), !x.ohneStop ? "Produkt" : x.spot ? "bis auf 0" : "bis zum Knock-out", "minus-t"],
     ["Chance : Risiko", x.crv ? fPct.format(x.crv) + " : 1" : "–", "", ""],
   ];
@@ -2427,8 +2433,10 @@ function hebelZahlen(x) {
       ${hin.map((h) => `<p class="warn-t klein">${h}</p>`).join("")}`;
   }
   if (x.koSofort) hin.push("Bei diesem Hebel fressen Wartungsmarge und Gebühren den ganzen Einsatz – die Position wäre sofort weg.");
+  if (x.zielFalsch) hin.push(x.long ? "Der Take-Profit liegt unter dem Einstieg. Bei Long muss er darüber liegen – so wäre es ein Verlust." : "Der Take-Profit liegt über dem Einstieg. Bei Short muss er darunter liegen – so wäre es ein Verlust.");
   if (x.stopHinterKo) hin.push("Der Stop-Loss liegt hinter dem Knock-out – vorher wäre schon alles weg.");
   if (x.anpassbar && !x.spot) hin.push("Wartungsmarge und Gebühr sind Vorgaben für die kleinste Stufe – die genauen Werte zeigt die Börse (Margin-Stufen, Gebührenseite). In der EU sind manche Perps für Privatkunden nicht erhältlich.");
+  if (/^Perp/.test(HEBEL_BROKER.find((b) => b.key === x.broker)?.name || "")) hin.push("Nicht eingerechnet: Funding – die laufende Zahlung bei Perps. Sie wird auf die ganze Position berechnet, also Einsatz × Hebel. Bei langer Haltedauer kann sie viel vom Einsatz kosten und die Liquidation näher rücken.");   // 0.127
   if (!x.spot && !x.produkt && x.H > 1 && x.ko === x.E) hin.push("⚠ Mit diesem Hebel bleibt nach Gebühr und Wartungsmarge nichts übrig: Die Position wäre sofort liquidiert.");
   else if (!x.spot && !x.produkt && x.H >= 50) hin.push("⚠ Sehr hoher Hebel: Schon eine ganz normale Kursbewegung kann den ganzen Einsatz kosten.");
   if (x.hebelZuHoch) hin.push(x.hl ? `${x.hl.boerse} erlaubt bei ${x.hl.coin} höchstens ${x.hebelZuHoch}× Hebel.` : `Kraken Futures erlaubt EU-Privatkunden höchstens ${x.hebelZuHoch}× Hebel.`);
@@ -2465,7 +2473,7 @@ function hebelErgebnis() {
     ? `Zertifikat: Wert = Abstand Kurs ↔ Basispreis × Bezugsverhältnis. Ordergebühr ${fZahl.format(rund(x.geb, 2))} ${hwSym()} je Order, Spread ${fZahl.format(x.spread)} ${hwSym()}, Finanzierung ${fPct.format(x.fin)} % p. a. über ${fZahl.format(x.tage)} Tage${x.tage ? ` (Knock-out dann ca. ${fZahl.format(rund(x.koSpaeter, 2))})` : ""}.`
     : x.spot ? `Spot ohne Hebel: Gebühr ${fPct.format(rund(x.gebuehr, 3))} % je Seite (Vorgabe, beim Broker prüfen). Kein Knock-out – im schlimmsten Fall fällt der Kurs auf 0. Beträge in ${x.waehrung}.`
     : `Knock-out nach Wartungsmarge ${fPct.format(x.wartung)} % und Gebühr ${fPct.format(x.gebuehr)} % je Seite: ${pct(x.koAbstand)} statt ${pct(x.koOhne)} (reine Rechnung 1/Hebel).`;
-  return `${hebelZeitraumKnoepfe(r)}${hebelChart(r, ui.hebelSkala)}${hebelZahlen(x)}${liqKarte(x, r)}
+  return `${hebelZeitraumKnoepfe(r)}${hebelChart(r, ui.hebelSkala)}${hebelZahlen(x)}${x.zielFalsch && 2 * x.E > x.Z ? `<button class="knopf" type="button" data-rechner-ziel-drehen style="width:100%">↕️ Take-Profit auf die richtige Seite setzen</button>` : ""}${liqKarte(x, r)}
     ${faktorHinweis ? `<p class="klein warn-t">${faktorHinweis}</p>` : ""}<p class="klein">${kosten} Ein Stop-Loss ist kein garantierter Preis: bei Kurslücken oder schnellen Bewegungen kann der Verlust größer sein. Den echten Knock-out zeigt der Emittent bzw. die Börse. Keine Anlageberatung.</p>
     <button class="knopf" type="button" data-hebel-bild="rechner" style="width:100%">📷 Als Bild teilen (Chart + Zahlen)</button>`;
 }
@@ -2494,15 +2502,15 @@ function hebelRechner() {
         "Im Chart: grün = Take-Profit, gestrichelt = Stop-Loss, rot = Knock-out. Kurslücken können den Stop-Loss überspringen."], "ℹ️ Begriffe erklärt")}
       <label>Name<input data-rechner="titel" value="${esc(r.titel || "")}" placeholder="z. B. Bitcoin Boden long"></label>
       <div class="reiter"><button type="button" data-rechner-markt="hebel" class="${br.spot ? "" : "aktiv"}">⚡ Hebel & Derivate</button><button type="button" data-rechner-markt="spot" class="${br.spot ? "aktiv" : ""}">🪙 Spot (ohne Hebel)</button></div>
-      <label>Produktart / Broker<select data-rechner-broker>${HEBEL_BROKER.filter((b) => !!b.spot === !!br.spot).map((b) => `<option value="${b.key}" ${br.key === b.key ? "selected" : ""}>${esc(b.name)}</option>`).join("")}</select></label>
+      <label>Broker und Produkt<select data-rechner-broker>${brokerGruppen().map(([g, l]) => `<optgroup label="${esc(g)}">${l.map((b) => `<option value="${b.key}" ${br.key === b.key ? "selected" : ""}>${esc(b.text)}</option>`).join("")}</optgroup>`).join("")}</select></label>
       <label>Währung für Einsatz und Ergebnis<select data-rechner-waehrung>${HEBEL_WAEHRUNGEN.map((w) => `<option value="${w}" ${HW === w ? "selected" : ""}>${w}</option>`).join("")}</select></label>
       ${br.discount || br.spot ? "" : `<div class="reiter"><button type="button" data-rechner-richtung="long" class="${r.richtung !== "short" ? "aktiv" : ""}">${br.option ? "Call (steigt)" : "Long"}</button>
         <button type="button" data-rechner-richtung="short" class="${r.richtung === "short" ? "aktiv" : ""}">${br.option ? "Put (fällt)" : "Short"}</button></div>`}
       <div class="reiter zeitraum" style="margin:2px 0 0">${SUCH_ARTEN.map(([k, t]) => `<button type="button" data-rechner-suchart="${k}" class="${(r.sucheArt || "alle") === k ? "aktiv" : ""}">${t}</button>`).join("")}</div>
       <div class="zwei"><label>Basiswert suchen (Name, ISIN, WKN)<input data-rechner="suche" value="${esc(r.suche || "")}" placeholder="z. B. Bitcoin, Nvidia, DAX"></label>
         <button class="knopf" type="button" data-rechner-suchen="1" style="align-self:end">🔎 Suchen</button></div>
-      ${(ui.rechnerTreffer || []).length ? `<div class="karte liste" style="margin:0">${ui.rechnerTreffer.map((t, i) => `<button type="button" class="zeile" data-rechner-treffer="${i}" style="grid-template-columns:1fr auto">
-        <span><span class="titel">${esc(t.name)}</span><span class="unter">${t.artDe ? `<b>${esc(t.artDe)}</b> · ` : ""}${esc(t.symbol)}${t.boerse ? " · " + esc(t.boerse) : ""}${!t.artDe && t.art ? " · " + esc(t.art) : ""}</span></span><span class="rechts">›</span></button>`).join("")}</div>` : ""}
+      <div id="rechner-vorschlag">${(ui.rechnerTreffer || []).length ? `<div class="karte liste" style="margin:0">${ui.rechnerTreffer.map((t, i) => `<button type="button" class="zeile" data-rechner-treffer="${i}" style="grid-template-columns:1fr auto">
+        <span><span class="titel">${esc(t.name)}</span><span class="unter">${t.artDe ? `<b>${esc(t.artDe)}</b> · ` : ""}${esc(t.symbol)}${t.boerse ? " · " + esc(t.boerse) : ""}${!t.artDe && t.art ? " · " + esc(t.art) : ""}</span></span><span class="rechts">›</span></button>`).join("")}</div>` : ""}</div>
       ${r.basisFrei ? `<p class="klein" style="margin:0"><span>Basiswert:</span> <b>${esc(r.basisFrei.name)}</b> <span>${esc(r.basisFrei.symbol)}${r.basisFrei.waehrung ? " · " + esc(r.basisFrei.waehrung) : ""}</span>${r.kursAktuell ? `<br><span>Aktueller Kurs:</span> <b>${verstecktAuch("kurse") ? "•••" : esc(r.kursAktuell)}</b>${r.kursDatum ? ` <span>(${esc(datum(r.kursDatum))})</span>` : ""}` : ""}<br><span>Einstieg selbst ändern, z. B. wenn du erst tiefer kaufen willst.</span></p>` : ""}
       ${r.basisFrei && hebelKryptoPaar(r.basisFrei.symbol) ? `<div class="reiter zeitraum" style="margin:2px 0 0"><span class="klein" style="align-self:center">Paar:</span>${KRYPTO_PAARE.map((q) =>
         `<button type="button" data-rechner-paar="${q}" class="${hebelKryptoPaar(r.basisFrei.symbol)[1] === q ? "aktiv" : ""}">${esc(hebelKryptoPaar(r.basisFrei.symbol)[0])}/${q}</button>`).join("")}</div>` : ""}
@@ -2555,6 +2563,7 @@ document.addEventListener("input", (ev) => {
   const n = ev.target.dataset?.rechner;
   if (!n) return;
   (ui.rechner ||= {})[n] = ev.target.value;
+  if (n === "suche") return vorschlagStarten("rechner", ev.target.value);          // 0.127
   if (n === "hebel") {                      // Schieberegler und Zahlenfeld gleich halten
     document.querySelectorAll('[data-rechner="hebel"]').forEach((el) => { if (el !== ev.target) el.value = ev.target.type === "range" ? String(ev.target.value).replace(".", ",") : String(zahl(ev.target.value) || 1); });
     const w = document.getElementById("hebel-wert"); if (w) w.textContent = hebelAnzeige(ev.target.value);
@@ -2563,12 +2572,26 @@ document.addEventListener("input", (ev) => {
   if (el) { el.innerHTML = hebelErgebnis(); uebersetzeDom(el); }     // nur Ergebnis neu, Eingabe behaelt den Fokus
 });
 document.addEventListener("change", (ev) => {
-  if (ev.target.dataset?.rechnerBroker != null) { (ui.rechner ||= {}).broker = ev.target.value; return zeichnen(); }
+  if (ev.target.dataset?.rechnerBroker != null) {
+    const r = ui.rechner ||= {}, alt = hebelBroker(r); r[alt.spot ? "brokerSpot" : "brokerHebel"] = alt.key; r.broker = ev.target.value;
+    const spot = !!hebelBroker(r).spot; r[spot ? "brokerSpot" : "brokerHebel"] = r.broker;       // 0.127: die Liste zeigt Hebel und Spot zusammen
+    if ((EIN().rechnerMarkt === "spot") !== spot) { (S.einstellungen ||= {}).rechnerMarkt = spot ? "spot" : "hebel"; sichern(); }
+    return zeichnen();
+  }
   if (ev.target.dataset?.rechnerWaehrung != null) { (ui.rechner ||= {}).waehrung = ev.target.value; return zeichnen(); }
   if (ev.target.dataset?.rechnerBasis == null) return;
   (ui.rechner ||= {}).basis = ev.target.value; const el = document.getElementById("rechner-ergebnis"); el.innerHTML = hebelErgebnis(); uebersetzeDom(el);
 });
 
+/** 0.127 (Meldung 17.12.): Nach dem Wechsel Long/Short Take-Profit und Stop-Loss am Einstieg spiegeln – gleicher Abstand, andere Seite. */
+function rechnerSeiten(r) {
+  const E = zahl(r.einstieg), vz = r.richtung === "short" ? -1 : 1; if (!(E > 0)) return;
+  for (const [f, seite] of [["ziel", vz], ["stop", -vz]]) {
+    const v = zahl(r[f]); if (!(v > 0) || seite * (v - E) > 0) continue;      // leer oder schon richtig
+    const neu = 2 * E - v; r[f] = neu > 0 ? hebelFeldText(neu) : "";
+    if (!(neu > 0) && f === "ziel") meldung("Take-Profit gelöscht: Auf der anderen Seite läge er unter 0. Bitte neu eintragen.");
+  }
+}
 // 0.69: Stop-Loss / Take-Profit im Chart mit dem Finger ziehen - Skala bleibt waehrend des Ziehens fest
 let hebelZug = null;
 document.addEventListener("pointerdown", (ev) => {
@@ -2593,6 +2616,9 @@ document.addEventListener("pointermove", (ev) => {
   const p = pt.matrixTransform(svg.getScreenCTM().inverse()), s = ui.hebelSkala, H = hebelZug.h;
   const v = (s.lo - s.pad) + (H - 10 - p.y) / (H - 20) * (s.hi - s.lo + 2 * s.pad);
   if (!(v > 0)) return;
+  // 0.127: beim Ziehen bleiben Take-Profit und Einstieg auf der richtigen Seite
+  { const r = ui.rechner, br = hebelBroker(r), vz = !br.spot && r.richtung === "short" ? -1 : 1, E = zahl(r.einstieg), Z = zahl(r.ziel);
+    if (!br.option && !br.discount && ((hebelZug.feld === "ziel" && E > 0 && vz * (v - E) <= 0) || (hebelZug.feld === "einstieg" && Z > 0 && vz * (Z - E) > 0 && vz * (Z - v) <= 0))) return ev.preventDefault(); }
   ui.rechner[hebelZug.feld] = hebelFeldText(v);
   if (hebelZug.feld === "stop") ui.rechner.ohneStop = false;
   const f = document.querySelector(`input[data-rechner="${hebelZug.feld}"]`); if (f) f.value = ui.rechner[hebelZug.feld];
@@ -2620,6 +2646,9 @@ const FESTE_BASISWERTE = [
   ["^VIX", "VIX (Volatilität)", "index", "vix volatilität angst"],
   ["GC=F", "Gold (Future)", "rohstoff", "gold"], ["SI=F", "Silber (Future)", "rohstoff", "silber silver"], ["BZ=F", "Öl Brent (Future)", "rohstoff", "öl oel brent oil"],
   ["CL=F", "Öl WTI (Future)", "rohstoff", "öl oel wti crude oil"], ["NG=F", "Erdgas (Future)", "rohstoff", "erdgas gas natural"],
+  // 0.127 (Wunsch 17.12.): die bekanntesten Coins sofort beim Tippen, ohne Internet
+  ["BTC-EUR", "Bitcoin", "krypto", "bitcoin btc"], ["ETH-EUR", "Ethereum", "krypto", "ethereum ether eth"], ["SOL-EUR", "Solana", "krypto", "solana sol"],
+  ["XRP-EUR", "XRP (Ripple)", "krypto", "xrp ripple"], ["HYPE32196-USD", "Hyperliquid (HYPE)", "krypto", "hyperliquid hype"],
   ["HG=F", "Kupfer (Future)", "rohstoff", "kupfer copper"], ["PL=F", "Platin (Future)", "rohstoff", "platin platinum"],
 ];
 function festeTreffer(begriff, art) {
@@ -2629,16 +2658,17 @@ function festeTreffer(begriff, art) {
     .map(([symbol, name, a]) => ({ symbol, name, boerse: "", art: "", artDe: SUCH_TYP_DE[a], typ: a }));
 }
 
+const onvistaBasen = (l) => l.filter((e) => e.entityType && e.entityType !== "DERIVATIVE" && e.entityType !== "FUND" && e.entityValue)
+  .map((e) => ({ typ: e.entityType, wert: String(e.entityValue), name: e.tinyName || e.name || "" }));
 async function hebelBasisSuchen() {
   if (!APP) return meldung("Suche gibt es nur in der App.");
   if (netzGesperrt()) return;
   const begriff = String(ui.rechner?.suche || "").trim();
   if (!begriff) return meldung("Erst Name, ISIN oder WKN eintragen.");
-  meldung("Suche …");
+  vorschlagStop(); meldung("Suche …");
   const K = begriff.toUpperCase(), kennung = istIsin(K) || istWkn(K);
   const ov = (await onvistaTreffer(kennung ? K : begriff)).slice(0, 5);
-  ui.finderBasen = ov.filter((e) => e.entityType && e.entityType !== "DERIVATIVE" && e.entityType !== "FUND" && e.entityValue)
-    .map((e) => ({ typ: e.entityType, wert: String(e.entityValue), name: e.tinyName || e.name || "" }));
+  ui.finderBasen = onvistaBasen(ov);
   if (ui.rechner && ui.finderBasen.length && !(ui.rechner.ovBasis && ui.finderBasen.some((b) => b.wert === ui.rechner.ovBasis.wert))) ui.rechner.ovBasis = ui.finderBasen[0];
   const frage = istWkn(K) ? (ov[0]?.name || "") : kennung ? K : begriff;
   const j = frage ? await kursHolen(frage, "suche") : { quotes: [] };
@@ -2663,6 +2693,15 @@ async function hebelBasisWaehlen(i, opt) {
   // 0.90: Paarwechsel (z. B. XRP/CAD), den Yahoo nicht kennt - altes Paar und alte Waehrung behalten statt alten Kurs in neuer Waehrung
   if (opt?.nurMitKurs && !(kurs > 0)) { opt.zurueck?.(); ui.rechnerTreffer = null; zeichnen(); return meldung("Für dieses Paar gibt es keinen Kurs – das bisherige Paar bleibt."); }
   const r = ui.rechner ||= { richtung: "long" };
+  if (t.live) {                                     // 0.127: aus den Vorschlägen gewählt – Onvista-Basiswert erst jetzt holen, nicht bei jedem Buchstaben
+    r.suche = t.name; r.ovBasis = null; ui.finderBasen = [];
+    if (hebelBroker(r).produkt) ui.finderBasen = onvistaBasen((await onvistaTreffer(String(t.name).replace(/\s*\(.*\)$|\s+(EUR|USD)$/g, ""))).slice(0, 5));
+  }
+  // 0.127: Take-Profit und Stop-Loss vom vorigen Basiswert passen nicht zum neuen. Nur anderes Waehrungspaar: mit umrechnen.
+  if (r.basisFrei?.symbol && r.basisFrei.symbol !== t.symbol) {
+    const k = opt?.nurMitKurs && kurs > 0 && +r.kursJetzt > 0 ? kurs / +r.kursJetzt : null;
+    for (const f of ["ziel", "stop"]) { const v0 = zahl(r[f]); r[f] = k && v0 > 0 ? hebelFeldText(v0 * k) : ""; }
+  }
   r.basisFrei = { name: t.name, symbol: t.symbol, waehrung: v?.meta?.currency || "", punkte }; r.basis = "frei";
   if (!r.waehrung && !EIN().rechnerWaehrung && HEBEL_WAEHRUNGEN.includes(String(v?.meta?.currency || "").toUpperCase())) r.waehrung = String(v.meta.currency).toUpperCase();
   if (kurs > 0) { r.einstieg = hebelFeldText(kurs); r.kursJetzt = kurs; r.kursAktuell = r.einstieg + (v?.meta?.currency ? " " + v.meta.currency : ""); r.kursDatum = heute(); }
@@ -2723,10 +2762,15 @@ document.addEventListener("click", (ev) => {
   const t = (s) => ev.target.closest(s);
   let x;
   if (t("[data-rechner-suchen]")) return hebelBasisSuchen();
-  if ((x = t("[data-rechner-treffer]"))) return hebelBasisWaehlen(+x.dataset.rechnerTreffer);
+  if ((x = t("[data-rechner-treffer]"))) { vorschlagStop(); return hebelBasisWaehlen(+x.dataset.rechnerTreffer); }
   if ((x = t("[data-rechner-auf]"))) { ui.rechnerOffen = x.dataset.rechnerAuf === "1"; return zeichnen(); }
   if ((x = t("[data-rechner-suchart]"))) { (ui.rechner ||= {}).sucheArt = x.dataset.rechnerSuchart; if (ui.rechner.suche) return hebelBasisSuchen(); return zeichnen(); }
-  if ((x = t("[data-rechner-richtung]"))) { (ui.rechner ||= {}).richtung = x.dataset.rechnerRichtung; ui.finderListe = null; return zeichnen(); }
+  if ((x = t("[data-rechner-richtung]"))) {
+    const r = ui.rechner ||= {}; ui.finderListe = null;
+    if ((r.richtung === "short") !== (x.dataset.rechnerRichtung === "short")) { r.richtung = x.dataset.rechnerRichtung; rechnerSeiten(r); }
+    return zeichnen();
+  }
+  if (t("[data-rechner-ziel-drehen]")) { const r = ui.rechner || {}, E = zahl(r.einstieg), Z = zahl(r.ziel); if (2 * E - Z > 0) r.ziel = hebelFeldText(2 * E - Z); return zeichnen(); }
   if ((x = t("[data-rechner-stop]"))) { (ui.rechner ||= {}).ohneStop = x.dataset.rechnerStop === "ohne"; return zeichnen(); }
   if ((x = t("[data-chart-modell]"))) { chartModellSetzen(x.dataset.chartModell); notizEntwurfMerken(); return zeichnen(); }   // 0.111
   if ((x = t("[data-hebel-zeitraum]"))) {
@@ -2748,7 +2792,7 @@ document.addEventListener("click", (ev) => {
     const r = hebelRechnen(ui.rechner || {});
     if (!r) return meldung("Erst Einstieg und Hebel eintragen.");
     const z = (v) => v ? fZahl.format(rund(v, 4)) : "–";
-    ui.notiz = { bezug: "", rechner: { ...ui.rechner, gespeichertAm: new Date().toISOString() }, titel: ui.rechner.titel || `Hebel ${r.long ? "Long" : "Short"} ${z(r.E)}`, text: hebelNotizText(ui.rechner, r) };
+    ui.notiz = { bezug: "", produkt: ui.rechner.basisFrei?.symbol ? { bezug: "t:" + ui.rechner.basisFrei.symbol, name: ui.rechner.basisFrei.name } : null, rechner: { ...ui.rechner, gespeichertAm: new Date().toISOString() }, titel: ui.rechner.titel || `Hebel ${r.long ? "Long" : "Short"} ${z(r.E)}`, text: hebelNotizText(ui.rechner, r) };
     zeichnen(); return scrollTo(0, 0);
   }
 });
@@ -2838,6 +2882,7 @@ function zertFinder() {
       : r.ovBasis ? `<p class="klein" style="margin:0"><span>Basiswert bei Onvista:</span> <b>${esc(r.ovBasis.name)}</b></p>` : `<p class="klein" style="margin:0">Erst oben den Basiswert suchen.</p>`}
     <button class="knopf haupt" type="button" data-finder-suchen="1" ${a && r.ovBasis ? "" : "disabled"}>🔍 Zertifikate suchen</button>
     ${liste ? liste.fehler ? `<p class="warn-t klein">${esc(liste.fehler)}</p>` : `
+      <p style="margin:0" data-finder-kopf>🏦 <b>${esc(FINDER_BROKER.find(([id]) => id === String(r.finderBroker || ""))?.[1] || "alle Broker")}</b></p>
       <p class="klein" style="margin:0">${liste.gesamt} Treffer bei Onvista, die ${liste.l.length} mit dem Hebel am nächsten an ${fZahl.format(liste.H)}× · Stand ${esc(liste.zeit)}</p>
       <div class="liste">${liste.l.map((p, i) => `<div class="zeile" style="grid-template-columns:1fr auto;gap:6px">
         <span style="min-width:0"><span class="titel">${esc(p.wkn)} · ${esc(p.emittent)}</span>
@@ -4456,6 +4501,7 @@ const WAS_NEU = {
            "🕯️ Chart mit Kerzen und Volumen, neue Wochenansicht 1W, 5J zeigt Jahre, 1J Monate. Preisskala links, Einstieg lässt sich wie SL und TP mit dem Finger ziehen.",
            "💱 Neu in den Einstellungen: „Währung der Rechner“ (EUR, USD, CAD, CHF, GBP, USDT) – damit starten alle Rechner. Bei „Beträge aus + Kurse“ verbirgt der Hebel-Chart auch die Kurse."],
   "0.112": ["🎯 Hyperliquid je Coin: Der Hebel-Rechner nimmt die Wartungsmarge des Coins (halbe Anfangsmarge beim höchsten Hebel) – BTC bis 40× (1,25 %), ETH 25× (2 %), SOL und XRP 20× (2,5 %), HYPE und viele andere 10× (5 %), Stand 13.12.2026. Bisher galten für alle 2,5 %. Mit Hinweis, wenn der Hebel über dem Erlaubten liegt.", "🕯️ Charts: Kerzen oder Linie frei wählbar – die Wahl gilt für alle Kurs-Charts und bleibt gemerkt. Die Linie gibt es jetzt in jedem Takt (15m, 1h, 4h, 1D), und auch 1J und 5J zeigen Kerzen (gebündelt zu Wochen bzw. 4 Wochen). Geladene Kurse frischen sich beim Anzeigen selbst auf (Intraday nach 2 Minuten, Tageskurse nach 15 Minuten) – mit „Stand hh:mm“ unter dem Chart.", "💵 Alarme wahlweise in Euro oder US-Dollar: Bei „Kurs unter/über“, Zone und Stufen-Alarm wählst du die Währung der Marken. Ein Dollar-Alarm wird am Dollar-Kurs geprüft (Euro-Kurs × EUR/USD vom letzten Aktualisieren) – angezeigt werden $, der Euro-Betrag und der Abstand in %. Gilt auch für die Benachrichtigung im Hintergrund.", "📅 Wochenend-Korrektur: Die Meldung „±x % seit dem letzten Schlusskurs“ kommt nur noch einmal je Handelstag – nicht mehr am Samstag und Sonntag erneut mit derselben Freitags-Bewegung.", "🖼️ Bild als Notiz: Ein Chart-Bild (z. B. mit eingezeichnetem Doppeltop, Einstieg, Take-Profit und Knock-out) über „Teilen“ → Depot-Kompass schicken und „Als Notiz speichern“ wählen – oder in einer Notiz „Bild anhängen“. Das Bild wird verkleinert gespeichert, kommt mit in die Sicherung und lässt sich wieder teilen. Order-Screenshots lassen sich wie bisher auslesen.", "📤 Dollar-Alarme lassen sich als Text teilen und einfügen („unter 54 $“)."],
+  "0.127": ["📝 Notiz mit Produkt: Beim Anlegen einer Notiz wählst du jetzt, zu welchem Produkt sie gehört – aus deinen Depots, deiner Watchlist oder über die Suche. Das geht auch nachträglich bei vorhandenen Notizen.", "🔎 Vorschläge beim Tippen: Im Hebel-Rechner, in der Watchlist und bei Notizen erscheinen passende Werte schon nach zwei Buchstaben. Auf „Suchen“ musst du dafür nicht mehr tippen.", "🏦 Erst der Broker, dann seine Produkte: Im Hebel-Rechner stehen die Angebote jetzt unter ihrem Broker, zum Beispiel Kraken mit Perp und Spot. Die Zertifikate-Suche nennt den gewählten Broker über den Treffern.", "🎯 Take-Profit auf der richtigen Seite: Wechselst du zwischen Long und Short, wandern Take-Profit und Stop-Loss jetzt mit. Bei Long liegt der Take-Profit über dem Einstieg, bei Short darunter. Passt ein Wert nicht, sagt die App das und zeichnet ihn nicht als Gewinn ein.", "🎯 Hebel-Rechner genauer: Für Hyperliquid (HYPE) und SUI nimmt die App jetzt die Wartungsmarge des Coins, auch wenn der Kursverlauf fehlt. Bei Perps steht dabei, dass Funding nicht eingerechnet ist."],
   "0.126": ["📈 Hebelprodukte mit aktuellem Geldkurs: Gewinn und Verlust rechnet die App jetzt mit dem Kurs, zu dem du verkaufen könntest – wie dein Broker. Bisher konnte ein alter Kurs oder dein eigener Kaufpreis stehen bleiben, dann stand dort nur die Gebühr als Minus. Fehlt ein Kurs, steht das jetzt da. Das Trade-Bild zeigt Kurs und Uhrzeit.", "🎚️ Mini-Futures richtig gerechnet: Die Zahl im Namen ist die Knock-out-Schwelle, nicht der Basispreis. Hebel, Einstieg und Break-even rechnet die App jetzt mit dem echten Basispreis.", "📅 Gewinn-Kalender erklärt den Tag: Beim Antippen siehst du getrennt, was der Kurs und was die Gebühren ausmachen. Hast du am selben Tag etwas gekauft, steht dabei, dass der Kauf erst mit dem Verkauf zählt."],
   "0.125": ["🎯 Zertifikate mit Chart: Bei Knock-outs und Turbos zeigt „📍 Mein Trade“ jetzt zuverlässig den Chart des Basiswerts. Bisher blieb er bei manchen Produkten leer (zum Beispiel auf Anthropic, NVIDIA oder SpaceX), weil die App den Basiswert nicht erkannte. Fehlende Angaben holt sie jetzt selbst nach, auch bei einem falschen Kürzel.", "📍 Dein Einstieg im Basiswert: Eine Linie zeigt, wo der Basiswert beim Kauf stand – gerechnet aus deinem Kaufpreis und dem Basispreis. Liegt der Knock-out weit weg, steht er als Schild am Rand, damit die Kerzen groß bleiben.", "🎚️ Hebel-Verlauf: Unter dem Chart siehst du, wie sich der Hebel seit deinem Einstieg verändert hat – auch im geteilten Bild."],
   "0.124": ["📸 Bestand aus dem Screenshot: Stückzahlen mit genau drei Stellen hinter dem Komma (zum Beispiel 2,125) las die App als 2125 – daraus wurden riesige Gewinne. Das ist behoben. Falsch eingelesene Krypto-Bestände korrigiert die App beim Öffnen selbst und vermerkt das in der Buchung.", "🔢 Zahlen mit Komma und Punkt: Dieselbe Prüfung gilt jetzt für alle Wege – Screenshots, CSV-Dateien und Kraken-PDFs, egal von welchem Broker. Ob Komma oder Punkt das Dezimalzeichen ist, erkennt die App an der ganzen Datei. Weicht ein Wert trotzdem um das Tausendfache ab, warnt sie dich.", "🔑 Eigene Datendienste finden jetzt auch Hebelprodukte mit abgekürztem Namen: Bei manchen Trade-Republic-Produkten (zum Beispiel auf SpaceX) kannte die App das Börsenkürzel des Basiswerts nicht. Deshalb kamen trotz gültiger Schlüssel keine Daten und kein Chart.", "🔎 Kürzel selbst suchen: Fehlt das Börsenkürzel, suchst du es direkt in der Karte „🔑 Eigene Datendienste“ und tippst den passenden Wert an. Das geht auch bei europäischen Aktien, die zusätzlich in den USA gehandelt werden.", "🖼️ Trade-Bild aufgeräumt: Der unklare Zusatz „eigene Marken“ unten ist weg, und die Datumsangaben unter dem Chart laufen nicht mehr ineinander.", "🔑 API-Schlüssel neu sortiert: Die Schlüssel für Kurse und Daten stehen oben. Die KI ist freiwillig – sie steht unten zum Ausklappen, dort wählst du deinen Anbieter.", "🔐 Sicherungen besser geschützt: Die App erzeugt auf Wunsch ein starkes Passwort mit 32 zufälligen Zeichen. Neue Passwörter brauchen mindestens 20 Zeichen, und das Durchprobieren von Passwörtern dauert bei neuen Sicherungen dreimal so lange. Die Verschlüsselung (AES-256) gilt nach heutigem Stand auch gegen Quantencomputer als sicher. Alte Sicherungen lassen sich weiter öffnen."],
@@ -4506,6 +4552,7 @@ const versionZahl = (v) => String(v).split(".").map((x) => +x || 0).reduce((a, x
 // 0.113 (Wunsch Team 13.12.2026): nur die großen Punkte der AKTUELLEN Version, alle Details auf der Webseite.
 // Kurzfassung je Version in WAS_NEU_KURZ (ohne Eintrag: die Punkte aus WAS_NEU). Ältere Versionen werden nicht mehr gestapelt.
 const WAS_NEU_KURZ = {
+  "0.127": ["📝 Notizen einem Produkt zuordnen", "🎯 Take-Profit wechselt bei Long/Short die Seite", "🔎 Vorschläge schon beim Tippen", "🏦 Erst der Broker, dann seine Produkte"],
   "0.126": ["📈 Hebelprodukte: Gewinn/Verlust mit aktuellem Geldkurs", "🎚️ Mini-Futures: Hebel und Break-even stimmen jetzt", "📅 Gewinn-Kalender trennt Kurs und Gebühren"],
   "0.125": ["🎯 Zertifikate zeigen jetzt zuverlässig den Chart des Basiswerts", "📍 Dein Einstieg als Linie im Basiswert", "🎚️ Hebel-Verlauf unter dem Chart"],
   "0.124": ["📸 Kraken-Screenshot: Stückzahlen wie 2,125 stimmen jetzt", "🔑 Datendienste finden jetzt auch abgekürzte Basiswerte wie SpaceX", "🔎 Fehlendes Börsenkürzel direkt in der Karte suchen", "🖼️ Trade-Bild aufgeräumt", "🤖 KI-Schlüssel: freiwillig, unten zum Ausklappen", "🔐 Starkes Sicherungs-Passwort auf Knopfdruck"],
@@ -6394,3 +6441,100 @@ function optionsMarktKarte(iid, i) {
       ${knopf}
     </section>`;
 }
+
+// ------------------------------------------------------------ 0.127 (Wünsche 17.12.2026)
+// 1) Broker zuerst, darunter seine Produkte. Was es überall gibt, steht in einer eigenen Gruppe.
+function brokerGruppen() {
+  const G = [["Bei vielen Brokern", "", /^(zertifikat|minifuture|faktor|spot_broker|discount|optionsschein|option|future)$/], ["Kraken", "Kraken", /^kraken/], ["Hyperliquid", "Hyperliquid", /^hyperliquid/],
+    ["Binance", "Binance", /^binance/], ["Bitunix", "Bitunix", /^bitunix/], ["Bitvavo", "Bitvavo", /^bitvavo/], ["Selbst eintragen", "", /^eigen$/]];
+  return G.map(([name, kurz, re]) => [name, HEBEL_BROKER.filter((b) => re.test(b.key)).map((b) => ({ key: b.key, text: kurz ? `${kurz} · ${b.spot ? "Spot" : "Perp"}${b.max ? ` (EU höchstens ${b.max}×)` : ""}` : b.name }))]).filter(([, l]) => l.length);
+}
+
+// 2) Vorschläge beim Tippen: erst sofort die eigene Liste (ohne Internet), nach einer kurzen Tipp-Pause zusätzlich Yahoo.
+// Onvista nur bei vollständiger WKN/ISIN – der Dienst bremst bei vielen Abfragen.
+const vorschlagCache = new Map();
+let vorschlagNr = 0, vorschlagUhr = 0;
+function vorschlagStop() { vorschlagNr++; clearTimeout(vorschlagUhr); }
+async function vorschlagOnline(begriff) {
+  const K = begriff.toUpperCase(), kennung = istIsin(K) || istWkn(K), key = K;
+  if (vorschlagCache.has(key)) return vorschlagCache.get(key);
+  const frage = istWkn(K) ? (await onvistaTreffer(K))[0]?.name || begriff : kennung ? K : begriff;
+  const j = await kursHolen(frage, "suche");
+  if (!j) return null;
+  const l = (j.quotes || []).filter((q) => q.symbol && !/\.TWO$/.test(q.symbol)).map((q) => { const typ = SUCH_TYP[q.quoteType] || "";
+    return { symbol: q.symbol, name: q.longname || q.shortname || q.symbol, boerse: q.exchDisp || q.exchange || "", art: q.typeDisp || "", artDe: SUCH_TYP_DE[typ] || "", typ }; });
+  if (vorschlagCache.size > 80) vorschlagCache.clear();
+  vorschlagCache.set(key, l); return l;
+}
+/** ziel: "rechner" | "watch" | "notiz". Nur die Trefferliste wird neu gezeichnet – Feld und Tastatur bleiben. */
+function vorschlagStarten(ziel, text) {
+  vorschlagStop();
+  const b = String(text || "").trim(), nr = vorschlagNr;
+  if (b.length < 2) return vorschlagZeigen(ziel, []);
+  const art = ziel === "rechner" ? ui.rechner?.sucheArt || "alle" : "alle", fest = festeTreffer(b, art);
+  const eigen = ziel === "notiz" ? notizProdukte().flatMap(([g, l]) => l.map((x) => ({ ...x, boerse: g }))).filter((x) => x.name.toLowerCase().includes(b.toLowerCase())).slice(0, 5) : [];
+  const netz = !!APP && !sicherheitStatus().netzAus;
+  vorschlagZeigen(ziel, [...eigen, ...fest], netz);
+  if (!netz) return;
+  vorschlagUhr = setTimeout(async () => {
+    const l = await vorschlagOnline(b);
+    if (nr !== vorschlagNr) return;                                   // inzwischen weitergetippt
+    const schon = new Set(fest.map((t) => t.symbol)), coins = new Set(fest.filter((t) => t.typ === "krypto").map((t) => t.symbol.replace(/-.*$/, "")));
+    const mehr = (l || []).filter((t) => (art === "alle" || t.typ === art) && !schon.has(t.symbol) && !(t.typ === "krypto" && coins.has(t.symbol.replace(/-.*$/, ""))));
+    vorschlagZeigen(ziel, [...eigen, ...fest, ...mehr].slice(0, 8), false, l === null);
+  }, 450);
+}
+function vorschlagZeigen(ziel, l, laedt = false, fehler = false) {
+  const el = document.getElementById(ziel + "-vorschlag"); if (!el) return;
+  l = l.map((t) => ({ ...t, live: true }));
+  if (ziel === "rechner") ui.rechnerTreffer = l; else ui.vorschlag = l;
+  const attr = ziel === "rechner" ? "data-rechner-treffer" : "data-vorschlag-" + ziel;
+  el.innerHTML = (l.length ? `<div class="karte liste" style="margin:0">${l.map((t, i) => `<button type="button" class="zeile" ${attr}="${i}" style="grid-template-columns:1fr auto">
+    <span><span class="titel" data-kein-tr>${esc(t.name)}</span><span class="unter">${[t.artDe && `<b>${esc(t.artDe)}</b>`, t.symbol && `<span data-kein-tr>${esc(t.symbol)}</span>`, t.boerse && `<span>${esc(t.boerse)}</span>`].filter(Boolean).join(" · ")}</span></span><span class="rechts">›</span></button>`).join("")}</div>` : "")
+    + (laedt ? `<p class="klein" style="margin:4px 0 0">Suche …</p>` : fehler ? `<p class="klein" style="margin:4px 0 0">Keine Verbindung.</p>` : "");
+  uebersetzeDom(el);
+}
+
+// 3) Notiz: zu welchem Produkt gehört sie? Depots, Watchlist oder Suche.
+function notizProdukte() {
+  const weg = new Set(), s = (l) => l.filter((x) => x.name && !weg.has(x.bezug) && weg.add(x.bezug)).sort((a, b) => a.name.localeCompare(b.name, "de"));
+  return [...Object.values(S.depots || {}).map((d) => [d.name || "Depot", s(Object.entries(d.instrumente || {}).map(([id, i]) => ({ bezug: id, name: i.name || id })))]),
+    ["Watchlist", s((S.watchlist || []).map((w) => ({ bezug: "w:" + w.id, name: w.name })))]].filter(([, l]) => l.length);
+}
+function notizProduktWahl(n) {
+  const p = ui.notiz.produkt || { bezug: n.bezug || "", name: n.bezugName || bezugName(n.bezug) }, gr = notizProdukte(), drin = gr.some(([, l]) => l.some((x) => x.bezug === p.bezug));
+  return `<label>Zu welchem Produkt?<select data-notiz-produkt>
+      <option value="">Allgemein – kein bestimmtes Produkt</option>
+      ${p.bezug && !drin ? `<option value="${esc(p.bezug)}" selected>${esc(p.name || bezugName(p.bezug))}</option>` : ""}
+      ${gr.map(([g, l]) => `<optgroup label="${esc(g)}">${l.map((x) => `<option value="${esc(x.bezug)}" ${x.bezug === p.bezug ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</optgroup>`).join("")}</select></label>
+    <label>Anderes Produkt suchen (Name, ISIN, WKN)<input id="notiz-produkt-suche" type="search" autocomplete="off" placeholder="z. B. Ethereum, Nvidia, DAX"></label>
+    <div id="notiz-vorschlag"></div>`;
+}
+document.addEventListener("input", (ev) => {
+  const e = ev.target;
+  if (e.id === "notiz-produkt-suche") return vorschlagStarten("notiz", e.value);
+  if (e.form?.id === "watch-form" && (e.name === "name" || e.name === "kennung")) return vorschlagStarten("watch", e.value);
+});
+document.addEventListener("change", (ev) => {
+  const s = ev.target; if (s.dataset?.notizProdukt == null || !ui.notiz) return;
+  ui.notiz.produkt = { bezug: s.value, name: s.value ? s.selectedOptions[0].textContent : "" };
+});
+// Enter im Suchfeld der Notiz speichert nicht aus Versehen
+document.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && ev.target.id === "notiz-produkt-suche") ev.preventDefault(); });
+document.addEventListener("click", (ev) => {
+  let x = ev.target.closest?.("[data-vorschlag-notiz]");
+  if (x && ui.notiz) {
+    const t = (ui.vorschlag || [])[+x.dataset.vorschlagNotiz]; if (!t) return;
+    vorschlagStop(); notizEntwurfMerken(); ui.notiz.produkt = { bezug: t.bezug || "t:" + t.symbol, name: t.name }; return zeichnen();
+  }
+  x = ev.target.closest?.("[data-vorschlag-watch]");
+  if (x) {
+    const t = (ui.vorschlag || [])[+x.dataset.vorschlagWatch], f = document.getElementById("watch-form"); if (!t || !f) return;
+    vorschlagStop();
+    const K = f.elements.kennung.value.trim().toUpperCase();
+    f.elements.name.value = t.name; f.elements.ticker.value = t.symbol;
+    if (!istIsin(K) && !istWkn(K)) f.elements.kennung.value = t.symbol;
+    const art = { aktie: "Aktie", etf: "ETF", krypto: "Krypto", rohstoff: "Rohstoff", index: "Index" }[t.typ]; if (art) f.elements.art.value = art;
+    vorschlagZeigen("watch", []); meldung("Übernommen – mit „Speichern“ kommt der Wert auf die Watchlist.");
+  }
+});

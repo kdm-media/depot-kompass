@@ -59,7 +59,7 @@ function trKern(kern, l) {
   return null;
 }
 
-const TR_ATTR = ["placeholder", "title", "aria-label", "alt"];
+const TR_ATTR = ["label", "placeholder", "title", "aria-label", "alt"];
 const TR_AUSLASSEN = new Set(["SCRIPT", "STYLE", "TEXTAREA", "CODE"]);
 
 /** Alles Sichtbare unter root uebersetzen (nach jedem Zeichnen).

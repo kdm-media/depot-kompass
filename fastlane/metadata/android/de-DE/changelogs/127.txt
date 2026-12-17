@@ -1,0 +1,4 @@
+📝 Notizen einem Produkt zuordnen
+🔎 Vorschläge schon beim Tippen
+🏦 Erst der Broker, dann seine Produkte
+🎯 Take-Profit wechselt bei Long/Short die Seite

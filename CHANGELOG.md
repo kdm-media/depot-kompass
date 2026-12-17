@@ -2,6 +2,13 @@
 
 Alle Versionen sind **Alpha** (Testphase). Neueste oben.
 
+## 0.127 – 17.12.2026 – Schneller suchen, Notizen mit Produkt
+- 📝 Notiz mit Produkt: Beim Anlegen einer Notiz wählst du jetzt, zu welchem Produkt sie gehört – aus deinen Depots, deiner Watchlist oder über die Suche. Das geht auch nachträglich bei vorhandenen Notizen.
+- 🔎 Vorschläge beim Tippen: Im Hebel-Rechner, in der Watchlist und bei Notizen erscheinen passende Werte schon nach zwei Buchstaben. Auf „Suchen“ musst du dafür nicht mehr tippen.
+- 🏦 Erst der Broker, dann seine Produkte: Im Hebel-Rechner stehen die Angebote jetzt unter ihrem Broker, zum Beispiel Kraken mit Perp und Spot. Die Zertifikate-Suche nennt den gewählten Broker über den Treffern.
+- 🎯 Take-Profit auf der richtigen Seite: Wechselst du zwischen Long und Short, wandern Take-Profit und Stop-Loss jetzt mit. Bei Long liegt der Take-Profit über dem Einstieg, bei Short darunter. Passt ein Wert nicht, sagt die App das und zeichnet ihn nicht als Gewinn ein.
+- 🎯 Hebel-Rechner genauer: Für Hyperliquid (HYPE) und SUI nimmt die App jetzt die Wartungsmarge des Coins, auch wenn der Kursverlauf fehlt. Bei Perps steht dabei, dass Funding nicht eingerechnet ist.
+
 ## 0.126 – 16.12.2026 – Hebelprodukte mit richtigem Kurs und Hebel
 - 📈 Hebelprodukte mit aktuellem Geldkurs: Gewinn und Verlust rechnet die App jetzt mit dem Kurs, zu dem du verkaufen könntest – wie dein Broker. Bisher konnte ein alter Kurs oder dein eigener Kaufpreis stehen bleiben, dann stand dort nur die Gebühr als Minus. Fehlt ein Kurs, steht das jetzt da. Das Trade-Bild zeigt Kurs und Uhrzeit.
 - 🎚️ Mini-Futures richtig gerechnet: Die Zahl im Namen ist die Knock-out-Schwelle, nicht der Basispreis. Hebel, Einstieg und Break-even rechnet die App jetzt mit dem echten Basispreis.

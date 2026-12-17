@@ -1667,6 +1667,71 @@ async function neu0103Test() {
 // Sollwerte (Python): 190/200−1 = −5,0 % · 190/160−1 = +18,75 % · 110/100−1 = +10,0 % · 0,253·100 = 25,3 %
 /** 0.123: abgekürzter Basiswert („…, quantity: 10“), Kürzel-Suche in der Karte, KI-Schlüssel unten zugeklappt, Zeitachse im Bild. */
 /** 0.126 (Meldung 16.12.: Hebelprodukt -1 % statt Plus, Verlusttag wirkt wie offener Kauf): Geldkurs, Mini-Future-Basispreis, Kalender. Zahlen erfunden. */
+async function neu0127Test() {
+  const f = [], pruefe = (ok, t) => { if (!ok) f.push(t); }, warte = (ms) => new Promise((r) => setTimeout(r, ms)), q = (s) => document.querySelector(s);
+  const tippe = (el, v) => { el.value = v; el.dispatchEvent(new Event("input", { bubbles: true })); };
+  localStorage.clear(); S = leererGesamtstand(); S.einstellungen.einfuehrung = 99; oeffnen("d1"); ui.einfuehrung = null; ui.verdeckt = false;
+  D.instrumente = { A: { name: "Testaktie", art: "Aktie", kurs: 100 } }; S.watchlist = [{ id: "w1", name: "Beobachtet", art: "Aktie" }]; S.notizen = [];
+  window.__suche = { kurse: {}, onvista: {}, yahoo: { Ether: [{ symbol: "ETH-USD", longname: "Ethereum USD", quoteType: "CRYPTOCURRENCY" }, { symbol: "ETHX", longname: "Ether Testfonds", quoteType: "ETF" }], Nordtest: [{ symbol: "NRD", longname: "Nordtest AG", quoteType: "EQUITY" }] } };
+  window.__verlauf = { "ETH-EUR": { chart: { result: [{ meta: { regularMarketPrice: 1200, currency: "EUR" }, timestamp: [1764000000, 1764086400], indicators: { quote: [{ close: [1190, 1200] }] } }] } } };
+  // 1) Broker zuerst
+  const g = brokerGruppen(), alle = g.flatMap(([, l]) => l.map((b) => b.key));
+  pruefe(alle.length === HEBEL_BROKER.length && new Set(alle).size === alle.length, "jede Produktart genau einmal: " + alle.length + "/" + HEBEL_BROKER.length);
+  pruefe(g.find(([n]) => n === "Kraken")?.[1].map((b) => b.key).join() === "kraken,kraken_spot", "Kraken: Perp und Spot unter einem Broker");
+  ui.rechner = { richtung: "long", broker: "kraken" }; ui.rechnerOffen = true; ui.notizReiter = "derivate"; zeige("notizen");
+  const sel = q("[data-rechner-broker]"); pruefe(sel.querySelectorAll("optgroup").length === g.length && sel.value === "kraken", "Gruppen im Auswahlfeld");
+  sel.value = "kraken_spot"; sel.dispatchEvent(new Event("change", { bubbles: true }));
+  pruefe(hebelBroker(ui.rechner).spot && EIN().rechnerMarkt === "spot" && q('[data-rechner-markt="spot"]').classList.contains("aktiv"), "Wechsel auf Spot über die Liste");
+  q('[data-rechner-markt="hebel"]').click(); pruefe(ui.rechner.broker === "kraken", "zurück auf Hebel");
+  // 2) Vorschläge beim Tippen
+  const vorher = window.__aufrufe.length, feld = q('[data-rechner="suche"]');
+  feld.focus(); tippe(feld, "E"); pruefe(!ui.rechnerTreffer.length, "ein Buchstabe: keine Vorschläge");
+  tippe(feld, "Eth"); tippe(feld, "Ether");
+  pruefe(ui.rechnerTreffer[0]?.symbol === "ETH-EUR" && q("[data-rechner-treffer]") && q('[data-rechner="suche"]') === feld, "Ethereum sofort, Feld bleibt stehen");
+  await warte(700);
+  const neu = window.__aufrufe.slice(vorher);
+  pruefe(neu.filter((a) => a.startsWith("suche:")).join() === "suche:Ether" && !neu.some((a) => a.startsWith("onvistaSuche")), "nur eine Abfrage nach der Tipp-Pause: " + neu.join());
+  pruefe(ui.rechnerTreffer.map((t) => t.symbol).join() === "ETH-EUR,ETHX", "Treffer ohne doppeltes Ethereum: " + ui.rechnerTreffer.map((t) => t.symbol));
+  q("[data-rechner-treffer]").click(); await warte(200);
+  pruefe(ui.rechner.basisFrei?.symbol === "ETH-EUR" && ui.rechner.kursJetzt === 1200 && ui.rechner.suche === "Ethereum", "Vorschlag übernommen: " + JSON.stringify(ui.rechner.basisFrei?.symbol) + ui.rechner.kursJetzt);
+  { const h = hebelRechnen({ broker: "hyperliquid", richtung: "long", einstieg: "66,19", hebel: "5", basis: "frei", basisFrei: { symbol: "HYPE32196-USD", name: "Hyperliquid (HYPE)" } });
+    pruefe(h.wartung === 5 && Math.abs(h.ko - 55.79673055657943) < 1e-6, "HYPE: Wartungsmarge je Coin (5 %): " + h.wartung + " / " + h.ko); }
+  // Take-Profit: Long oben, Short unten – beim Wechsel, beim neuen Basiswert, beim Tippen und beim Ziehen
+  { const lin = (m) => { const l = q(`#rechner-ergebnis line[data-marke="${m}"]`); return l ? +l.getAttribute("y1") : null; }, ri = (x) => q(`[data-rechner-richtung="${x}"]`).click();
+    ui.rechner = { richtung: "long", broker: "kraken", einstieg: "100", hebel: "3", ziel: "120", stop: "90", einsatz: "100", basis: "frei", basisFrei: { symbol: "SOL-EUR", name: "Solana", punkte: [] } }; zeichnen();
+    pruefe(lin("Take-Profit") < lin("Einstieg") && lin("Stop-Loss") > lin("Einstieg"), "Long: TP oben, SL unten");
+    const gl = hebelRechnen(ui.rechner).gewinn; ri("short"); let x = hebelRechnen(ui.rechner);
+    pruefe(x.Z === 80 && x.S === 110 && x.gewinn > 0 && Math.abs(x.gewinn - gl) < 1 && lin("Take-Profit") > lin("Einstieg") && lin("Stop-Loss") < lin("Einstieg") && lin("Knock-out") < lin("Einstieg"), "Short: TP unten, SL und Knock-out oben: " + x.Z + "/" + x.S + "/" + x.gewinn);
+    ri("short"); pruefe(zahl(ui.rechner.ziel) === 80, "nochmal Short ändert nichts");
+    ri("long"); pruefe(zahl(ui.rechner.ziel) === 120 && zahl(ui.rechner.stop) === 90, "zurück auf Long");
+    tippe(q('[data-rechner="ziel"]'), "80"); const erg = q("#rechner-ergebnis");
+    pruefe(lin("Take-Profit") == null && /Bei Long muss er darüber liegen/.test(erg.textContent) && q("[data-rechner-ziel-drehen]"), "falsche Seite: Hinweis statt Linie");
+    q("[data-rechner-ziel-drehen]").click(); pruefe(zahl(ui.rechner.ziel) === 120 && lin("Take-Profit") < lin("Einstieg"), "Knopf setzt TP nach oben");
+    { const svg = q("#rechner-ergebnis svg.hebelchart"), zieh = (marke, ziel) => { const s1 = q("#rechner-ergebnis svg.hebelchart"), m = s1.getScreenCTM(), P = (y) => ({ bubbles: true, cancelable: true, clientX: m.a * 100 + m.e, clientY: m.d * y + m.f });
+        s1.dispatchEvent(new PointerEvent("pointerdown", P(lin(marke)))); document.dispatchEvent(new PointerEvent("pointermove", P(ziel))); document.dispatchEvent(new PointerEvent("pointerup", P(ziel))); };
+      zieh("Take-Profit", lin("Einstieg") + 15); pruefe(svg && zahl(ui.rechner.ziel) === 120, "TP lässt sich nicht unter den Einstieg ziehen: " + ui.rechner.ziel);
+      zieh("Take-Profit", lin("Take-Profit") + 10); pruefe(zahl(ui.rechner.ziel) < 120 && zahl(ui.rechner.ziel) > 100, "TP ziehen geht weiter: " + ui.rechner.ziel); ui.rechner.ziel = "120"; }
+    ui.rechner.ziel = "400"; ri("short"); pruefe(ui.rechner.ziel === "", "gespiegelt unter 0: gelöscht");
+    ui.rechner.richtung = "long"; ui.rechner.ziel = "120"; ui.rechnerTreffer = [{ symbol: "ETH-EUR", name: "Ethereum", typ: "krypto", live: true }]; await hebelBasisWaehlen(0);
+    pruefe(ui.rechner.ziel === "" && ui.rechner.stop === "" && zahl(ui.rechner.einstieg) === 1200, "neuer Basiswert: alter TP/SL weg"); }
+  // Watchlist
+  ui.rechnerOffen = false; ui.notizReiter = null; ui.seite = "watchlist"; ui.watch = "neu"; zeichnen();
+  tippe(q('#watch-form [name="name"]'), "Nordtest"); await warte(700); q("[data-vorschlag-watch]")?.click();
+  const wf = q("#watch-form").elements; pruefe(wf.name.value === "Nordtest AG" && wf.ticker.value === "NRD" && wf.art.value === "Aktie", "Watchlist: " + wf.name.value + wf.ticker.value);
+  ui.watch = null;
+  // 3) Notiz mit Produkt
+  zeige("notizen"); q('[data-notiz-neu=""]').click();
+  const ns = q("[data-notiz-produkt]"); pruefe(ns && [...ns.options].map((o) => o.value).join() === ",A,w:w1", "Auswahl: " + [...(ns?.options || [])].map((o) => o.value));
+  q('#notiz-form [name="titel"]').value = "Plan"; ns.value = "A"; ns.dispatchEvent(new Event("change", { bubbles: true })); q("#notiz-form").requestSubmit();
+  pruefe(S.notizen[0]?.bezug === "A" && S.notizen[0].bezugName === "Testaktie" && /Plan/.test(notizenZu("A")), "Notiz zum Depotwert: " + JSON.stringify(S.notizen[0]));
+  q('[data-notiz-neu=""]').click(); q('#notiz-form [name="titel"]').value = "Coin"; tippe(q("#notiz-produkt-suche"), "Solana"); q("[data-vorschlag-notiz]").click();
+  pruefe(q('#notiz-form [name="titel"]').value === "Coin" && q("[data-notiz-produkt]").value === "t:SOL-EUR", "Titel bleibt beim Wählen");
+  q("#notiz-form").requestSubmit(); const c = S.notizen.find((n) => n.titel === "Coin");
+  pruefe(c?.bezug === "t:SOL-EUR" && c.bezugName === "Solana" && /Solana/.test(notizZeile(c)), "Notiz zum gesuchten Produkt: " + JSON.stringify(c));
+  ui.notiz = { id: c.id }; zeichnen(); q("#notiz-form").requestSubmit(); pruefe(c.bezugName === "Solana", "Name bleibt beim erneuten Speichern");
+  ui.rechner = null; vorschlagStop(); zeige("uebersicht");
+  return f;
+}
 async function neu0126Test() {
   const f = [], pruefe = (ok, t) => { if (!ok) f.push(t); }, nah = (a, b, e = 0.01) => a != null && Math.abs(a - b) <= e;
   const jetzt = Date.now(), iso = (min) => new Date(jetzt - min * 6e4).toISOString(), m = (c, n) => ({ codeMarket: c, name: n });
@@ -1885,7 +1950,7 @@ async function neu0122Test() {
   ui.detail = null; ui.tradeVerlauf = {}; ui.tradeStand = {}; window.__daten = null; window.__kiAntwort = null;
   return f;
 }
-const DIENSTE_NAMEN_TEST = /^(OpenRouter|Claude|ChatGPT|Google|Gemini|Finnhub|Alpha Vantage|Twelve Data|Financial Modeling Prep|FMP|Beta|EV\/EBITDA|Bitpanda|Kraken|Hyperliquid|Bitunix|Anthropic|OpenAI|USD|·.*)\b.*$/;
+const DIENSTE_NAMEN_TEST = /^(OpenRouter|Claude|ChatGPT|Google|Gemini|Finnhub|Alpha Vantage|Twelve Data|Financial Modeling Prep|FMP|Beta|EV\/EBITDA|Bitpanda|Kraken|Hyperliquid|Bitunix|Binance|Bitvavo|Bybit|OKX|Bitget|Coinbase|Anthropic|OpenAI|USD|·.*)\b.*$/;
 // 0.121: Gesamtrisiko, automatische Linien, Doppel-Top/-Boden, Liquidationszonen, Kerzen-Leiste im Hebel-Rechner und in Notizen.
 // Sollwerte (Python/Decimal): 1200−10·110·0,99 = 111 · 250−100·1,5·0,99 = 101,5 · zusammen 212,5 = 13,955 % von 1522,75 · gegen Einstand 89−51,5 = 37,5
 // Liquidation BTC 50.000, 10×, 1,25 % + 0,045 %: Long 45.613,19 · Short 54.274,64
@@ -1948,7 +2013,7 @@ async function neu0121Test() {
     const texte = [...bt, gesamtRisikoKarte([S.aktiv]), hebelZeitraumKnoepfe(ui.rechner), liqKarte(x, ui.rechner), liqKarte(x, {}), ...[[P1, top], [P2, topJa], [P3, boden], [P4, boden], [mw, wieder], [{ ...P3, muster: { ...P3.muster, zurueck: true } }, boden], [null, top], [kerzenMarken(gerade), gerade]].map(([a, b]) => kerzenMarkenText(a, b, (v) => String(v)))].flatMap(sammeln);
     ui.rechner.kerze = "15m"; texte.push(...sammeln(hebelZeitraumKnoepfe(ui.rechner)), ...sammeln(zeitraumText({ name: "Bitcoin" }, hebelKurse(ui.rechner, hebelBasis(ui.rechner)))));
     texte.push("Kerzen konnten nicht geladen werden – neuer Versuch in 30 Sekunden.", "Für diesen Wert liefert die Kursquelle keine solchen Kerzen.", "Kerzen werden geladen …", "Noch kein Stop gesetzt. Öffne eine Position, tippe bei „📍 Mein Trade“ in den Chart und wähle 🛑 Stop – dann steht hier, was du höchstens verlierst.", "Gezeigt sind die 8 größten.", ...(WAS_NEU["0.121"] || ["WAS_NEU 0.121"]), ...(WAS_NEU_KURZ["0.121"] || ["KURZ 0.121"]));
-    for (const t of new Set(texte)) if (!/^(🔎 )?(Bitcoin USD|BTC[-\/][A-Z]{3}|[A-Z]{3,4}|Jul)$/.test(t) && trKern(t, "en") == null) f.push("Englisch fehlt: " + t); }
+    for (const t of new Set(texte)) if (!/^(🔎 )?(Bitcoin USD|BTC[-\/][A-Z]{3}|[A-Z]{3,4}|Jul|(Kraken|Hyperliquid|Binance|Bitunix|Bitvavo|Bybit|OKX|Bitget|Coinbase)( · (Perp|Spot))?)$/.test(t) && trKern(t, "en") == null) f.push("Englisch fehlt: " + t); }
   ui.rechner = null; ui.rechnerOffen = false; ui.notiz = null; ui.tradeVerlauf = {}; ui.hebelVerlauf = {}; S.notizen = [];
   return f;
 }
@@ -2875,7 +2940,8 @@ async function englischTest() {
   window.__fehlend = new Set();
   const seiten = ["uebersicht", "positionen", "watchlist", "kalender", "news", "notizen", "mehr", "daten", "depots", "buchungen", "sicherheit",
                   "datenschutz", "einstellungen", "schluessel", "ki", "hinweise", "unterstuetzen", "webseiten", "sachwerte", "steuer", "feedback", "alarmeinst"];
-  const namen = new Set(["Google News", "Yahoo Finance", "Depot-Kompass", "https://…/rss", "Finnhub", "Twelve Data", "Financial Modeling Prep", "Alpha Vantage", ".dksafe"]);
+  const namen = new Set(["Google News", "Yahoo Finance", "Depot-Kompass", "https://…/rss", "Finnhub", "Twelve Data", "Financial Modeling Prep", "Alpha Vantage", ".dksafe",
+    "Binance", "Hyperliquid", "Bitunix", "Bybit", "OKX", "Kraken", "Bitget", "Coinbase"]);   // 0.127: Börsennamen (Eigennamen) in den Broker-Gruppen
   const namenMerken = () => {
     for (const d of Object.values(S.depots)) { namen.add(d.name); for (const i of Object.values(d.instrumente)) namen.add(i.name);
       for (const b of d.buchungen) { if (b.notiz) namen.add(b.notiz); } }
@@ -3792,6 +3858,9 @@ async function seitePruefen(q) {
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "screenshot") {
       const f = await screenshotTest();
+      text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
+    } else if (q.get("modus") === "neu0127") {
+      const f = await neu0127Test();
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "neu0126") {
       const f = await neu0126Test();

@@ -2,6 +2,13 @@
 
 All versions are **alpha** (test phase). Newest first.
 
+## 0.127 – 17 Dec 2026 – Faster search, notes linked to products
+- 📝 Notes linked to a product: when you create a note, you now choose which product it belongs to – from your portfolios, your watchlist or via search. You can also do this later for existing notes.
+- 🔎 Suggestions while typing: in the leverage calculator, the watchlist and notes, matching assets appear after just two letters. You no longer need to tap “Search” for that.
+- 🏦 Broker first, then its products: in the leverage calculator, offers are now listed under their broker, for example Kraken with perp and spot. The certificate search names the chosen broker above the results.
+- 🎯 Take-profit on the correct side: when you switch between long and short, take-profit and stop-loss now move along. For long, take-profit is above the entry, for short below it. If a value does not fit, the app tells you and does not draw it as profit.
+- 🎯 More precise leverage calculator: for Hyperliquid (HYPE) and SUI the app now uses the coin's maintenance margin, even without price history. For perps it now says that funding is not included.
+
 ## 0.126 – 16 Dec 2026 – Leveraged products with correct price and leverage
 - 📈 Leveraged products with the current bid price: profit and loss now use the price at which you could sell – like your broker. Until now an old price or your own purchase price could remain, so only the fee showed up as a loss. If a price is missing, the app now says so. The trade image shows price and time.
 - 🎚️ Mini futures calculated correctly: the number in the name is the knock-out barrier, not the strike. Leverage, entry and break-even now use the actual strike.
