@@ -2,6 +2,11 @@
 
 All versions are **alpha** (test phase). Newest first.
 
+## 0.129 – 23 Dec 2026 – Bitunix import
+- 📥 Bitunix import: load your closed leveraged trades from Bitunix. Use the “Futures Positions History” export there; the ZIP file works directly. Each position counts with its result after all fees and funding, on the day it was closed and converted to euros. Duplicate rows in the file count only once.
+- 🖼️ Bitunix profit card: if you add the picture of a position, the app reads coin, direction, leverage and result. Nothing is booked from it because the card does not show the quantity – the app tells you which export you need.
+- 📦 ZIP with CSV: if a ZIP file contains CSV files, the app now reads them directly. Before, you had to unpack them first.
+
 ## 0.128 – 22 Dec 2026 – Connection to Chart Analyst (desktop)
 - 🔗 Connection to Chart Analyst (desktop only): under More → Connections you link the app to the Depot-Kompass Chart Analyst – with its own API key and only inside your own network. Chart Analyst only sees the name, ticker, ISIN and type of your assets, no quantities and no amounts. While the app is locked, it gets nothing.
 - 📈 Open in chart (desktop only): on an asset’s detail page, a button opens it directly in Chart Analyst.

@@ -2,6 +2,11 @@
 
 Alle Versionen sind **Alpha** (Testphase). Neueste oben.
 
+## 0.129 – 23.12.2026 – Bitunix-Import
+- 📥 Bitunix-Import: Lies deine geschlossenen Hebel-Trades von Bitunix ein. Nimm dort den Export „Futures Positions History“, die ZIP-Datei geht direkt. Je Position zählt das Ergebnis nach allen Gebühren und Funding, am Tag des Schließens und in Euro umgerechnet. Doppelte Zeilen der Datei zählen nur einmal.
+- 🖼️ Bitunix-Gewinnkarte: Fügst du das Bild einer Position ein, liest die App Coin, Richtung, Hebel und Ergebnis. Eingebucht wird daraus nichts, denn die Stückzahl fehlt auf der Karte – die App sagt dir, welchen Export du brauchst.
+- 📦 ZIP mit CSV: Liegen in einer ZIP-Datei CSV-Dateien, liest die App sie jetzt direkt ein. Vorher musstest du sie erst entpacken.
+
 ## 0.128 – 22.12.2026 – Verbindung zum Chart Analyst (Desktop)
 - 🔗 Verbindung zum Chart Analyst (nur am Desktop): Unter Mehr → Verbindungen verbindest du die App mit dem Depot-Kompass Chart Analyst – mit einem eigenen API-Schlüssel und nur im eigenen Netz. Der Chart Analyst sieht nur Name, Ticker, ISIN und Art deiner Werte, keine Stückzahlen und keine Beträge. Ist die App gesperrt, bekommt er nichts.
 - 📈 Im Chart öffnen (nur am Desktop): Auf der Detailseite eines Werts öffnet ein Knopf den Wert direkt im Chart Analyst.

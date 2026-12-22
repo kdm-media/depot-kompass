@@ -136,7 +136,7 @@ function bestand() {
       const menge = Math.min(st, Math.max(0, p.stueck));
       const anteil = p.stueck > 0 ? menge / p.stueck : 0;
       const abgang = p.einstand * anteil;
-      if (b.typ === "verkauf") { const erg = menge * (+b.kurs || 0) - gebuehr - steuer - abgang; p.realisiert += erg; p.realEin += abgang; if (erg < 0) p.realVerl += erg; }   // 0.115: Verluste getrennt   // 0.103: Bezug fuer Realisiert in %
+      if (b.typ === "verkauf") { const erg = menge * (+b.kurs || 0) - gebuehr - steuer - abgang; p.realisiert += erg; if (!b.ohneBezug) p.realEin += abgang; if (erg < 0) p.realVerl += erg; }   // 0.115: Verluste getrennt   // 0.103: Bezug fuer Realisiert in %
       if (st - menge > 1e-9) (p.ueber ??= []).push({ datum: b.datum, stueck: st - menge });
       p.einstand -= abgang; p.stueck -= menge; p.kosten += gebuehr;
       if (Math.abs(p.stueck) < 1e-9) { p.stueck = 0; p.einstand = 0; }
@@ -1686,7 +1686,7 @@ function uebersicht() {
       <h1 style="margin:0;font-size:22px">Noch leer</h1>
       <p>Wähle die CSV- oder PDF-Exporte deiner Broker und Banken – gern <b>alle auf einmal</b>. Jeder Broker bekommt sein eigenes Depot, die Übersicht zeigt danach alles zusammen.</p>
       <div class="knoepfe"><label class="knopf haupt" style="text-align:center">📄 CSV / PDF / Screenshot wählen
-          <input type="file" id="import-datei" accept=".csv,.json,.txt,.html,.htm,.dksafe,application/octet-stream,.pdf,.png,.jpg,.jpeg,.webp,text/*,text/html,application/json,application/pdf,image/*" multiple hidden></label>
+          <input type="file" id="import-datei" accept=".csv,.zip,.json,.txt,.html,.htm,.dksafe,application/zip,application/octet-stream,.pdf,.png,.jpg,.jpeg,.webp,text/*,text/html,application/json,application/pdf,image/*" multiple hidden></label>
         <button class="knopf" data-plus="depot">🗂️ Leeres Depot anlegen</button>
         <button class="knopf" data-neu="buchung">✍️ Von Hand eintragen</button></div>
     </section>`;
@@ -2095,6 +2095,7 @@ function datenSeite() {
         <li>Bitvavo – Transaktionsverlauf</li>
         <li>OKX – Handelsverlauf (Spot gegen Euro)</li>
         <li>Binance – Handelsverlauf (Spot gegen Euro)</li>
+        <li>Bitunix – Futures-Positionen (Export „Futures Positions History“, CSV oder ZIP), nur geschlossene</li>
         <li>Scalable Capital – Transaktionen (Broker-Transactions.csv)</li>
         <li>Smartbroker+ – Depotbestand und Transaktionen</li>
         <li>Kraken-App – Aktivitäten (CSV)</li>
@@ -2108,7 +2109,7 @@ function datenSeite() {
         <li><b>Andere PDF</b> mit einer Tabelle: Spalten einmal zuordnen. PDFs werden nur auf dem Gerät gelesen. Scans/Fotos gehen nicht.</li>
       </ul>
       <label class="knopf haupt" style="display:block;text-align:center">📄 CSV, PDF oder Screenshot wählen
-        <input type="file" id="import-datei" accept=".csv,.json,.txt,.html,.htm,.dksafe,application/octet-stream,.pdf,.png,.jpg,.jpeg,.webp,text/*,text/html,application/json,application/pdf,image/*" multiple hidden></label>
+        <input type="file" id="import-datei" accept=".csv,.zip,.json,.txt,.html,.htm,.dksafe,application/zip,application/octet-stream,.pdf,.png,.jpg,.jpeg,.webp,text/*,text/html,application/json,application/pdf,image/*" multiple hidden></label>
       <p class="klein" style="margin-bottom:0">Mehrere Dateien auf einmal gehen auch – jede kommt nacheinander in die Vorschau.</p>
     </section>
     <h2>Aus dem Internet laden</h2>
@@ -2285,7 +2286,7 @@ function binanceFxAnwenden(v, kurse) {
     if (!b.fx || b.fx.umgerechnet) continue;
     const [k, d] = kursAmTag(kurse[b.fx.w] || {}, b.datum);
     if (!(k > 0) || !(b.fx.kursQ > 0)) { offen++; b.grund = `Paar gegen ${b.fx.w} – kein Tageskurs für ${datum(b.datum)}`; continue; }
-    b.kurs = rund(b.fx.kursQ * k, 6); b.gebuehr = rund((b.fx.gebQ || 0) * k, 4);
+    b.kurs = rund(b.fx.kursQ * k, b.fx.genau ? 12 : 6); b.gebuehr = rund((b.fx.gebQ || 0) * k, b.fx.genau ? 8 : 4);   // 0.129: genau = Kleinst-Coins mit vielen Stück
     b.notiz = ((b.notiz ? b.notiz + " · " : "") + `umgerechnet: ${fZahl.format(b.fx.kursQ)} ${b.fx.w} × ${fZahl.format(rund(k, 6))} € (1 ${b.fx.w}, Tagesschluss ${datum(d)}, Yahoo)`);
     b.fx.umgerechnet = true; b.storno = false; b.grund = ""; n++;
   }
@@ -2334,6 +2335,38 @@ function csvZeilen(text, trenner) {
   return { kopf, daten: zeilen.map((z) => Object.fromEntries(kopf.map((k, j) => [k, (z[j] ?? "").trim()]))) };
 }
 
+/** 0.129 (Wunsch 22.12.2026): geschlossene Perp-Positionen von Bitunix. Je Position ein Kauf und ein Verkauf, beide am SCHLIESSTAG:
+ *  das Ergebnis zaehlt erst beim Schliessen, und Hebelpositionen blaehen so weder Depotwert noch Verlauf auf (Wechselkurs trifft nur das Ergebnis).
+ *  Verkaufskurs = Einstieg + Ergebnis je Stueck - bei Long der Ausstieg, bei Short gespiegelt. Gebuehr = Ergebnis brutto - netto (mit Funding).
+ *  Bitunix schreibt manche Zeilen mehrfach in die Datei: voellig gleiche Zeilen zaehlen einmal. */
+function bitunixPositionen(daten, B) {
+  const gesehen = new Set(), tagVon = (d) => isoLokal(d), uhr = (d) => d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+  let doppelt = 0, n = 0, unlesbar = 0;
+  const summe = {};
+  for (const z of daten) {
+    const schluessel = Object.values(z).join("|");
+    if (gesehen.has(schluessel)) { doppelt++; continue; }
+    gesehen.add(schluessel);
+    const m = String(z.futures || "").match(/^([A-Z0-9]+?)(USDT|USDC|USD)\s+(Long|Short)\b/i);
+    const q = parseFloat(String(z["closed amount"]).replace(/,/g, "")), ein = zahlPunkt(z["average entry price"]), aus = zahlPunkt(z["average closing price"]);
+    const brutto = zahlPunkt(z["position pnl"]), netto = zahlPunkt(z["realized pnl"]), auf = new Date(z["opening time"]), zu = new Date(z["closed time"]);
+    if (!m || !(q > 0) || !(ein > 0) || !Number.isFinite(brutto) || !Number.isFinite(netto) || isNaN(auf) || isNaN(zu)) { unlesbar++; continue; }
+    const w = m[2].toUpperCase(), short = /short/i.test(m[3]), tag = tagVon(zu), kursZu = ein + brutto / q;
+    const fxGeht = BINANCE_FX.includes(w), grund = fxGeht ? `Paar gegen ${w} – erst in Euro umrechnen` : `Paar gegen ${w} – nur USDT und USDC`;
+    const ref = "bx:" + [z.futures, z["opening time"], z["closed time"], z["closed amount"]].join(":");
+    const gleich = { datum: tag, name: `${m[1].toUpperCase()} ${short ? "Short" : "Long"} · Bitunix Perp`, isin: "", art: "Perp", richtung: short ? "short" : "long", stueck: q, storno: true, grund, ohneBezug: true };   // ohneBezug: Kontraktwert mit Hebel ist kein Einstand (Realisiert %)
+    const fx = (kursQ, gebQ) => fxGeht ? { w, kursQ, gebQ, genau: true } : null;
+    B.push({ ...gleich, typ: "kauf", kurs: ein, gebuehr: 0, fx: fx(ein, 0), zeit: (tagVon(auf) === tag ? auf : zu).toISOString(), ref: ref + ":k",
+             notiz: `geöffnet ${datum(tagVon(auf))} ${uhr(auf)}, Einstieg ${fZahl.format(ein)} ${w}` });
+    B.push({ ...gleich, typ: "verkauf", kurs: kursZu, gebuehr: brutto - netto, fx: fx(kursZu, brutto - netto), zeit: zu.toISOString(), ref: ref + ":v",
+             notiz: `geschlossen ${uhr(zu)}, Ausstieg ${fZahl.format(aus ?? kursZu)} ${w}, Ergebnis ${fZahl.format(rund(netto, 4))} ${w} nach Gebühren${short ? " (Short: Verkaufskurs gespiegelt)" : ""}` });
+    summe[w] = (summe[w] || 0) + netto; n++;
+  }
+  if (!n) throw new Error("In der Bitunix-Datei steht keine geschlossene Position.");
+  return `${n} geschlossene Positionen, Ergebnis nach Gebühren: ${Object.entries(summe).map(([w, s]) => fZahl.format(rund(s, 2)) + " " + w).join(", ")}.`
+    + (doppelt ? ` ${doppelt} doppelte Zeilen der Datei zählen nicht.` : "") + (unlesbar ? ` ${unlesbar} Zeilen nicht lesbar.` : "") + " Offene Positionen stehen nicht in der Datei.";
+}
+
 function erkennen(text, dateiname) {
   if (/^\s*\{/.test(text)) return { format: "Sicherung", sicherung: JSON.parse(text) };
   // 0.69: HTML (z. B. gespeicherte Bank-/Broker-Seite oder eine Zusammenfassung) -> groesste Tabelle als CSV
@@ -2349,7 +2382,7 @@ function erkennen(text, dateiname) {
   const { kopf, daten } = csvZeilen(text, trenner);
   const hat = (...k) => k.every((x) => kopf.includes(x));
   const B = [];
-  let format, konto = "";
+  let format, konto = "", hinweis = "";
 
   if (hat("datetime", "category", "type", "symbol", "shares", "price", "transaction_id")) {
     // 0.98: Uhrzeit des Trades (UTC) fuer den Trade-Chart im Gewinn-Kalender - nur wenn sie wirklich zum Datum passt
@@ -2614,6 +2647,12 @@ function erkennen(text, dateiname) {
                notiz: fee && feeEinheit && feeEinheit !== "EUR" && feeEinheit !== basis && !(fx && feeEinheit === quote) ? `Gebühr ${fee} ${feeEinheit} (nicht in Euro, nicht abgezogen)` : "",
                ref, storno: !!grund, grund });
     }
+  } else if (hat("futures", "opening time", "average entry price", "closed amount", "position pnl", "realized pnl", "closed time")) {
+    // 0.129: Bitunix Futures - geschlossene Positionen (Export "Futures Positions History")
+    format = "Bitunix – Futures-Positionen"; konto = "Bitunix";
+    hinweis = bitunixPositionen(daten, B);
+  } else if (hat("date", "side", "futures", "average price", "realized p/l", "fee")) {
+    throw new Error("Das ist die Order- oder Trade-Liste von Bitunix. Bitte beim Export „Futures Positions History“ wählen – dort stehen Gewinn, Gebühren und Funding je Position.");
   } else if (hat("date", "type", "isin", "shares", "price", "amount")) {
     format = "Scalable Capital – Transaktionen"; konto = "Scalable";
     const sz = spaltenZahlen(daten, ["shares", "price", "amount", "fee", "tax"], zahl);
@@ -2687,7 +2726,7 @@ function erkennen(text, dateiname) {
 
   if (!B.length) throw new Error(`${format}: keine Buchungen in der Datei gefunden (nur Kopfzeile oder falscher Zeitraum?).`);
   for (const b of B) if (b.ueberspringen) b.storno = true;
-  const v = { format, konto: konto || B.find((b) => b.konto)?.konto || dateiname.replace(/\.[^.]+$/, "").slice(0, 30), buchungen: B, mitKonto: true };
+  const v = { format, konto: konto || B.find((b) => b.konto)?.konto || dateiname.replace(/\.[^.]+$/, "").slice(0, 30), buchungen: B, mitKonto: true, ...(hinweis ? { hinweis } : {}) };
   vorschauPruefen(v);
   return v;
 }
@@ -3511,6 +3550,12 @@ function screenshotAllgemein(t, x) {
 function screenshotErkennen(text, x) {
   const t = String(text || "").replace(/[‘’]/g, "'"), z = (re) => (t.match(re) || [])[1];
   const g = bildZahlen(t, zahl);
+  // 0.129: Gewinn-Karte von Bitunix ("XRPUSDT Long 100X, +45.7685 USDT") - ohne Stueckzahl, daraus laesst sich nichts buchen
+  const bx = t.match(/\b([A-Z0-9]{2,15})(?:USDT|USDC)\b[^\w\n]*(Long|Short)\s+(\d{1,3})\s*[x×]/i);
+  if (bx && /Bitunix|Entry Price/i.test(t)) {
+    const g2 = (t.match(/([+\-−–]\s?\d[\d.,]*)\s*(USDT|USDC)/) || []);
+    throw new Error(`Bitunix-Karte erkannt: ${bx[1].toUpperCase()} ${/short/i.test(bx[2]) ? "Short" : "Long"} ${bx[3]}×${g2[1] ? ", " + g2[1].replace(/\s/g, "").replace(/[−–]/, "-").replace(".", ",") + " " + g2[2] : ""}. Darauf fehlt die Stückzahl. Bitte in Bitunix „Futures Positions History“ exportieren und die Datei hier einlesen – das Bild kannst du als Notiz speichern.`);
+  }
   const bestand = screenshotBestand(t, x); if (bestand) return bestand;   // 14.12.2026: Bestandsübersicht (Kraken „Guthaben“ …)
   const kopf = t.match(/Du hast\s+([\d.,]+)\s*€\s*(erhalten|investiert|gekauft|verkauft)/i);
   const label = z(/^\s*(Verkaufen|Verkauf|Kaufen|Kauf|Sparplan)\b/mi);
@@ -3737,6 +3782,7 @@ function vorschauPruefen(v) {
       b.name = TYPEN[b.typ];
     }
     b.ueberspringen = !!b.storno; b.grund = b.storno ? b.grund || "storniert" : "";
+    if (b.fx?.genau && !b.fx.umgerechnet && refs.has(b.ref)) { b.grund = "schon importiert"; b.fx = null; continue; }   // 0.129: Bitunix erneut eingelesen
     if (b.storno) continue;
     if (b.kontobewegung && !v.mitKonto) { b.ueberspringen = true; b.grund = "nur Broker"; continue; }
     if (refs.has(b.ref) || imDatei.has(b.ref)) { b.ueberspringen = true; b.grund = "schon importiert"; continue; }
@@ -3895,7 +3941,7 @@ function vorschauUebernehmen() {
     D.buchungen.push({ nr: ++nr, typ: b.typ, datum: b.datum, instrument: id, konto: b.konto || konto,
                        stueck: b.stueck, kurs: b.kurs, gebuehr: b.gebuehr || 0, steuer: b.steuer || 0,
                        betrag: b.betrag, einstand: b.einstand, kasse: b.kasse ?? null, haltefrist: b.haltefrist || "",
-                       notiz: b.notiz || "", ref: b.ref, quelle: v.format, importId: imp, ...(b.ertrag ? { ertrag: true } : {}), ...(b.screenshot ? { screenshot: true } : {}),
+                       notiz: b.notiz || "", ref: b.ref, quelle: v.format, importId: imp, ...(b.ertrag ? { ertrag: true } : {}), ...(b.screenshot ? { screenshot: true } : {}), ...(b.ohneBezug ? { ohneBezug: true } : {}),
                        ...(b.zeit ? { zeit: b.zeit } : {}) });
     n++;
   }
@@ -4587,6 +4633,34 @@ document.addEventListener("change", async (e) => {
   if (e.target.id === "import-datei" && e.target.files.length) await dateienEinlesen(e.target.files);
 });
 
+/** 0.129: CSV-Dateien aus einer normalen ZIP. null = keine CSV drin oder verschluesselt (dann ist es der eigene Export). */
+async function csvAusZip(roh) {
+  const d = new DataView(roh.buffer, roh.byteOffset, roh.byteLength), GRENZE = 50e6;
+  let e = roh.length - 22;
+  while (e >= 0 && e > roh.length - 66000 && d.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0 || d.getUint32(e, true) !== 0x06054b50) return null;
+  const anzahlE = d.getUint16(e + 10, true), aus = [];
+  let p = d.getUint32(e + 16, true), gesamt = 0;
+  for (let k = 0; k < anzahlE && k < 200; k++) {
+    if (p + 46 > roh.length || d.getUint32(p, true) !== 0x02014b50) return null;
+    const flag = d.getUint16(p + 8, true), art = d.getUint16(p + 10, true), gepackt = d.getUint32(p + 20, true), nl = d.getUint16(p + 28, true);
+    const kopf = d.getUint32(p + 42, true), name = new TextDecoder().decode(roh.subarray(p + 46, p + 46 + nl));
+    p += 46 + nl + d.getUint16(p + 30, true) + d.getUint16(p + 32, true);
+    if (flag & 1) return null;
+    if (!/\.csv$/i.test(name) || /^__MACOSX\//.test(name)) continue;
+    if (kopf + 30 > roh.length || (art !== 0 && art !== 8)) return null;
+    const ab = kopf + 30 + d.getUint16(kopf + 26, true) + d.getUint16(kopf + 28, true), teil = roh.subarray(ab, ab + gepackt), stuecke = [];
+    if (art === 0) { stuecke.push(teil); gesamt += teil.length; }
+    else {
+      const r = new Blob([teil]).stream().pipeThrough(new DecompressionStream("deflate-raw")).getReader();
+      for (;;) { const { done, value } = await r.read(); if (done) break; gesamt += value.length; if (gesamt > GRENZE) { r.cancel(); break; } stuecke.push(value); }
+    }
+    if (gesamt > GRENZE) throw new Error("ZIP zu groß (über 50 MB)");
+    aus.push({ name: name.split("/").pop(), roh: new Uint8Array(await new Blob(stuecke).arrayBuffer()) });
+  }
+  return aus.length ? aus : null;
+}
+
 /** Eine oder mehrere Dateien: nacheinander in die Vorschau. Kurslisten zuletzt,
  *  damit die Wertpapiere schon da sind. Fehler einer Datei halten den Rest nicht auf. */
 async function dateienEinlesen(dateien) {
@@ -4599,7 +4673,11 @@ async function dateienEinlesen(dateien) {
     const nach = (x) => { if (roh && !x.fehler) x.original = { name: d.name, roh, vorhanden: d.vorhandenesOriginal || null }; l.push(x); };
     try {
       // Eigener ZIP-Export (verschluesselt) -> Wiederherstellen
-      if (roh && roh[0] === 0x50 && roh[1] === 0x4b && roh[2] === 3 && roh[3] === 4) { l.push({ name: d.name, text: "", zip: bytesZuB64(roh) }); continue; }
+      if (roh && roh[0] === 0x50 && roh[1] === 0x4b && roh[2] === 3 && roh[3] === 4) {
+        // 0.129: unverschluesselte ZIP mit CSV (z. B. Bitunix) -> die CSV-Dateien einlesen
+        const csv = await csvAusZip(roh);
+        if (csv) { for (const c of csv) l.push({ name: c.name, text: new TextDecoder().decode(c.roh), original: { name: c.name, roh: c.roh, vorhanden: null } }); continue; }
+        l.push({ name: d.name, text: "", zip: bytesZuB64(roh) }); continue; }
       // Bild (Screenshot einer Order): Texterkennung offline auf dem Geraet
       if (/^image\//.test(d.type || "") || /\.(png|jpe?g|webp)$/i.test(d.name || "")) {
         meldung("Lese Screenshot … (beim ersten Mal ca. 10 Sekunden)");

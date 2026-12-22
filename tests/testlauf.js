@@ -1667,6 +1667,42 @@ async function neu0103Test() {
 // Sollwerte (Python): 190/200−1 = −5,0 % · 190/160−1 = +18,75 % · 110/100−1 = +10,0 % · 0,253·100 = 25,3 %
 /** 0.123: abgekürzter Basiswert („…, quantity: 10“), Kürzel-Suche in der Karte, KI-Schlüssel unten zugeklappt, Zeitachse im Bild. */
 /** 0.126 (Meldung 16.12.: Hebelprodukt -1 % statt Plus, Verlusttag wirkt wie offener Kauf): Geldkurs, Mini-Future-Basispreis, Kalender. Zahlen erfunden. */
+/** 0.129: Bitunix-Positionen (Testdatei 27a, erfundene Zahlen; Sollwerte mit Python/Decimal) */
+async function neu0129Test() {
+  const f = [], pruefe = (ok, t) => { if (!ok) f.push(t); }, nah = (a, b, e = 1e-6) => Math.abs(a - b) < e;
+  const hol = async (n) => new File([await (await fetch("testfaelle/" + n)).arrayBuffer()], n);
+  localStorage.clear(); S = leererGesamtstand(); S.einstellungen.einfuehrung = 99; oeffnen("d1"); ui.einfuehrung = null; ui.verdeckt = false; zeige("daten");
+  await dateienEinlesen([await hol("27c_bitunix_export.zip")]);
+  let v = ui.vorschau;
+  pruefe(v && v.format === "Bitunix – Futures-Positionen" && v.konto === "Bitunix" && v.buchungen.length === 8, "ZIP: " + JSON.stringify(v && [v.format, v.konto, v.buchungen.length]));
+  if (!v) return f;
+  pruefe(/^4 geschlossene Positionen, Ergebnis nach Gebühren: 11,61 USDT\. 1 doppelte/.test(v.hinweis), "Hinweis: " + v.hinweis);
+  pruefe(v.buchungen.every((b) => b.ueberspringen && /erst in Euro umrechnen/.test(b.grund)) && document.querySelector('[data-los="binance-fx"]'), "vor dem Umrechnen übersprungen, Knopf da");
+  pruefe(trKern(v.hinweis, "en")?.startsWith("4 closed positions") && trKern("Paar gegen USDT – erst in Euro umrechnen", "en"), "Englisch: Hinweis");
+  const [n, offen] = binanceFxAnwenden(v, { USDT: { "2026-05-05": 0.9, "2026-05-06": 0.92 } }); vorschauPruefen(v); zeichnen();
+  pruefe(n === 8 && offen === 0, "umgerechnet " + n + "/" + offen);
+  const btc = v.buchungen.filter((b) => /^BTC Long/.test(b.name)), sol = v.buchungen.filter((b) => /^SOL Short/.test(b.name));
+  pruefe(btc.length === 2 && btc[0].datum === "2026-05-05" && btc[1].datum === "2026-05-05" && btc[0].kurs === 45000 && btc[1].kurs === 45900 && nah(btc[1].gebuehr, 1.188), "BTC (beide am Schließtag, Gebühr mit Funding): " + JSON.stringify(btc));
+  pruefe(sol[1] && nah(sol[1].kurs, 82 * 0.92) && /Ausstieg 78 USDT/.test(sol[1].notiz) && sol[1].richtung === "short", "SOL Short gespiegelt: " + JSON.stringify(sol[1]));
+  vorschauUebernehmen();
+  const P = Object.values(bestand()), summe = (k) => P.reduce((a, p) => a + p[k], 0);
+  pruefe(D.buchungen.length === 8 && nah(summe("realisiert"), 10.3061464) && nah(summe("realVerl"), -24.1178), `realisiert ${summe("realisiert")} Verluste ${summe("realVerl")} n=${D.buchungen.length}`);
+  pruefe(P.every((p) => p.stueck === 0 && p.einstand === 0) && summe("realEin") === 0, "nichts offen, Hebelwert zählt nicht als Einstand");
+  // erneut einlesen: nichts doppelt, kein Umrechnen noetig
+  zeige("daten"); await dateienEinlesen([await hol("27a_bitunix_positionen.csv")]); v = ui.vorschau;
+  pruefe(v && v.buchungen.length === 8 && v.buchungen.every((b) => b.ueberspringen && b.grund === "schon importiert") && !document.querySelector('[data-los="binance-fx"]'), "zweiter Import: " + JSON.stringify(v && v.buchungen.map((b) => b.grund)));
+  ui.vorschau = null; ui.importSchlange = null;
+  // falsche Liste und Gewinnkarte: klare Meldung
+  const fehler = (fn) => { try { fn(); return ""; } catch (e) { return e.message; } };
+  const t27 = await (await hol("27b_bitunix_trades.csv")).text(), m1 = fehler(() => erkennen(t27, "x.csv"));
+  pruefe(/Futures Positions History/.test(m1) && trKern(m1, "en"), "Trade-Liste: " + m1);
+  const m2 = fehler(() => screenshotErkennen("Bitunix\nXRPUSDT Long 100X\n+50.00%\n+12.5000 USDT\nEntry Price 0.5000\nLast Price 0.5025", {}));
+  pruefe(/XRP Long 100×, \+12,5000 USDT/.test(m2) && trKern(m2, "en"), "Gewinnkarte: " + m2);
+  // eigene verschluesselte Sicherung bleibt, was sie ist: ZIP ohne CSV -> null
+  pruefe(await csvAusZip(new Uint8Array([0x50, 0x4b, 3, 4, ...new Array(40).fill(0)])) === null, "ZIP ohne CSV");
+  return f;
+}
+
 async function neu0127Test() {
   const f = [], pruefe = (ok, t) => { if (!ok) f.push(t); }, warte = (ms) => new Promise((r) => setTimeout(r, ms)), q = (s) => document.querySelector(s);
   const tippe = (el, v) => { el.value = v; el.dispatchEvent(new Event("input", { bubbles: true })); };
@@ -3858,6 +3894,9 @@ async function seitePruefen(q) {
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "screenshot") {
       const f = await screenshotTest();
+      text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
+    } else if (q.get("modus") === "neu0129") {
+      const f = await neu0129Test();
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "neu0127") {
       const f = await neu0127Test();

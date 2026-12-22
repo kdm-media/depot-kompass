@@ -1,0 +1,3 @@
+📥 Bitunix: geschlossene Hebel-Trades einlesen
+🖼️ Bitunix-Gewinnkarte wird erkannt
+📦 ZIP mit CSV direkt einlesen

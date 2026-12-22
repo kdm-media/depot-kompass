@@ -42,6 +42,8 @@ jeweils  Test 2,  Test 3 …  eintragen → jeder Fall bekommt sein eigenes Depo
                          25b_binance_alt.csv (altes Format) → 599 ADA (Einstand 299,50 €), realisiert +39,76 €
 10  Kraken doppelt         10a_kraken_ledgers.csv, danach 10b_kraken_trades.csv (beide Konto „Test 10“)
                            → beim zweiten: 0 neue (gleiche Trades); 0,2 ETH, realisiert 28,36 €, Konto 1.426,80 €
+27  Bitunix-Positionen     27a_bitunix_positionen.csv (erfundene Zahlen, eine Zeile doppelt), 27b = falsche Liste, 27c = 27a als ZIP
+                           → 4 Positionen; mit 0,90 € (05.05.) und 0,92 € (06.05.) je USDT: realisiert 10,31 €, Verluste −24,12 €
 
 Danach Internet an: Mehr → Datenschutz → Internet erlauben, dann Import → „Kurse & Daten aktualisieren“.
 Erwartung: echte Kurse, % seit Kauf, Charts, Earnings-/Dividenden-Termine im Kalender (nur für echte ISINs –
