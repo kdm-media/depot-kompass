@@ -38,7 +38,7 @@ und **alles wird auf dem Handy gerechnet**. Kein Server, kein Konto, keine Werbu
 
 ### Übersicht
 - **Gesamtvermögen** über alle Depots, mit Cash und Sachwerten. Eine Linie zeigt den Wertverlauf über
-  **1 Woche bis 5 Jahre oder alles**, dazu das eingesetzte Geld und den Gewinn in € und %.
+  **1 Woche bis 5 Jahre oder alles**, dazu das eingezahlte Geld und den Gewinn in € und %.
 - **Mehrere Depots** mit Reitern je Depot. Wahlweise liegen alle Depots übereinander, in % vergleichbar.
 - **Familie/Haushalt:** Jedes Depot gehört einer Person (Ich, Partner, Kind …). Es gibt Summen je Person
   und für den ganzen Haushalt. Depots anderer lassen sich „beobachten“, ohne dass sie mitzählen.

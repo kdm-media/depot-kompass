@@ -1667,6 +1667,34 @@ async function neu0103Test() {
 // Sollwerte (Python): 190/200−1 = −5,0 % · 190/160−1 = +18,75 % · 110/100−1 = +10,0 % · 0,253·100 = 25,3 %
 /** 0.123: abgekürzter Basiswert („…, quantity: 10“), Kürzel-Suche in der Karte, KI-Schlüssel unten zugeklappt, Zeitachse im Bild. */
 /** 0.126 (Meldung 16.12.: Hebelprodukt -1 % statt Plus, Verlusttag wirkt wie offener Kauf): Geldkurs, Mini-Future-Basispreis, Kalender. Zahlen erfunden. */
+/** 0.130 (Wunsch 23.12.2026): „Eingezahlt“ = nur gebuchte Einzahlungen. Zahlen aus 27a (erfunden), Sollwerte Python: Ergebnis 10,3061464; 100 − 20 + 10,3061464 = 90,3061464. */
+async function neu0130Test() {
+  const f = [], pruefe = (ok, t) => { if (!ok) f.push(t); }, nah = (a, b, e = 1e-6) => Math.abs(a - b) < e;
+  localStorage.clear(); S = leererGesamtstand(); S.einstellungen.einfuehrung = 99; oeffnen("d1"); ui.einfuehrung = null; ui.verdeckt = false; zeige("daten");
+  await dateienEinlesen([new File([await (await fetch("testfaelle/27a_bitunix_positionen.csv")).arrayBuffer()], "27a.csv")]);
+  binanceFxAnwenden(ui.vorschau, { USDT: { "2026-05-05": 0.9, "2026-05-06": 0.92 } }); vorschauPruefen(ui.vorschau); zeichnen(); vorschauUebernehmen();
+  const ids = [S.aktiv], kachel = () => [...document.querySelectorAll("#inhalt .wertchart .kennzahlen > div")].map((d) => d.textContent.replace(/\s+/g, " ").trim());
+  const buch = (typ, datum, betrag) => { D.buchungen.push({ nr: 900 + D.buchungen.length, typ, datum, instrument: "", konto: "Bitunix", betrag }); sichernAlle(); zeige("uebersicht"); };
+  // ohne Einzahlung: Ergebnis der Hebel-Trades ist kein eingesetztes Geld
+  let e = eingezahlt(ids); const ev = einsatzVerlauf(ids);
+  pruefe(e.ein === 0 && e.offen && e.perpOffen && gewinnBezug(e, 50) === null, "ohne Einzahlung: " + JSON.stringify(e));
+  pruefe(ev === null || nah(ev.einsatz.at(-1), 0), "Hebel-Ergebnis zählt als Einsatz: " + ev?.einsatz.at(-1));
+  zeige("uebersicht"); pruefe(!/Eingesetzt/.test(document.getElementById("inhalt").textContent), "Wort Eingesetzt noch da");
+  // mit Ein- und Auszahlung
+  buch("einzahlung", "2026-05-04", 100); buch("auszahlung", "2026-05-20", -20); e = eingezahlt(ids);
+  pruefe(nah(e.ein, 100) && nah(e.aus, 20) && !e.offen && gewinnBezug(e, 80) === 100, "mit Einzahlung: " + JSON.stringify(e));
+  pruefe(nah(cash().betrag, 90.3061464), "Cash " + cash()?.betrag);
+  const k = kachel(); pruefe(/^Eingezahlt ?100 €davon ausgezahlt 20 €$/.test(k[0].replace(/\u00a0/g, " ")) && k[1].includes("10,31"), "Kacheln: " + k.join(" | "));
+  // junges Depot: Einzahlung ist der Start, nicht Einstand + Cash
+  const box = document.createElement("div"); box.innerHTML = einfachChart(ids); const t = box.textContent.replace(/\s+/g, " ");
+  pruefe(/Eingezahlt/.test(t) && /10,31/.test(t) && !/Einstand \+ Cash/.test(t), "junges Depot: " + t);
+  // zweites Konto ohne Einzahlung: ehrlich dazusagen
+  D.instrumente.X = { name: "Testaktie", art: "Aktie", kurs: 50 }; D.buchungen.push({ nr: 990, typ: "kauf", datum: "2026-05-04", instrument: "X", konto: "Broker", stueck: 2, kurs: 50 });
+  e = eingezahlt(ids); pruefe(e.offen && !e.perpOffen && gewinnBezug(e, 180) === 180 && /nicht für alle Konten gebucht/.test(einzahlKachel(e)), "zwei Konten: " + JSON.stringify(e));
+  for (const x of ["keine Einzahlung gebucht", "nicht für alle Konten gebucht", "davon ausgezahlt 20 €", "davon ausgezahlt 5,000\u00a0€ · nicht für alle Konten gebucht"]) pruefe(trKern(x, "en"), "Englisch: " + x);
+  return f;
+}
+
 /** 0.129: Bitunix-Positionen (Testdatei 27a, erfundene Zahlen; Sollwerte mit Python/Decimal) */
 async function neu0129Test() {
   const f = [], pruefe = (ok, t) => { if (!ok) f.push(t); }, nah = (a, b, e = 1e-6) => Math.abs(a - b) < e;
@@ -3894,6 +3922,9 @@ async function seitePruefen(q) {
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "screenshot") {
       const f = await screenshotTest();
+      text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
+    } else if (q.get("modus") === "neu0130") {
+      const f = await neu0130Test();
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "neu0129") {
       const f = await neu0129Test();

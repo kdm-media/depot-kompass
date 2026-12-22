@@ -2,6 +2,10 @@
 
 Alle Versionen sind **Alpha** (Testphase). Neueste oben.
 
+## 0.130 – 23.12.2026 – Eingezahlt statt eingesetzt
+- 💶 Eingezahlt statt eingesetzt: Die Übersicht zeigt jetzt nur noch Geld, das du wirklich eingezahlt hast. Vorher rechnete die App ohne gebuchte Einzahlungen Käufe minus Verkäufe – dadurch konnte ein Verlust wie eingesetztes Geld aussehen. Ist keine Einzahlung gebucht, steht dort ein Strich.
+- 📉 Gewinn bei jungen Depots: In den ersten drei Wochen stand bei einem Konto mit gebuchten Einzahlungen „Gewinn 0 €“, auch wenn es Verluste gab. Jetzt zählt die Einzahlung als Start. Gewinn in % bezieht sich auf das Eingezahlte, wenn es vollständig gebucht ist.
+
 ## 0.129 – 23.12.2026 – Bitunix-Import
 - 📥 Bitunix-Import: Lies deine geschlossenen Hebel-Trades von Bitunix ein. Nimm dort den Export „Futures Positions History“, die ZIP-Datei geht direkt. Je Position zählt das Ergebnis nach allen Gebühren und Funding, am Tag des Schließens und in Euro umgerechnet. Doppelte Zeilen der Datei zählen nur einmal.
 - 🖼️ Bitunix-Gewinnkarte: Fügst du das Bild einer Position ein, liest die App Coin, Richtung, Hebel und Ergebnis. Eingebucht wird daraus nichts, denn die Stückzahl fehlt auf der Karte – die App sagt dir, welchen Export du brauchst.

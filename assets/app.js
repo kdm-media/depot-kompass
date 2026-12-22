@@ -1012,12 +1012,14 @@ const ZEITRAEUME = { "1w": ["1W", 1], "1m": ["1M", 4], "3m": ["3M", 13], "6m": [
  *  aus den Buchungen, Woche fuer Woche - gleiche Regeln wie im Wertverlauf. */
 function einsatzVerlauf(depotIds) {
   const fluss = [];
+  let hebel = 0;                       // 0.130: Ergebnis der Hebel-Trades ohne Einzahlung - kein eingesetztes Geld, zaehlt aber zum Gewinn
   for (const id of depotIds) {
     const d = S.depots[id], mitGeld = new Set(d.buchungen.filter((b) => KONTO_TYPEN.has(b.typ)).map((b) => b.konto || ""));
     for (const b of d.buchungen) {
       if (!b.datum) continue;
       let f = 0;
       if (mitGeld.has(b.konto || "")) { if (["einzahlung", "auszahlung", "karte"].includes(b.typ)) f = kassenDelta(b); }
+      else if (b.ohneBezug) hebel += kassenDelta(b);
       else if (["kauf", "verkauf", "dividende"].includes(b.typ)) f = -kassenDelta(b);
       else if (b.typ === "einbuchung" && !b.ertrag) f = b.einstand != null ? +b.einstand : 0;
       if (f) fluss.push([b.datum, f]);
@@ -1034,7 +1036,30 @@ function einsatzVerlauf(depotIds) {
     tage.push(iso); einsatz.push(summe);
     if (ende) break;
   }
-  return { tage, einsatz };
+  return { tage, einsatz, hebel };
+}
+
+/** 0.130 (Wunsch 23.12.2026): „Eingezahlt“ ist nur, was wirklich eingezahlt wurde – nie Käufe minus Verkäufe.
+ *  ein/aus = gebuchte Ein-/Auszahlungen; offen = ein Konto mit Käufen hat keine Einzahlung; uebertrag = Stücke kamen von
+ *  außen dazu; perpOffen = Hebel-Trades in so einem Konto (dort taugen Käufe minus Verkäufe nicht als Bezug für Prozent). */
+function eingezahlt(depotIds) {
+  const e = { ein: 0, aus: 0, offen: false, uebertrag: false, perpOffen: false };
+  for (const id of depotIds) {
+    const buch = S.depots[id].buchungen, mit = new Set(buch.filter((b) => b.typ === "einzahlung").map((b) => b.konto || ""));
+    for (const b of buch) {
+      if (b.typ === "einzahlung") e.ein += kassenDelta(b);
+      else if (b.typ === "auszahlung") e.aus -= kassenDelta(b);
+      else if (b.typ === "einbuchung" && !b.ertrag && !b.split) e.uebertrag = true;
+      if (["kauf", "einbuchung"].includes(b.typ) && !b.ertrag && !b.split && !mit.has(b.konto || "")) { e.offen = true; if (b.ohneBezug) e.perpOffen = true; }
+    }
+  }
+  return e;
+}
+/** Bezug für „Gewinn in %“: das Eingezahlte, wenn es vollständig gebucht ist; sonst wie bisher das Geld laut Buchungen (ohne Hebel-Trades). */
+const gewinnBezug = (e, einsatz) => e.ein > 0 && !e.offen && !e.uebertrag ? e.ein : e.perpOffen || !(einsatz > 0) ? null : einsatz;
+function einzahlKachel(e) {
+  const zusatz = !(e.ein > 0) ? "keine Einzahlung gebucht" : [e.aus > 0.005 ? `davon ausgezahlt ${eur(e.aus, true)}` : "", e.offen ? "nicht für alle Konten gebucht" : ""].filter(Boolean).join(" · ");
+  return `<div><small>Eingezahlt</small><b>${e.ein > 0 ? eur(e.ein, true) : "–"}</b>${zusatz ? `<small>${zusatz}</small>` : ""}</div>`;
 }
 
 /** Depot nur als Stichtag-Bestand (z. B. bestand.csv, Depotbestand): keine Historie.
@@ -1082,7 +1107,10 @@ function stichtagChart(depotIds) {
 
 /** Letzte Stufe: keine Historie, keine Kurse - Einstand -> Wert heute als einfache Linie. */
 function einfachChart(depotIds) {
-  const w = depotIds.map(depotWerte), jetzt = w.reduce((a, x) => a + x.gesamt, 0), ein = w.reduce((a, x) => a + x.einstand + x.cash, 0);
+  const w = depotIds.map(depotWerte), jetzt = w.reduce((a, x) => a + x.gesamt, 0);
+  // 0.130: sind die Einzahlungen gebucht, zaehlen sie als Start - sonst stand nach Verlusten im Cash-Konto „Gewinn 0 €“
+  const ez = eingezahlt(depotIds), echt = ez.ein > 0 && !ez.offen && !ez.uebertrag, ev = echt ? einsatzVerlauf(depotIds) : null;
+  const ein = ev ? ev.einsatz.at(-1) : w.reduce((a, x) => a + x.einstand + x.cash, 0);
   if (!jetzt && !ein) return "";
   const B = 300, H = 90, min = Math.min(jetzt, ein), max = Math.max(jetzt, ein), sp = max - min || 1;
   const y = (x) => (H - 4 - (x - min) / sp * (H - 8)).toFixed(1), g = jetzt - ein;
@@ -1093,11 +1121,11 @@ function einfachChart(depotIds) {
         <polyline points="0,${y(ein)} ${B},${y(jetzt)}" fill="none" stroke="var(--akzent)" stroke-width="2" vector-effect="non-scaling-stroke"/>
       </svg>
       <div class="kennzahlen">
-        <div><small>Einstand + Cash</small><b>${eur(ein, true)}</b>${pzK(ein > 0 ? ant(100) : "")}</div>
-        <div><small>heute</small><b>${eur(jetzt, true)}</b>${pzK(antVon(jetzt, ein))}</div>
-        <div><small>Gewinn</small><b class="${vz(g)}-t">${eurVz0(g)}</b><small>${pct(ein ? g / ein * 100 : null)}</small></div>
+        ${ev ? einzahlKachel(ez) : `<div><small>Einstand + Cash</small><b>${eur(ein, true)}</b>${pzK(ein > 0 ? ant(100) : "")}</div>`}
+        <div><small>heute</small><b>${eur(jetzt, true)}</b>${ev ? "" : pzK(antVon(jetzt, ein))}</div>
+        <div><small>Gewinn</small><b class="${vz(g)}-t">${eurVz0(g)}</b><small>${pct(ev ? g / ez.ein * 100 : ein ? g / ein * 100 : null)}</small></div>
       </div>
-      <p class="klein" style="margin:4px 0 0">Noch keine Historie – nur Einstand und heutiger Wert. Den Verlauf bringen Transaktionen des Brokers oder ⚙️ → Import → „Kurse &amp; Daten aktualisieren“.</p>
+      <p class="klein" style="margin:4px 0 0">${ev ? "Noch keine drei Wochen Historie – nur Einzahlungen und heutiger Wert." : "Noch keine Historie – nur Einstand und heutiger Wert."} Den Verlauf bringen Transaktionen des Brokers oder ⚙️ → Import → „Kurse &amp; Daten aktualisieren“.</p>
     </div>`;
 }
 
@@ -1120,19 +1148,19 @@ function einsatzChart(depotIds) {
     if (!e || e.einsatz.length < 3) return "";
     const B = 300, H = 90, max = Math.max(...e.einsatz, 1), min = Math.min(0, ...e.einsatz);
     const pkt = e.einsatz.map((x, k) => `${(k / (e.einsatz.length - 1) * B).toFixed(1)},${(H - 4 - (x - min) / (max - min || 1) * (H - 8)).toFixed(1)}`).join(" ");
-    const jetzt = depotIds.reduce((a, id) => a + depotWerte(id).gesamt, 0), gewinn = jetzt - e.einsatz.at(-1);
+    const jetzt = depotIds.reduce((a, id) => a + depotWerte(id).gesamt, 0), gewinn = jetzt - e.einsatz.at(-1) + e.hebel, ez = eingezahlt(depotIds), bezug = gewinnBezug(ez, e.einsatz.at(-1));
     return `
     <div class="wertchart">
-      <svg viewBox="0 0 ${B} ${H}" width="100%" height="110" preserveAspectRatio="none" aria-label="Eingesetztes Geld">
+      <svg viewBox="0 0 ${B} ${H}" width="100%" height="110" preserveAspectRatio="none" aria-label="Geld laut Buchungen">
         <polygon points="0,${H} ${pkt} ${B},${H}" fill="var(--leise)" fill-opacity=".12"/>
         <polyline points="${pkt}" fill="none" stroke="var(--akzent)" stroke-width="2" vector-effect="non-scaling-stroke"/>
       </svg>
       <div class="kennzahlen">
-        <div><small>Eingesetzt</small><b>${eur(e.einsatz.at(-1), true)}</b><small>seit ${datum(e.tage[0])}</small></div>
-        <div><small>Wert heute</small><b>${eur(jetzt, true)}</b>${pzK(antVon(jetzt, e.einsatz.at(-1)), "vom Einsatz")}</div>
-        <div><small>Gewinn</small><b class="${vz(gewinn)}-t">${eurVz0(gewinn)}</b><small>${pct(e.einsatz.at(-1) ? gewinn / e.einsatz.at(-1) * 100 : null)}</small></div>
+        ${einzahlKachel(ez)}
+        <div><small>Wert heute</small><b>${eur(jetzt, true)}</b></div>
+        <div><small>Gewinn</small><b class="${vz(gewinn)}-t">${eurVz0(gewinn)}</b><small>${pct(bezug ? gewinn / bezug * 100 : null)}</small></div>
       </div>
-      <p class="klein" style="margin:4px 0 0">Eingesetztes Geld laut deinen Buchungen. Den Wertverlauf zeigt der Chart, sobald Kurse da sind: ⚙️ → Import → „Kurse &amp; Daten aktualisieren“ (Internet) oder eine Kursliste.</p>
+      <p class="klein" style="margin:4px 0 0">Linie: Einzahlungen minus Auszahlungen laut deinen Buchungen. Wo keine gebucht sind: Käufe minus Verkäufe. Den Wertverlauf zeigt der Chart, sobald Kurse da sind: ⚙️ → Import → „Kurse &amp; Daten aktualisieren“ (Internet) oder eine Kursliste.</p>
     </div>`;
   }
 }
@@ -1163,6 +1191,7 @@ function verlaufWertChart(v, ersterIndex) {
   const { ddP, ddE } = maxDrawdown(r.index.slice(ab), w, e);
   const gewinn = (w.at(-1) - w[0]) - (e.at(-1) - e[0]), rendite = (r.index.at(-1) / r.index[ab] - 1) * 100;
   const gesamtGewinn = r.wert.at(-1) - r.einsatz.at(-1);
+  const ez = eingezahlt(v.depots.map((d) => d.id)), bezug = gewinnBezug(ez, r.einsatz.at(-1));
   return `
     <div class="wertchart">
       ${v.depots.length > 1 ? `<div class="reiter" style="margin:0 0 6px">
@@ -1178,8 +1207,8 @@ function verlaufWertChart(v, ersterIndex) {
       <div class="reiter zeitraum" style="margin:4px 0 0">${Object.entries(ZEITRAEUME).map(([k, [t]]) =>
         `<button data-wertzeitraum="${k}" class="${z === k ? "aktiv" : ""}">${t}</button>`).join("")}</div>
       <div class="kennzahlen vier">
-        <div><small>Eingesetzt</small><b>${eur(r.einsatz.at(-1), true)}</b>${pzK(r.einsatz.at(-1) > 0 ? ant(100) : "")}</div>
-        <div><small>Gewinn gesamt</small><b class="${vz(gesamtGewinn)}-t">${eurVz0(gesamtGewinn)}</b><small>${pct(r.einsatz.at(-1) ? gesamtGewinn / r.einsatz.at(-1) * 100 : null)}</small></div>
+        ${einzahlKachel(ez)}
+        <div><small>Gewinn gesamt</small><b class="${vz(gesamtGewinn)}-t">${eurVz0(gesamtGewinn)}</b><small>${pct(bezug ? gesamtGewinn / bezug * 100 : null)}</small></div>
         <div><small>Im Zeitraum</small><b class="${vz(gewinn)}-t">${eurVz0(gewinn)}</b><small>${pct(rendite)}</small></div>
         <div class="dd"><small>${tr("Max. Drawdown")}</small><b class="${ddE > 0 ? "minus-t" : ""}">${eurVz0(-ddE)}</b><small>${ddP > 0 ? pct(-ddP * 100) : pct(0)}</small></div>
       </div>

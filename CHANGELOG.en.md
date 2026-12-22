@@ -2,6 +2,10 @@
 
 All versions are **alpha** (test phase). Newest first.
 
+## 0.130 – 23 Dec 2026 – Deposited instead of invested
+- 💶 Deposited instead of invested: the overview now only shows money you really deposited. Before, without booked deposits, the app calculated purchases minus sales – so a loss could look like invested money. If no deposit is booked, you see a dash.
+- 📉 Profit for young portfolios: in the first three weeks, an account with booked deposits showed “Profit €0” even if there were losses. Now the deposit counts as the start. Profit in % refers to the deposited amount if it is fully booked.
+
 ## 0.129 – 23 Dec 2026 – Bitunix import
 - 📥 Bitunix import: load your closed leveraged trades from Bitunix. Use the “Futures Positions History” export there; the ZIP file works directly. Each position counts with its result after all fees and funding, on the day it was closed and converted to euros. Duplicate rows in the file count only once.
 - 🖼️ Bitunix profit card: if you add the picture of a position, the app reads coin, direction, leverage and result. Nothing is booked from it because the card does not show the quantity – the app tells you which export you need.
