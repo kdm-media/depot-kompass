@@ -25,6 +25,7 @@ import socket
 import sys
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime
@@ -175,6 +176,78 @@ def api_schluessel() -> dict:
 
 def api_schluessel_setzen(m: dict) -> bool:
     return datei_schreiben("api-schluessel.bin", json.dumps(m).encode())
+
+
+# ------------------------------------------------------------ Verbindung Chart Analyst (Chart Analyst 0.2.54, nur Desktop)
+# Wie Sonarr/Radarr: eigener API-Schluessel (einstellungen.json "externSchluessel"), Gegenstelle mit Adresse + Schluessel.
+# Fremd-API: GET /api/extern/info | /api/extern/symbole, Kopf X-Api-Key. Nur lesen: Name, Ticker, ISIN, Art - keine Stueckzahlen, keine Betraege.
+def extern_schluessel() -> str:
+    k = einst().get("externSchluessel", "")
+    if not re.fullmatch(r"[a-f0-9]{32}", k or ""):
+        k = secrets.token_hex(16)
+        einst_setzen(externSchluessel=k)
+    return k
+
+
+def extern_symbole() -> dict:
+    if pin_aktiv() and haupt is None:
+        return {"gesperrt": True}
+    roh = datei_lesen("depot.bin")
+    if not roh:
+        return {"gesperrt": False, "depot": [], "watchlist": []}
+    s = json.loads(roh)
+    depots = s.get("depots") if isinstance(s.get("depots"), dict) else {"d1": {"instrumente": s.get("instrumente") or {}, "buchungen": s.get("buchungen") or []}}
+    kurz = lambda i: {"name": str(i.get("name") or "")[:80], "ticker": str(i.get("ticker") or "")[:24], "isin": str(i.get("isin") or "")[:12], "art": str(i.get("art") or "")[:20]}
+    depot, schon = [], set()
+    for d in depots.values():
+        menge = {}
+        for b in d.get("buchungen") or []:
+            vz = 1 if b.get("typ") in ("kauf", "einbuchung") else -1 if b.get("typ") in ("verkauf", "ausbuchung") else 0
+            if vz:
+                try:
+                    menge[b.get("instrument")] = menge.get(b.get("instrument"), 0) + vz * float(b.get("stueck") or 0)
+                except (TypeError, ValueError):
+                    pass
+        for iid, i in (d.get("instrumente") or {}).items():
+            if menge.get(iid, 0) > 1e-9 or (i.get("ohneStueck") and iid in menge):
+                x = kurz(i)
+                if (x["isin"] or x["ticker"] or x["name"]) not in schon:
+                    schon.add(x["isin"] or x["ticker"] or x["name"])
+                    depot.append(x)
+    return {"gesperrt": False, "depot": depot, "watchlist": [kurz(w) for w in s.get("watchlist") or [] if isinstance(w, dict)]}
+
+
+def lokale_adresse(adresse: str) -> bool:
+    """Nur eigenes Netz: Loopback, private IPs oder Docker-Containername (ohne Punkt)."""
+    try:
+        u = urllib.parse.urlparse(adresse)
+        if u.scheme not in ("http", "https") or not u.hostname or u.path not in ("", "/") or u.query or u.username:
+            return False
+        h = u.hostname
+        if re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,62}", h):
+            return True
+        ip = ipaddress.ip_address(socket.gethostbyname(h))
+        return ip.is_private or ip.is_loopback
+    except Exception:
+        return False
+
+
+class OhneUmleitung(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):
+        return None
+
+
+def ca_abruf(was: str, adresse: str, schluessel: str):
+    if not lokale_adresse(adresse):
+        raise ValueError("Adresse nur im eigenen Netz (z. B. http://IP-im-Heimnetz:8790)")
+    r = urllib.request.Request(adresse.rstrip("/") + "/api/extern/" + was, headers={"X-Api-Key": schluessel, "Accept": "application/json"})
+    try:
+        with urllib.request.build_opener(OhneUmleitung, urllib.request.ProxyHandler({})).open(r, timeout=6) as a:
+            return json.loads(a.read(200_000))
+    except urllib.error.HTTPError as e:
+        raise ValueError("Schlüssel falsch (Chart Analyst lehnt ab)" if e.code in (401, 403) else "Gegenstelle ohne Verbindungs-API (Chart Analyst ab 0.2.54)" if e.code == 404 else f"Antwort {e.code}")
+    except (urllib.error.URLError, socket.timeout, OSError):
+        raise ValueError("keine Antwort (Adresse/Port prüfen, läuft der Chart Analyst?)")
 
 
 # ------------------------------------------------------------ Sicherung (.dksafe, wie Sicherung.java)
@@ -589,6 +662,39 @@ def pin_versuch(pin):
 
 def bruecke(name: str, a: list):
     global haupt
+    if name == "verbindungLesen":
+        e = einst()
+        return {"eigenerSchluessel": extern_schluessel(), "caAdresse": e.get("caAdresse", ""), "caSchluesselGesetzt": bool(e.get("caSchluessel"))}
+    if name == "verbindungNeu":
+        k = secrets.token_hex(16)
+        einst_setzen(externSchluessel=k)
+        return k
+    if name == "verbindungTrennen":
+        e = einst()
+        e.pop("caAdresse", None)
+        e.pop("caSchluessel", None)
+        EINST.write_text(json.dumps(e), encoding="utf-8")
+        return True
+    if name in ("verbindungSpeichern", "verbindungTesten"):
+        e = einst()
+        adr = str(a[0] if a and a[0] is not None else e.get("caAdresse", "")).strip().rstrip("/")
+        key = str(a[1] if len(a) > 1 and a[1] else e.get("caSchluessel", "")).strip()
+        if adr and not lokale_adresse(adr):
+            return {"ok": False, "error": "Adresse nur im eigenen Netz, Beispiel: http://IP-im-Heimnetz:8790"}
+        if key and not re.fullmatch(r"[A-Za-z0-9_-]{16,128}", key):
+            return {"ok": False, "error": "Schlüssel ungültig"}
+        if name == "verbindungSpeichern":
+            if adr:
+                einst_setzen(caAdresse=adr)
+            if key:
+                einst_setzen(caSchluessel=key)
+        if not (adr and key):
+            return {"ok": name == "verbindungSpeichern", "gespeichert": name == "verbindungSpeichern"}
+        try:
+            i = ca_abruf("info", adr, key)
+            return {"ok": True, "version": str(i.get("version", ""))[:40], "gespeichert": name == "verbindungSpeichern"}
+        except ValueError as f:
+            return {"ok": False, "error": str(f), "gespeichert": name == "verbindungSpeichern"}
     if name == "laden":
         if pin_aktiv() and haupt is None:
             return "\u0000GESPERRT"
@@ -783,9 +889,23 @@ class Anfrage(BaseHTTPRequestHandler):
         return True
 
     def do_GET(self):
+        pfad = urllib.parse.urlparse(self.path).path
+        if pfad.startswith("/api/extern/"):
+            # Chart Analyst 0.2.54: nur mit API-Schluessel (deshalb ohne Host-Pruefung - DNS-Rebinding bringt ohne Schluessel nichts)
+            k = self.headers.get("X-Api-Key") or ""
+            if not secrets.compare_digest(k.encode(), extern_schluessel().encode()):
+                return self.senden(401, b'{"error":"API-Schluessel fehlt oder falsch"}', "application/json")
+            if pfad == "/api/extern/info":
+                return self.senden(200, json.dumps({"name": "depot-kompass", "version": VERSION, "gesperrt": pin_aktiv() and haupt is None, "lesen": True}).encode(), "application/json")
+            if pfad == "/api/extern/symbole":
+                try:
+                    return self.senden(200, json.dumps(extern_symbole()).encode(), "application/json")
+                except Exception as e:
+                    print("Fehler extern:", type(e).__name__, file=sys.stderr)
+                    return self.senden(500, b"")
+            return self.senden(404, b"")
         if not self.host_ok():
             return self.senden(403, b"")
-        pfad = urllib.parse.urlparse(self.path).path
         if pfad == "/":
             if HEIMNETZ and not pin_aktiv():
                 return self.senden(200, HEIMNETZ_OHNE_PIN.encode(), "text/html; charset=utf-8")

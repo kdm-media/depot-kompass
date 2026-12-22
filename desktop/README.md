@@ -104,6 +104,16 @@ Dann `docker compose up -d` und am Tablet `http://<IP dieses Rechners>:8098` öf
 
 **Wichtig:** Die Verbindung im Heimnetz ist unverschlüsseltes `http`. PIN und Depotdaten gehen lesbar durchs WLAN. Nur in einem eigenen, vertrauenswürdigen Netz nutzen (kein Gäste- oder Firmen-WLAN), besser über ein eigenes VPN (z. B. WireGuard) – das verschlüsselt die Verbindung. **Nie `0.0.0.0` eintragen und am Router keinen Port freigeben.** Unterwegs nur über ein eigenes VPN ins Heimnetz (die VPN-Adresse dieses Rechners zusätzlich in `DK_HOSTS`, mit Komma). Die App holt nur Kurse aus dem Internet, von dort nimmt sie keine Verbindungen an.
 
+<a id="chart-analyst"></a>
+## Verbindung zum Chart Analyst (optional)
+Wie bei Sonarr/Radarr: Jeder Dienst hat einen eigenen API-Schlüssel, im anderen trägst du Adresse und Schlüssel ein.
+1. App: **Mehr → 🔗 Verbindungen** → eigenen Schlüssel kopieren und im Chart Analyst unter **⇄ Verbindungen** eintragen.
+2. Den Schlüssel des Chart Analyst hier eintragen, dazu seine Adresse → **Verbindung testen**.
+
+Der Chart Analyst sieht nur **Name, Ticker, ISIN und Art** deiner Werte – keine Stückzahlen, keine Beträge, keine Buchungen.
+Ist die App mit PIN gesperrt, bekommt er nichts. Adressen nur im eigenen Netz (Heimnetz-IP oder Docker-Containername).
+Auf der Detailseite eines Werts öffnet **📈 im Chart** den Wert direkt im Chart Analyst.
+
 <a id="bedienung"></a>
 ## Starten, Stoppen, Aktualisieren
 Alle Befehle im Ordner `desktop` ausführen:

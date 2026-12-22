@@ -2,6 +2,10 @@
 
 Alle Versionen sind **Alpha** (Testphase). Neueste oben.
 
+## 0.128 – 22.12.2026 – Verbindung zum Chart Analyst (Desktop)
+- 🔗 Verbindung zum Chart Analyst (nur am Desktop): Unter Mehr → Verbindungen verbindest du die App mit dem Depot-Kompass Chart Analyst – mit einem eigenen API-Schlüssel und nur im eigenen Netz. Der Chart Analyst sieht nur Name, Ticker, ISIN und Art deiner Werte, keine Stückzahlen und keine Beträge. Ist die App gesperrt, bekommt er nichts.
+- 📈 Im Chart öffnen (nur am Desktop): Auf der Detailseite eines Werts öffnet ein Knopf den Wert direkt im Chart Analyst.
+
 ## 0.127 – 17.12.2026 – Schneller suchen, Notizen mit Produkt
 - 📝 Notiz mit Produkt: Beim Anlegen einer Notiz wählst du jetzt, zu welchem Produkt sie gehört – aus deinen Depots, deiner Watchlist oder über die Suche. Das geht auch nachträglich bei vorhandenen Notizen.
 - 🔎 Vorschläge beim Tippen: Im Hebel-Rechner, in der Watchlist und bei Notizen erscheinen passende Werte schon nach zwei Buchstaben. Auf „Suchen“ musst du dafür nicht mehr tippen.

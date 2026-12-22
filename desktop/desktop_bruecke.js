@@ -71,6 +71,9 @@
     kopieren: (text) => { try { navigator.clipboard.writeText(String(text)); } catch { /* ohne Zwischenablage */ } },
     modelle: (id) => netz("modelle", [], id), ki: (k, id) => netz("ki", [k], id),
     kiAnfrage: (anbieter, modell, koerper, id) => netz("kiAnfrage", [anbieter, modell, koerper], id),
+    // Chart Analyst 0.2.54: Verbindung (nur Desktop)
+    verbindungLesen: S("verbindungLesen"), verbindungNeu: S("verbindungNeu"), verbindungSpeichern: S("verbindungSpeichern"),
+    verbindungTesten: S("verbindungTesten"), verbindungTrennen: S("verbindungTrennen"),
   };
   // App-Sperre nach Zeit (wie onResume in der App): Tab war laenger als "Sperre nach" im Hintergrund -> sperren und neu laden
   let weg = 0;
@@ -81,4 +84,79 @@
       if (st.pin && weg && Date.now() - weg >= (st.sperreNach || 60) * 1000) { sync("sperren", []); location.reload(); }
     } catch { /* Server weg */ }
   });
+})();
+
+/* Chart Analyst 0.2.54: Verbindung wie bei Sonarr/Radarr (nur Desktop). Menüpunkt „🔗 Verbindungen“ unter „Mehr“ und Knopf „📈 im Chart“ auf der Detailseite.
+ * Nur lesen: der Chart Analyst sieht Name, Ticker, ISIN, Art – keine Stückzahlen, keine Beträge. */
+(() => {
+  const api = (name, args) => window.Android && window.Android[name] ? window.Android[name](...(args || [])) : null;
+  const h = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  let stand = null;
+  const lesen = () => { try { stand = api("verbindungLesen"); } catch { stand = null; } return stand; };
+  const chartSym = (i) => { const t = String(i.ticker || "").toUpperCase(); if (!t) return ""; if (i.art === "Krypto") return t.replace(/-(EUR|USD|USDT|USDC)$/, "") + "USDT"; return t; };
+
+  function dialog() {
+    const v = lesen() || {};
+    const d = document.createElement("div");
+    d.id = "ca-verbindung";
+    d.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.55);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:24px 12px";
+    d.innerHTML = `<section class="karte" style="max-width:560px;width:100%;margin:0">
+      <h2 style="margin-top:0">🔗 Verbindung Chart Analyst</h2>
+      <p class="klein">Wie bei Sonarr/Radarr: Jeder Dienst hat einen eigenen API-Schlüssel. Diesen Schlüssel trägst du im Chart Analyst unter
+        ⇄ Verbindungen ein, den Schlüssel des Chart Analyst hier. Nur im eigenen Netz, ohne Internet. Der Chart Analyst sieht nur Name, Ticker, ISIN
+        und Art deiner Werte – <b>keine Stückzahlen, keine Beträge</b>. Ist die App gesperrt, bekommt er nichts.</p>
+      <label class="klein"><b>API-Schlüssel dieser App</b></label>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 12px"><input id="cav-eigen" type="password" readonly value="${h(v.eigenerSchluessel)}" style="flex:1;min-width:180px;font-family:monospace">
+        <button class="knopf klein" id="cav-zeig" type="button">👁</button><button class="knopf klein" id="cav-kopie" type="button">📋 Kopieren</button>
+        <button class="knopf klein" id="cav-neu" type="button">↻ Neu</button></div>
+      <label class="klein"><b>Adresse des Chart Analyst</b></label>
+      <input id="cav-adr" value="${h(v.caAdresse)}" placeholder="z. B. http://IP-im-Heimnetz:8790" style="width:100%;margin:4px 0 12px;box-sizing:border-box">
+      <label class="klein"><b>API-Schlüssel des Chart Analyst</b></label>
+      <input id="cav-key" type="password" placeholder="${v.caSchluesselGesetzt ? "•••••• gespeichert (leer lassen = unverändert)" : "aus dem Chart Analyst: ⇄ Verbindungen"}" style="width:100%;margin:4px 0 12px;box-sizing:border-box">
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><button class="knopf" id="cav-speichern" type="button">Speichern</button>
+        <button class="knopf" id="cav-test" type="button">Verbindung testen</button><button class="knopf" id="cav-trennen" type="button">Trennen</button>
+        <button class="knopf" id="cav-zu" type="button">Schließen</button></div>
+      <p id="cav-erg" style="font-weight:700;min-height:1.4em"></p>
+    </section>`;
+    document.body.appendChild(d);
+    const $ = (id) => d.querySelector("#" + id), erg = (ok, t) => { $("cav-erg").textContent = t; $("cav-erg").style.color = ok ? "var(--plus, #2e9e6a)" : "var(--minus, #d64545)"; };
+    const text = (r) => r && r.ok ? (r.version ? "✅ verbunden – Chart Analyst " + r.version : "✅ gespeichert") : "❌ " + ((r && r.error) || "Fehler");
+    d.addEventListener("click", (e) => { if (e.target === d) d.remove(); });
+    $("cav-zu").onclick = () => d.remove();
+    $("cav-zeig").onclick = () => { $("cav-eigen").type = $("cav-eigen").type === "password" ? "text" : "password"; };
+    $("cav-kopie").onclick = async () => { try { await navigator.clipboard.writeText($("cav-eigen").value); erg(true, "📋 kopiert"); } catch { $("cav-eigen").type = "text"; $("cav-eigen").select(); erg(true, "markiert – mit Strg+C kopieren"); } };
+    $("cav-neu").onclick = () => { if (!confirm("Neuen Schlüssel erzeugen? Der alte gilt sofort nicht mehr – im Chart Analyst neu eintragen.")) return; $("cav-eigen").value = api("verbindungNeu"); erg(true, "↻ neuer Schlüssel – im Chart Analyst neu eintragen"); };
+    $("cav-speichern").onclick = () => { erg(true, "speichere …"); setTimeout(() => { const r = api("verbindungSpeichern", [$("cav-adr").value.trim(), $("cav-key").value.trim()]); $("cav-key").value = ""; erg(r && r.ok, text(r)); lesen(); }, 30); };
+    $("cav-test").onclick = () => { erg(true, "teste …"); setTimeout(() => { const r = api("verbindungTesten", [$("cav-adr").value.trim(), $("cav-key").value.trim()]); erg(r && r.ok, text(r)); }, 30); };
+    $("cav-trennen").onclick = () => { if (!confirm("Verbindung zum Chart Analyst trennen (Adresse und Schlüssel hier löschen)?")) return; api("verbindungTrennen"); $("cav-adr").value = ""; erg(true, "getrennt"); lesen(); };
+  }
+
+  // Menüpunkt unter „Mehr“ und Knopf auf der Detailseite einhängen, sobald die App die Seite zeichnet
+  function einhaengen() {
+    const liste = document.querySelector('#inhalt section.karte.liste button.zeile[data-ziel="broker"]');
+    if (liste && !document.getElementById("ca-zeile")) {
+      const b = document.createElement("button");
+      b.className = "zeile"; b.type = "button"; b.id = "ca-zeile";
+      b.innerHTML = '<span class="mono">🔗</span><span style="min-width:0"><span class="titel">Verbindungen</span><span class="unter">Chart Analyst – API-Schlüssel wie bei Sonarr/Radarr, nur lesen</span></span><span class="rechts">›</span>';
+      b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); dialog(); };
+      liste.after(b);
+    }
+    const kopf = document.querySelector("#inhalt section.karte.gesamt > .label");
+    if (kopf && !document.getElementById("ca-chart")) {
+      if (!stand) lesen();
+      if (!stand || !stand.caAdresse) return;
+      const kenn = kopf.textContent.trim();
+      let inst = null;
+      try { inst = [...Object.values(D.instrumente || {}), ...(S.watchlist || [])].find((i) => kenn && (i.isin === kenn || i.ticker === kenn)); } catch { inst = null; }
+      const sym = inst ? chartSym(inst) : "";
+      if (!sym) return;
+      const a = document.createElement("a");
+      a.id = "ca-chart"; a.className = "knopf klein"; a.target = "_blank"; a.rel = "noopener";
+      a.href = stand.caAdresse.replace(/\/$/, "") + "/?sym=" + encodeURIComponent(sym);
+      a.textContent = "📈 im Chart"; a.style.textDecoration = "none"; a.title = "Im Depot-Kompass Chart Analyst öffnen (" + sym + ")"; a.style.marginLeft = "8px";
+      kopf.appendChild(a);
+    }
+  }
+  const start = () => { const z = document.getElementById("inhalt"); if (!z) return setTimeout(start, 500); new MutationObserver(einhaengen).observe(z, { childList: true, subtree: true }); einhaengen(); };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
 })();

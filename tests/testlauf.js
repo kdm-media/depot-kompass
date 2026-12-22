@@ -2395,7 +2395,7 @@ async function neu0100Test() {
   // (G) KI „Point of Interest“: Watchlist-Bewegung, Termine, Schlagzeilen - keine Depotbetraege/Stueckzahlen
   S.news = { stand: new Date().toISOString(), eintraege: [{ titel: "Testmeldung Chips", quelle: "Testquelle", zeit: Date.now() - 3600e3, link: "x", bezug: "NVIDIA" }] };
   ui.kiRichtung = "poi"; const kt = kiText();
-  for (const t of ["Point of Interest", "NVIDIA", "Testmeldung Chips", "Quartalszahlen in den nächsten 14 Tagen", "Keine Kaufempfehlung"]) if (!kt.includes(t) && !(t === "Quartalszahlen in den nächsten 14 Tagen" && ed > new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10))) f.push("KI POI: fehlt „" + t + "“");
+  for (const t of ["Point of Interest", "NVIDIA", "Testmeldung Chips", "Quartalszahlen in den nächsten 14 Tagen", "Keine Kaufempfehlung"]) if (!kt.includes(t) && !(t === "Quartalszahlen in den nächsten 14 Tagen" && (ed > new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10) || ed < heute()))) f.push("KI POI: fehlt „" + t + "“");
   if (/€|Stück|1\.200|1200/.test(kt.split("\n\n").slice(1).join("\n"))) f.push("KI POI: Beträge oder Stückzahlen im Text");
   // Englisch: neue Seiten ohne deutschen Rest
   { const fehl = new Set();

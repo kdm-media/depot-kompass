@@ -2,6 +2,10 @@
 
 All versions are **alpha** (test phase). Newest first.
 
+## 0.128 – 22 Dec 2026 – Connection to Chart Analyst (desktop)
+- 🔗 Connection to Chart Analyst (desktop only): under More → Connections you link the app to the Depot-Kompass Chart Analyst – with its own API key and only inside your own network. Chart Analyst only sees the name, ticker, ISIN and type of your assets, no quantities and no amounts. While the app is locked, it gets nothing.
+- 📈 Open in chart (desktop only): on an asset’s detail page, a button opens it directly in Chart Analyst.
+
 ## 0.127 – 17 Dec 2026 – Faster search, notes linked to products
 - 📝 Notes linked to a product: when you create a note, you now choose which product it belongs to – from your portfolios, your watchlist or via search. You can also do this later for existing notes.
 - 🔎 Suggestions while typing: in the leverage calculator, the watchlist and notes, matching assets appear after just two letters. You no longer need to tap “Search” for that.
