@@ -553,6 +553,36 @@ app_screenshot("24d_Screenshot_20261111-080000_Kraken.png", ["Buy BTC", "Bitcoin
                [("Amount", "0.01 BTC"), ("Price", "€60,000.00"), ("Fee", "€1.50"), ("Total", "€601.50"), ("Date", "11 Nov 2026")], dunkel=True)
 app_screenshot("24e_Screenshot_20261112-190000_Bitvavo.png", ["Gekauft", "Cardano"],
                [("Menge", "500 ADA"), ("Preis", "0,40 €"), ("Gebühr", "0,50 €"), ("Gesamt", "200,50 €"), ("Datum", "12.11.2026")])
+# 28 (0.133, 23.12.2026): Futures-Bilder, erfundene Werte wie in 27a. Aufbau der Boerse nachempfunden (Beschriftung links/Wert rechts bzw. Spalten).
+# Soll (Python): BTC 20 - 1,212 - 0,108 = 18,68 · SOL Short 20 - 0,948 = 19,052 · ETH Short -25 - 1,215 = -26,215
+app_screenshot("28a_Screenshot_20260505-140000_Bitunix.png", ["Position details", "BTCUSDT", "Long · Isolated 50X"],
+               [("Closed amount", "0.02 BTC"), ("Average entry price", "50,000.0"), ("Average closing price", "51,000.0"), ("Position PnL", "+20.0000 USDT"),
+                ("Position fee", "-1.2120 USDT"), ("Funding fees", "-0.1080 USDT"), ("Realized PnL", "+18.6800 USDT"),
+                ("Opening time", "2026-05-04 11:00:00"), ("Closed time", "2026-05-05 13:30:00")], dunkel=True)
+app_screenshot("28c_Screenshot_20260506-150000_Bitunix.png", ["Positions", "XRPUSDT", "Long · Cross 20X"],
+               [("Size", "100 XRP"), ("Entry price", "0.5000"), ("Mark price", "0.5100"), ("Liq. price", "0.4100"), ("Unrealized PnL", "+1.0000 USDT")], dunkel=True)
+app_screenshot("28d_Screenshot_20260506-150500_Bitunix.png", ["Position history", "XRPUSDT", "Long · Cross 20X"],
+               [("Closed amount", "100 XRP"), ("Entry price", "0.5000"), ("Close price", "0.5100"), ("Position PnL", "+1.0000 USDT"), ("Closed time", "2026-05-06 12:00:00")], dunkel=True)
+app_screenshot("28e_Screenshot_20260506-151000_Bitunix.png", ["Position history", "XRPUSDT", "Long · Cross 20X"],
+               [("Closed amount", "100 XRP"), ("Entry price", "0.5000"), ("Close price", "0.5100"), ("Realized PnL", "+9.0000 USDT"), ("Closed time", "2026-05-06 12:00:00")], dunkel=True)
+def futures_liste(datei, titel, bloecke):
+    w, h = 1080, 1500
+    s = cairo.ImageSurface(cairo.FORMAT_RGB24, w, h); c = cairo.Context(s); c.set_source_rgb(0.07, 0.07, 0.09); c.paint()
+    def text(x, y, tx, groesse, farbe, fett=False):
+        c.select_font_face("DejaVu Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD if fett else cairo.FONT_WEIGHT_NORMAL)
+        c.set_font_size(groesse); c.set_source_rgb(*farbe); c.move_to(x, y); c.show_text(tx)
+    text(50, 120, titel, 40, (1, 1, 1), True); y = 230
+    for kopf, zeilen in bloecke:
+        text(50, y, kopf, 34, (1, 1, 1), True); y += 70
+        for labels, werte in zeilen:
+            for j, l in enumerate(labels): text(50 + j * 350, y, l, 25, (0.6, 0.6, 0.65))
+            for j, v in enumerate(werte): text(50 + j * 350, y + 45, v, 28, (0.2, 0.8, 0.5) if v.startswith("+") else (0.95, 0.35, 0.35) if v.startswith("-") else (1, 1, 1))
+            y += 115
+        y += 50
+    s.write_to_png(str(AUS / datei))
+futures_liste("28b_Screenshot_20260506-160000_Bitunix.png", "Positionsverlauf", [
+    ("SOLUSDT  Short  50X", [(["Menge", "Einstiegspreis", "Schließpreis"], ["10 SOL", "80.00", "78.00"]), (["Gebühr", "Funding", "Realisierter PnL"], ["-0.9480", "0.0000", "+19.0520"]), (["Geschlossen am"], ["2026-05-06 14:00:00"])]),
+    ("ETHUSDT  Short  25X", [(["Menge", "Einstiegspreis", "Schließpreis"], ["0.5 ETH", "2000.00", "2050.00"]), (["Gebühr", "Funding", "Realisierter PnL"], ["-1.2150", "0.0000", "-26.2150"]), (["Geschlossen am"], ["2026-05-06 14:10:00"])])])
 # 24f (14.12.2026, Fehlermeldung: Kraken-Bestandsübersicht nicht importierbar): Bestandsliste, erfundene Werte.
 # Soll (rechne): TRX 50/(1-0,20) = 62,50 · XRP 75/(1+0,50) = 50 · ADA 100/(1-0,20) = 125 · Euro 25,00
 def bestand_screenshot(datei):

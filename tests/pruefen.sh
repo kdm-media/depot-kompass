@@ -53,6 +53,8 @@ R=$(python3 cdp_lauf.py "http://127.0.0.1:$PORT/tests/testseite.html?modus=scree
 echo "Screenshot-Import (Texterkennung, Export ersetzt Screenshots): ${R:-keine Antwort}"; [[ "$R" == "TEST OK" ]] || FEHLER=1
 R=$(titel "http://127.0.0.1:$PORT/tests/testseite.html?modus=neu090" 60000)
 echo "0.90 (Aktiensplit, Sparplan, Chartmarken, Fehler-Hinweis, Ad-hoc DE+EN): ${R:-keine Antwort}"; [[ "$R" == "TEST OK" ]] || FEHLER=1
+R=$(python3 cdp_lauf.py "http://127.0.0.1:$PORT/tests/testseite.html?modus=neu0133&attrappe=1" --zeit 300 | head -1)
+echo "0.133 (Futures-Bilder mit Gebühren, Futures-Ansicht – Sollwerte Python): ${R:-keine Antwort}"; [[ "$R" == "TEST OK" ]] || FEHLER=1
 R=$(python3 cdp_lauf.py "http://127.0.0.1:$PORT/tests/testseite.html?modus=neu0132&attrappe=1" --zeit 120 | head -1)
 echo "0.132 (Hebel-Trades im Konto, erste Woche, Stückzahl nie als Euro – Sollwerte Python): ${R:-keine Antwort}"; [[ "$R" == "TEST OK" ]] || FEHLER=1
 R=$(python3 cdp_lauf.py "http://127.0.0.1:$PORT/tests/testseite.html?modus=neu0130&attrappe=1" --zeit 120 | head -1)

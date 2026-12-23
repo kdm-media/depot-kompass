@@ -1667,6 +1667,52 @@ async function neu0103Test() {
 // Sollwerte (Python): 190/200−1 = −5,0 % · 190/160−1 = +18,75 % · 110/100−1 = +10,0 % · 0,253·100 = 25,3 %
 /** 0.123: abgekürzter Basiswert („…, quantity: 10“), Kürzel-Suche in der Karte, KI-Schlüssel unten zugeklappt, Zeitachse im Bild. */
 /** 0.126 (Meldung 16.12.: Hebelprodukt -1 % statt Plus, Verlusttag wirkt wie offener Kauf): Geldkurs, Mini-Future-Basispreis, Kalender. Zahlen erfunden. */
+/** 0.133 (Wunsch 23.12.2026): Futures-Bilder mit Gebuehren, Futures-Ansicht. Bilder 28a-e und Datei 27a erfunden, Sollwerte Python:
+ *  BTC 18,68 USDT × 0,9 = 16,812 · SOL + ETH −7,163 × 0,92 = −6,58996 · 27a gesamt 10,3061464, Gebuehren 1,188 + 1,9978536 = 3,1858536. */
+async function neu0133Test() {
+  const f = [], pruefe = (ok, t) => { if (!ok) f.push(t); }, nah = (a, b, e = 1e-6) => Math.abs(a - b) < e;
+  const FX = { USDT: { "2026-05-05": 0.9, "2026-05-06": 0.92 } }, melde = () => document.getElementById("meldung").textContent;
+  const bild = async (n) => new File([await (await fetch("testfaelle/" + n)).blob()], n.slice(4), { type: "image/png" });
+  const text = () => document.getElementById("inhalt").textContent.replace(/\s+/g, " ");
+  localStorage.clear(); S = leererGesamtstand(); S.einstellungen.einfuehrung = 99; oeffnen("d1"); ui.einfuehrung = null; ui.verdeckt = false; zeige("daten");
+  const buche = () => { binanceFxAnwenden(ui.vorschau, FX); vorschauPruefen(ui.vorschau); zeichnen(); vorschauUebernehmen(); };
+  await dateienEinlesen([await bild("28a_Screenshot_20260505-140000_Bitunix.png")]);
+  let v = ui.vorschau, b = v?.buchungen;
+  pruefe(v && v.konto === "Bitunix" && b.length === 2 && b[1].datum === "2026-05-05" && nah(b[1].fx.gebQ, 1.32) && b[1].fx.kursQ === 51000 && b[0].stueck === 0.02 && /geöffnet 04\.05\.2026/.test(b[0].notiz)
+         && /^1 geschlossene Position, Ergebnis nach Gebühren: 18,68 USDT\. Gebühren und Funding: 1,32 USDT\. Gegenprobe stimmt\.$/.test(v.hinweis), "28a: " + JSON.stringify(b) + v?.hinweis + melde());
+  if (!v) return f;
+  pruefe(trKern(v.hinweis, "en"), "Englisch 28a"); buche();
+  await dateienEinlesen([await bild("28b_Screenshot_20260506-160000_Bitunix.png")]); v = ui.vorschau; b = v?.buchungen;
+  pruefe(v && b.length === 4 && nah(b[1].fx.kursQ, 82) && nah(b[1].fx.gebQ, 0.948) && nah(b[3].fx.kursQ, 1950) && nah(b[3].fx.gebQ, 1.215) && b[3].richtung === "short", "28b: " + JSON.stringify(b) + melde());
+  if (!v) return f;
+  v.ziel = S.aktiv; v.zielGewaehlt = true; buche();
+  let l = hebelTrades(); pruefe(l.length === 3 && nah(l.reduce((a, x) => a + x.netto, 0), 16.812 - 6.58996), "Bilder gebucht: " + JSON.stringify(l));
+  // dasselbe Bild noch einmal: nichts doppelt
+  zeige("daten"); await dateienEinlesen([await bild("28a_Screenshot_20260505-140000_Bitunix.png")]); v = ui.vorschau;
+  v.ziel = S.aktiv; v.zielGewaehlt = true; binanceFxAnwenden(v, FX); vorschauPruefen(v); pruefe(v.buchungen.every((x) => x.ueberspringen), "Bild doppelt: " + JSON.stringify(v.buchungen.map((x) => x.grund)));
+  ui.vorschau = null; ui.importSchlange = null;
+  // offene Position, fehlende Gebuehren, falsch gelesene Zahl: klare Meldung statt Buchung
+  for (const [n, re] of [["28c_Screenshot_20260506-150000_Bitunix.png", /offene Position/], ["28d_Screenshot_20260506-150500_Bitunix.png", /XRP Long: Gebühren oder Ergebnis nach Gebühren/], ["28e_Screenshot_20260506-151000_Bitunix.png", /XRP Long: Zahlen passen nicht zusammen/]]) {
+    let m = ""; try { screenshotErkennen(await bildText(await bild(n)), { name: n.slice(4) }); } catch (e) { m = e.message; }
+    pruefe(re.test(m) && trKern(m, "en"), n.slice(0, 3) + ": " + m);
+  }
+  // vollstaendige Datei ersetzt die Bilder
+  zeige("daten"); await dateienEinlesen([new File([await (await fetch("testfaelle/27a_bitunix_positionen.csv")).arrayBuffer()], "27a.csv")]);
+  ui.vorschau.ziel = S.aktiv; ui.vorschau.zielGewaehlt = true; buche();
+  l = hebelTrades(); pruefe(l.length === 4 && !D.buchungen.some((x) => x.screenshot) && nah(l.reduce((a, x) => a + x.netto, 0), 10.3061464) && nah(l.reduce((a, x) => a + x.gebuehr, 0), 3.1858536), "Datei ersetzt Bilder: " + JSON.stringify(l));
+  // Futures-Ansicht: Ergebnis, Gebuehren, keine Null-Kacheln
+  zeige("uebersicht"); let t = text();
+  pruefe(/Ergebnis der Hebel-Trades ?\+10,31/.test(t) && /Gebühren \+ Funding ?3,19/.test(t) && /Trefferquote ?75,00/.test(t) && !/Einstand|Dividenden|Gewichtung/.test(t), "Übersicht ohne Einzahlung: " + t);
+  D.buchungen.push({ nr: 900, typ: "einzahlung", datum: "2026-05-04", instrument: "", konto: "Bitunix", betrag: 100 }); sichernAlle(); zeige("uebersicht"); t = text();
+  pruefe(/Kontostand Hebel-Konto ?110,31/.test(t) && /Eingezahlt ?100/.test(t), "Übersicht mit Einzahlung: " + t);
+  zeige("positionen"); t = text(); pruefe(/Keine offenen Positionen/.test(t) && /Geschlossene Hebel-Trades 4/.test(t) && /BTC Long/.test(t), "Positionen: " + t);
+  // Gebuehren bei den anderen Brokern: jede gelesen und in der Kasse
+  for (const [n, g] of [["22a_Screenshot_20260315-123506_Trade Republic.png", 1], ["24a_Screenshot_20261108-101800_Scalable.png", 0.99], ["24b_Screenshot_20261109-140500_Smartbroker.png", 4], ["24d_Screenshot_20261111-080000_Kraken.png", 1.5], ["24e_Screenshot_20261112-190000_Bitvavo.png", 0.5]]) {
+    const x = screenshotErkennen(await bildText(await bild(n)), { name: n.slice(4) }).buchungen[0]; pruefe(nah(x.gebuehr, g), `Gebühr ${n}: ${x.gebuehr} statt ${g}`);
+  }
+  return f;
+}
+
 /** 0.132 (Meldung 23.12.2026): Hebel-Trades nur als Ergebnis im Konto, erste Woche zaehlt, Stueckzahlen nie als Euro. Datei 27a (erfunden), Sollwert Python: 10,3061464. */
 async function neu0132Test() {
   const f = [], pruefe = (ok, t) => { if (!ok) f.push(t); }, nah = (a, b, e = 1e-6) => Math.abs(a - b) < e;
@@ -3978,6 +4024,9 @@ async function seitePruefen(q) {
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "screenshot") {
       const f = await screenshotTest();
+      text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
+    } else if (q.get("modus") === "neu0133") {
+      const f = await neu0133Test();
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "neu0132") {
       const f = await neu0132Test();

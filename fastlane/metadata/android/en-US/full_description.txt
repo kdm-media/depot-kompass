@@ -5,6 +5,7 @@
 <p><b>Import</b></p>
 <ul>
 <li>Trade Republic, Scalable Capital, Smartbroker+, Revolut, Kraken, Bitvavo, OKX, Sparkasse and other banks (CSV or PDF)</li>
+<li>Bitunix Futures: closed leveraged trades with fees and funding (file or picture)</li>
 <li>Any other CSV via a one-time column mapping</li>
 <li>Screenshots of executed orders (Trade Republic, Scalable Capital, Smartbroker+, Revolut, Kraken, Bitvavo, OKX) – text recognition on the phone, no internet needed</li>
 <li>Duplicate bookings are detected, imports can be undone or moved</li>
@@ -23,7 +24,7 @@
 
 <p><b>Privacy</b></p>
 <ul>
-<li>Only two permissions: internet (can be switched off completely) and notifications (off by default)</li>
+<li>Few permissions: internet (can be switched off completely), notifications (off by default), network status and vibration</li>
 <li>No Google services, no trackers, no advertising ID</li>
 <li>App PIN with AES-256 encryption, backups are always encrypted</li>
 <li>Prices (Yahoo Finance, Onvista), headlines (Google News) and AI (OpenRouter, your own free key) only at the push of a button</li>

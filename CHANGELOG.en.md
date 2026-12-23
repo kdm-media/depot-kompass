@@ -2,6 +2,12 @@
 
 All versions are **alpha** (test phase). Newest first.
 
+## 0.133 – 23.12.2026 – Futures portfolio and pictures with fees
+- ⚖️ Futures portfolio shown correctly: a portfolio with only leveraged trades now shows the result after fees, the result before fees, the fees including funding and the hit rate. All closed trades are listed below. Tiles that were always 0 there are gone.
+- 🖼️ Import futures pictures: from a picture of closed positions the app reads quantity, entry, exit, fees and funding. It books only if the numbers add up – otherwise it tells you what is missing. If you load the full file later, it replaces the pictures.
+- 🧾 Tax overview and percentages: leveraged trades now have their own row and no longer count as “ETF, ETC, fund”. For leveraged trades the app no longer shows percentages without a meaningful basis.
+- 🎤 Calendar: your own dates can now also be an “investor day” or “analyst day”.
+
 ## 0.132 – 23 Dec 2026 – Leveraged trades shown correctly
 - 🧮 Leveraged trades shown correctly: the account now shows the result of your leveraged trades. The cumulative sum of all trades no longer counts as “Bought” and “Sold”, because that is not deposited money.
 - 📈 Performance of new accounts with leveraged trades: gains and losses from the first week after the deposit now count. Before, a plus could be shown there despite a loss.

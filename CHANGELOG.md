@@ -2,6 +2,12 @@
 
 Alle Versionen sind **Alpha** (Testphase). Neueste oben.
 
+## 0.133 – 23.12.2026 – Futures-Depot und Bilder mit Gebühren
+- ⚖️ Futures-Depot richtig dargestellt: Ein Depot nur mit Hebel-Trades zeigt jetzt das Ergebnis nach Gebühren, das Ergebnis davor, die Gebühren mit Funding und die Trefferquote. Darunter stehen alle geschlossenen Trades einzeln. Kacheln, die dort immer 0 waren, sind weg.
+- 🖼️ Futures-Bilder einlesen: Aus einem Bild geschlossener Positionen liest die App Menge, Einstieg, Ausstieg, Gebühren und Funding. Gebucht wird nur, wenn die Zahlen zusammenpassen – sonst sagt sie dir, was fehlt. Kommt später die vollständige Datei, ersetzt sie die Bilder.
+- 🧾 Steuer-Übersicht und Prozente: Hebel-Trades haben jetzt eine eigene Zeile und zählen nicht mehr zu „ETF, ETC, Fonds“. Prozentwerte ohne sinnvollen Bezug zeigt die App bei Hebel-Trades nicht mehr an.
+- 🎤 Kalender: Für eigene Termine gibt es jetzt auch „Investorentag“ und „Analystentag“.
+
 ## 0.132 – 23.12.2026 – Hebel-Trades richtig dargestellt
 - 🧮 Hebel-Trades richtig dargestellt: Im Konto steht jetzt das Ergebnis deiner Hebel-Trades. Die kumulierte Summe aller Trades zählt nicht mehr als „Gekauft“ und „Verkauft“, denn das ist kein eingezahltes Geld.
 - 📈 Wertentwicklung bei neuen Konten mit Hebel-Trades: Gewinne und Verluste aus der ersten Woche nach der Einzahlung zählen jetzt mit. Vorher konnte dort trotz Verlust ein Plus stehen.

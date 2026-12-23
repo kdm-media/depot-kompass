@@ -1,0 +1,4 @@
+- ⚖️ Futures portfolio shown correctly: a portfolio with only leveraged trades now shows the result after fees, the result before fees, the fees including funding and the hit rate.
+- 🖼️ Import futures pictures: from a picture of closed positions the app reads quantity, entry, exit, fees and funding.
+- 🧾 Tax overview and percentages: leveraged trades now have their own row and no longer count as “ETF, ETC, fund”.
+- 🎤 Calendar: your own dates can now also be an “investor day” or “analyst day”.

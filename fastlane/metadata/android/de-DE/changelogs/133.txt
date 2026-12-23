@@ -1,0 +1,3 @@
+- ⚖️ Futures-Depot: Ergebnis, Gebühren und Trefferquote
+- 🖼️ Bilder geschlossener Futures-Trades einlesen
+- 🧾 Steuer: Hebel-Trades in eigener Zeile

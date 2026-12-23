@@ -32,7 +32,7 @@ let idZaehler = 0;
 const neueId = (vorsatz) => vorsatz + Date.now().toString(36) + (idZaehler++).toString(36) + Math.random().toString(36).slice(2, 5);
 
 // 0.69 (Vorgabe 21.11.): Depotart - z. B. langfristiges Depot neben einem Trading-Depot mit Hebelprodukten
-const DEPOT_ARTEN = { "": "– keine Angabe –", investment: "🏦 Langfristig investieren", swing: "🌊 Swingtrading", daytrading: "⚡ Daytrading", privat: "🏠 Privates Vermögen" };
+const DEPOT_ARTEN = { "": "– keine Angabe –", investment: "🏦 Langfristig investieren", swing: "🌊 Swingtrading", daytrading: "⚡ Daytrading", futures: "⚖️ Futures und Hebel-Trades", privat: "🏠 Privates Vermögen" };
 function neuesDepot(name, rolle) {
   return { name, rolle, instrumente: {}, buchungen: [], geaendert: null };
 }
@@ -440,7 +440,7 @@ function analystenKarte(i) {
     <p class="klein" style="margin-bottom:0">Quelle Yahoo Finance · Stand ${esc(datum(i.termine.stand))} · keine Anlageberatung</p></section>`;
 }
 
-const KAL_SYMBOL = { Steuertermin: "🧾", Dividende: "💶", "Ausschüttung": "💶", Zinsen: "🏦", "Staking-Ertrag": "🪙", "Ex-Dividende": "✂️", Earnings: "📊", "Haltefrist endet": "⏳", Kauf: "🛒", Verkauf: "🏷️" };
+const KAL_SYMBOL = { Steuertermin: "🧾", Dividende: "💶", "Ausschüttung": "💶", Zinsen: "🏦", "Staking-Ertrag": "🪙", "Ex-Dividende": "✂️", Earnings: "📊", "Haltefrist endet": "⏳", Kauf: "🛒", Verkauf: "🏷️", Investorentag: "🎤", Analystentag: "🎤" };
 
 /** Auswertung zu einem Earnings-Termin: das Quartal, das zuletzt VOR dem Termin endete (Yahoo earningsHistory). */
 function earningsErgebnis(i, tag) {
@@ -610,7 +610,7 @@ function monatsKalender() {
     <button class="fab" data-termin="neu" aria-label="Eigenen Termin eintragen">+</button>`;
 }
 
-const TERMIN_ARTEN = ["Earnings", "Dividende", "Ex-Dividende", "Hauptversammlung", "Sparplan", "Kauf planen", "Verkauf planen", "Erinnerung"];
+const TERMIN_ARTEN = ["Earnings", "Dividende", "Ex-Dividende", "Hauptversammlung", "Investorentag", "Analystentag", "Sparplan", "Kauf planen", "Verkauf planen", "Erinnerung"];
 
 /** Eigener Termin von Hand - fuer alle, die keine Daten aus dem Internet holen wollen. */
 function terminFormular() {
@@ -764,7 +764,7 @@ function gvKalender() {
  *  fuer Wertpapiere (wie die Broker), FIFO-Posten fuer Krypto (wie das Finanzamt). */
 function steuerJahre(depotIds) {
   const j = {};
-  const jahr = (d) => j[d.slice(0, 4)] ??= { aktienPlus: 0, aktienMinus: 0, sonstige: 0, ertraege: 0, kryptoPflichtig: 0, kryptoFrei: 0, steuer: 0 };
+  const jahr = (d) => j[d.slice(0, 4)] ??= { aktienPlus: 0, aktienMinus: 0, sonstige: 0, hebel: 0, ertraege: 0, kryptoPflichtig: 0, kryptoFrei: 0, steuer: 0 };
   for (const id of depotIds) {
     const d = S.depots[id], pos = {}, posten = {};
     for (const b of [...d.buchungen].sort((x, y) => (x.datum || "").localeCompare(y.datum || "") || x.nr - y.nr)) {
@@ -798,7 +798,7 @@ function steuerJahre(depotIds) {
         const m = Math.min(st, Math.max(0, p.st)), abg = p.st > 0 ? p.ein * m / p.st : 0;
         if (b.typ === "verkauf") {
           const g = m * (+b.kurs || 0) - geb - abg, y = jahr(b.datum);
-          if ((i.art || "Aktie") === "Aktie") { if (g >= 0) y.aktienPlus += g; else y.aktienMinus += g; } else y.sonstige += g;
+          if ((i.art || "Aktie") === "Aktie") { if (g >= 0) y.aktienPlus += g; else y.aktienMinus += g; } else if (b.ohneBezug || i.art === "Perp") y.hebel += g; else y.sonstige += g;
           y.steuer += steu;
         }
         p.ein -= abg; p.st -= m;
@@ -814,8 +814,8 @@ function steuerSeite() {
   const x = j[y];
   // 0.103: zu jeder Zeile der Anteil (Kapitalertraege: an der Summe; Krypto: am Krypto-Gewinn; Steuer: Steuerquote)
   const zeile = (t, w, hinweis = "", bezug) => `<tr><td>${t}${hinweis ? `<br><span class="klein">${hinweis}</span>` : ""}</td><td class="${vz(w)}-t">${eurVz(w)}${bezug !== undefined ? `<br><small>${antVon(Math.abs(w), bezug)}</small>` : ""}</td></tr>`;
-  const kap = x ? x.aktienPlus + x.aktienMinus + x.sonstige + x.ertraege : 0;
-  const kapPlus = x ? x.aktienPlus + x.sonstige + x.ertraege : 0, krypto = x ? x.kryptoPflichtig + x.kryptoFrei : 0;
+  const kap = x ? x.aktienPlus + x.aktienMinus + x.sonstige + x.hebel + x.ertraege : 0;
+  const kapPlus = x ? x.aktienPlus + x.sonstige + Math.max(0, x.hebel) + x.ertraege : 0, krypto = x ? x.kryptoPflichtig + x.kryptoFrei : 0;
   return `
     <h2><button class="knopf klein" data-ziel="mehr">‹ Mehr</button><span>Steuer-Übersicht</span></h2>
     ${jahre.length ? `<div class="reiter">${jahre.map((k) => `<button data-steuerjahr="${k}" class="${k === y ? "aktiv" : ""}">${k}</button>`).join("")}</div>
@@ -824,6 +824,7 @@ function steuerSeite() {
         ${zeile("Aktien – Gewinne", x.aktienPlus, "", kapPlus)}
         ${zeile("Aktien – Verluste", x.aktienMinus, "nur mit Aktiengewinnen verrechenbar", x.aktienPlus)}
         ${zeile("ETF, ETC, Fonds …", x.sonstige, "ohne Teilfreistellung gerechnet", kapPlus)}
+        ${x.hebel ? zeile("Hebel-Trades (Futures, Perps)", x.hebel, "Ergebnis nach Gebühren und Funding", kapPlus) : ""}
         ${zeile("Dividenden + Zinsen (brutto)", x.ertraege, "", kapPlus)}
         <tr><td><b>Kapitalerträge zusammen</b><br><span class="klein">Sparer-Pauschbetrag 1.000 € (Paare 2.000 €) per Freistellungsauftrag</span></td><td class="${vz(kap)}-t"><b>${eurVz(kap)}</b>${kap > 0 ? `<br><small>${antVon(kap, 1000)} von 1.000 € · ${antVon(kap, 2000)} von 2.000 €</small>` : ""}</td></tr>
         ${zeile("Krypto – unter 1 Jahr gehalten", x.kryptoPflichtig, x.kryptoPflichtig > 1000 ? "über der Freigrenze von 1.000 € → ganz steuerpflichtig" : "unter der Freigrenze von 1.000 € → steuerfrei", krypto)}
@@ -1215,8 +1216,8 @@ function verlaufWertChart(v, ersterIndex) {
       <div class="kennzahlen vier">
         ${einzahlKachel(ez)}
         <div><small>Gewinn gesamt</small><b class="${vz(gesamtGewinn)}-t">${eurVz0(gesamtGewinn)}</b><small>${pct(bezug ? gesamtGewinn / bezug * 100 : null)}</small></div>
-        <div><small>Im Zeitraum</small><b class="${vz(gewinn)}-t">${eurVz0(gewinn)}</b><small>${pct(rendite)}</small></div>
-        <div class="dd"><small>${tr("Max. Drawdown")}</small><b class="${ddE > 0 ? "minus-t" : ""}">${eurVz0(-ddE)}</b><small>${ddP > 0 ? pct(-ddP * 100) : pct(0)}</small></div>
+        <div><small>Im Zeitraum</small><b class="${vz(gewinn)}-t">${eurVz0(gewinn)}</b><small>${pct(ez.perpOffen ? null : rendite)}</small></div>
+        <div class="dd"><small>${tr("Max. Drawdown")}</small><b class="${ddE > 0 ? "minus-t" : ""}">${eurVz0(-ddE)}</b><small>${ez.perpOffen ? "–" : ddP > 0 ? pct(-ddP * 100) : pct(0)}</small></div>
       </div>
       <p class="klein" style="margin:4px 0 0">${einzeln ? "Jedes Depot in % seit Beginn des Zeitraums (Ein-/Auszahlungen herausgerechnet)." : "Gesamtwert aller Depots (ohne Sachwerte)."}${v.ausBuchungen ? " Offline aus deinen Kauf-/Verkaufskursen." : ""}</p>
     </div>`;
@@ -1442,6 +1443,8 @@ const pctAbst = (k, b) => k > 0 && b > 0 ? pct((k / b - 1) * 100) : "–";
 /** kleine Prozentzeile unter einer Kennzahl */
 // 0.114: Realisiert in % auf den Einstand (wie Dividenden) – bisher auf den verkauften Einstand, das war bei viel Daytrading winzig (z. B. 0,2 %).
 // Ohne Bestand (alles verkauft): Bezug = verkaufter Einstand.
+/** 0.133: Hebel-Trades haben keinen Einstand - "Realisiert in % auf den Einstand" waere dann Unsinn (z. B. Verluste -124 %). */
+const mitHebel = (ids) => ids.some((id) => S.depots[id]?.buchungen.some((b) => b.ohneBezug));
 const realPz = (r, est, rEin) => est > 0 ? pzK(pctVon(r, est), "auf den Einstand") : pzK(pctVon(r, rEin), "auf verkauften Einstand");
 // 0.115: realisierte Verluste als eigene Zeile in der Kachel „Realisiert“ (Betrag + % auf den Einstand)
 const verlZeile = (v, est) => v < 0 ? `<small class="minus-t"><span>${tr("Verluste")}</span> <span>${eurVz0(v)}${est > 0 ? " · " + pct(v / est * 100) : ""}</span></small>` : "";
@@ -1632,7 +1635,7 @@ function gesamtUebersicht() {
         <div><small>Cash${g.gesamt ? " · " + ant(g.cash / g.gesamt * 100) : ""}</small><b>${eur(g.cash, true)}</b></div>
         <div><small>Sachwerte</small><b>${g.sach ? eur(g.sach, true) : "–"}</b>${g.sach ? pzK(antVon(g.sach, g.gesamt)) : ""}</div>
         <div><small>Einstand</small><b>${eur(g.einstand, true)}</b>${pzK(antVon(g.einstand, g.gesamt), "vom Vermögen")}</div>
-        <div><small>Realisiert</small><b class="${vz(g.real)}-t">${eur(g.real, true)}</b>${realPz(g.real, g.einstand, g.realEin)}${verlZeile(g.realVerl, g.einstand)}</div>
+        <div><small>Realisiert</small><b class="${vz(g.real)}-t">${eur(g.real, true)}</b>${mitHebel(g.ids) ? "" : realPz(g.real, g.einstand, g.realEin)}${verlZeile(g.realVerl, mitHebel(g.ids) ? 0 : g.einstand)}</div>
         <div><small>Dividenden</small><b>${eur(g.div, true)}</b>${pzK(antVon(g.div, g.einstand), "auf den Einstand")}</div>
       </div>
       <div class="klein">${standText()}</div>
@@ -1652,6 +1655,7 @@ function gesamtUebersicht() {
     <section class="karte liste">${bald.map((x) => `<div class="zeile" style="grid-template-columns:auto minmax(0,1fr) auto">
       <span class="mono">${KAL_SYMBOL[x.art] || "📌"}</span><span style="min-width:0"><span class="titel">${esc(x.titel)}</span><span class="unter">${esc(x.art)}${x.depot ? " · " + esc(x.depot) : ""}</span></span>
       <span class="rechts"><b>${kurzDatum(x.datum)}</b></span></div>`).join("")}</section>` : ""}
+    ${hebelKarte(g.ids)}
     <h2>Kennzahlen je Depot</h2>
     ${verlaufChart(verlauf, true)}
     <h2>Gewichtung über alle Depots</h2>
@@ -1711,6 +1715,45 @@ function plusMenue() {
     </section>`;
 }
 
+/** 0.133 (Wunsch 23.12.2026): geschlossene Hebel-Trades eines Depots als Paare (Kauf + Verkauf gleicher Kennung). Gebuehr enthaelt Funding. */
+function hebelTrades(d = D) {
+  const paar = {};
+  for (const b of d.buchungen) if (b.ohneBezug && (b.typ === "kauf" || b.typ === "verkauf")) (paar[String(b.ref || b.nr).replace(/:[kv]$/, "")] ??= {})[b.typ] = b;
+  return Object.values(paar).filter((p) => p.kauf && p.verkauf).map(({ kauf: k, verkauf: v }) => {
+    const brutto = (+v.stueck || 0) * ((+v.kurs || 0) - (+k.kurs || 0)), gebuehr = (+k.gebuehr || 0) + (+v.gebuehr || 0), i = d.instrumente[v.instrument] || {};
+    return { name: i.name || v.instrument, short: i.richtung === "short", datum: v.datum, zeit: v.zeit || "", brutto, gebuehr, netto: brutto - gebuehr, wert: (+k.stueck || 0) * (+k.kurs || 0), notiz: v.notiz || "" };
+  }).sort((a, b) => (b.zeit || b.datum).localeCompare(a.zeit || a.datum));
+}
+function hebelKarte(ids = [S.aktiv]) {
+  const l = ids.flatMap((id) => hebelTrades(S.depots[id])); if (!l.length) return "";
+  const s = (k, f = () => true) => l.filter(f).reduce((a, x) => a + x[k], 0), plus = l.filter((x) => x.netto > 0).length, lang = l.filter((x) => !x.short), kurz = l.filter((x) => x.short);
+  const best = Math.max(...l.map((x) => x.netto)), tief = Math.min(...l.map((x) => x.netto));
+  return `
+    <h2>Hebel-Trades <span>${l.length} geschlossen</span></h2>
+    <section class="karte">
+      <div class="kennzahlen" style="margin-top:0">
+        <div><small>Ergebnis nach Gebühren</small><b class="${vz(s("netto"))}-t">${eurVz(s("netto"))}</b></div>
+        <div><small>Vor Gebühren</small><b class="${vz(s("brutto"))}-t">${eurVz(s("brutto"))}</b></div>
+        <div><small>Gebühren + Funding</small><b>${eur(s("gebuehr"))}</b>${pzK(s("wert") > 0 ? ant(s("gebuehr") / s("wert") * 100) : "", "vom Kontraktwert")}</div>
+        <div><small>Trefferquote</small><b>${ant(plus / l.length * 100)}</b><small>${plus} von ${l.length}</small></div>
+        <div><small>Bester Trade</small><b class="${vz(best)}-t">${eurVz(best)}</b></div>
+        <div><small>Schlechtester Trade</small><b class="${vz(tief)}-t">${eurVz(tief)}</b></div>
+        ${lang.length ? `<div><small>Long</small><b class="${vz(s("netto", (x) => !x.short))}-t">${eurVz(s("netto", (x) => !x.short))}</b><small>${anzahl(lang.length, "Trade", "Trades")}</small></div>` : ""}
+        ${kurz.length ? `<div><small>Short</small><b class="${vz(s("netto", (x) => x.short))}-t">${eurVz(s("netto", (x) => x.short))}</b><small>${anzahl(kurz.length, "Trade", "Trades")}</small></div>` : ""}
+      </div>
+    </section>`;
+}
+function hebelListe(ids = [S.aktiv]) {
+  const l = ids.flatMap((id) => hebelTrades(S.depots[id])).sort((a, b) => (b.zeit || b.datum).localeCompare(a.zeit || a.datum)); if (!l.length) return "";
+  const max = ui.hebelAlle ? l.length : 30;
+  return `
+    <h2>Geschlossene Hebel-Trades <span>${l.length}</span></h2>
+    <section class="karte liste">${l.slice(0, max).map((x) => `<div class="zeile" style="grid-template-columns:auto minmax(0,1fr) auto">
+      <span class="mono">${x.short ? "📉" : "📈"}</span><span style="min-width:0"><span class="titel">${esc(x.name)}</span><span class="unter">${datum(x.datum)}</span></span>
+      <span class="rechts"><b class="${vz(x.netto)}-t">${eurVz(x.netto)}</b><span class="unter" style="display:block"><span>Gebühren</span> ${eur(x.gebuehr)}</span></span></div>`).join("")}
+      ${l.length > max ? `<button class="knopf klein" data-hebel-alle="1">Alle ${l.length} zeigen</button>` : ""}</section>`;
+}
+
 function uebersicht() {
   const plus = (ui.plus ? plusMenue() : "") + (ui.depotEdit ? depotBearbeiten(ui.depotEdit) : "") + (ui.depotTeilen ? depotTeilenKarte(ui.depotTeilen) : "");
   const neu = (typeof wasNeuKarte === "function" ? wasNeuKarte() : "") + (typeof startHinweise === "function" ? startHinweise() : "") + zahlenWarnung();
@@ -1734,36 +1777,39 @@ function uebersicht() {
   const offen = liste.filter((p) => ["pruefen", "aendern", "neu"].includes(p.inst.status) || (p.abweichung != null && Math.abs(p.abweichung) >= 1));
   const auswahl = { position: "Position", branche: "Branche", art: "Anlageart", konto: "Konto" };
   const v = vermoegen(liste, summe);
+  // 0.133: reines Futures-Depot - Einstand, Dividenden und Gewichtung waeren immer 0 und sagen nichts
+  const nurHebel = !liste.length && D.buchungen.some((b) => b.ohneBezug), ht = nurHebel ? hebelTrades() : [], htNetto = ht.reduce((a, x) => a + x.netto, 0);
   return plus + neu + (sichtLeiste() || depotReiter()) + `<div style="display:flex;justify-content:flex-end;margin:0 0 6px"><button class="knopf klein" data-depot-edit="${esc(S.aktiv)}">✏️ Depot bearbeiten</button></div>` + `
     <section class="karte gesamt">
-      <div class="label">${v.cash ? "Gesamtvermögen (Depot + Cash)" : "Depotwert"}</div>
-      <div class="zahl">${eur(v.gesamt)}</div>
-      <span class="chip ${vz(gv)}">Depot ${eurVz(gv)} · ${pct(einstand ? (summe / einstand - 1) * 100 : null)}</span>
+      <div class="label">${nurHebel ? v.cash ? "Kontostand Hebel-Konto" : "Ergebnis der Hebel-Trades" : v.cash ? "Gesamtvermögen (Depot + Cash)" : "Depotwert"}</div>
+      <div class="zahl">${nurHebel && !v.cash ? eurVz(htNetto) : eur(v.gesamt)}</div>
+      ${nurHebel ? v.cash ? `<span class="chip ${vz(htNetto)}">Hebel-Trades ${eurVz(htNetto)}</span>` : "" : `<span class="chip ${vz(gv)}">Depot ${eurVz(gv)} · ${pct(einstand ? (summe / einstand - 1) * 100 : null)}</span>`}
       ${wertChart(wertverlauf([S.aktiv]), [S.aktiv])}
-      <div class="kennzahlen">
+      ${nurHebel ? "" : `<div class="kennzahlen">
         <div><small>Depotwert</small><b>${eur(summe, true)}</b>${pzK(antVon(summe, v.gesamt))}</div>
         <div><small>Cash${v.cash && v.gesamt ? " · " + ant(v.cash.betrag / v.gesamt * 100) : ""}</small><b>${v.cash ? eur(v.cash.betrag, true) : "–"}</b></div>
         <div><small>Einstand</small><b>${eur(einstand, true)}</b>${pzK(antVon(einstand, v.gesamt), "vom Vermögen")}</div>
-        <div><small>Realisiert</small><b class="${vz(real)}-t">${eur(real, true)}</b>${realPz(real, einstand, realEin)}${verlZeile(realVerl, einstand)}</div>
+        <div><small>Realisiert</small><b class="${vz(real)}-t">${eur(real, true)}</b>${mitHebel([S.aktiv]) ? "" : realPz(real, einstand, realEin)}${verlZeile(realVerl, mitHebel([S.aktiv]) ? 0 : einstand)}</div>
         <div><small>Dividenden</small><b>${eur(div, true)}</b>${pzK(antVon(div, einstand), "auf den Einstand")}</div>
         <div><small>Positionen</small><b>${liste.length}</b></div>
-      </div>
+      </div>`}
       <div class="klein">${standText()}</div>
       ${sicherungsHinweis()}
       ${ueber.length ? `<div class="klein warn-t">⚠ ${ueber.map((p) => esc((D.instrumente[p.instrument] || {}).name || p.instrument) + " (" + p.ueber.map((u) => datum(u.datum)).join(", ") + ")").join(" · ")}: Verkauf über dem Bestand – fehlt ein Kauf in der Datei? Gewinn zählt nur auf den vorhandenen Bestand.</div>` : ""}
-      <div class="klein">${v.cash ? `Cash ${esc(v.cash.quelle)}` : `Kein Cash hinterlegt – über ✏️ Depot bearbeiten eintragen oder Kontobewegungen importieren.`}${ohneKurs ? ` · <span class="warn-t">${ohneKurs} ohne Kurs (Wert = Einstand)</span>` : ""}</div>
+      <div class="klein">${v.cash ? `Cash ${esc(v.cash.quelle)}` : nurHebel ? "Noch keine Einzahlung gebucht – mit ihr zeigt die App auch Kontostand und Prozent." : `Kein Cash hinterlegt – über ✏️ Depot bearbeiten eintragen oder Kontobewegungen importieren.`}${ohneKurs ? ` · <span class="warn-t">${ohneKurs} ohne Kurs (Wert = Einstand)</span>` : ""}</div>
     </section>
-    <h2>Wo das Geld steckt</h2>
+    ${hebelKarte()}
+    ${nurHebel ? "" : `<h2>Wo das Geld steckt</h2>
     <section class="karte">
       ${v.teile.map((t, i) => `
         <div style="display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;margin:8px 0 2px">
           <span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${FARBEN[i % FARBEN.length]};margin-right:8px"></i>${esc(t.name)}</span>
           <b>${eur(t.wert)}</b><span style="min-width:62px;text-align:right">${ant(t.anteil)}</span></div>
         <div class="balken"><i style="width:${t.anteil}%;background:${FARBEN[i % FARBEN.length]}"></i></div>`).join("")}
-    </section>
-    <h2>Wertentwicklung</h2>
-    ${verlaufChart(wertverlauf([S.aktiv]))}
-    <h2>Gewichtung im Depot</h2>
+    </section>`}
+    ${nurHebel && !v.cash ? "" : `<h2>Wertentwicklung</h2>
+    ${verlaufChart(wertverlauf([S.aktiv]))}`}
+    ${nurHebel ? hebelListe() : `<h2>Gewichtung im Depot</h2>
     <section class="karte">
       <div class="reiter">${Object.entries(auswahl).map(([k, t]) =>
         `<button data-aufteilung="${k}" class="${ui.aufteilung === k ? "aktiv" : ""}">${t}</button>`).join("")}</div>
@@ -1773,7 +1819,7 @@ function uebersicht() {
     ${gesamtRisikoKarte([S.aktiv])}
     <h2>Offene Punkte <span>${offen.length}</span></h2>
     <section class="karte liste">${offen.length ? offen.map(zeile).join("") :
-      `<p class="klein" style="margin:8px">Nichts offen. Status und Zielgewicht setzt du in der Position.</p>`}</section>
+      `<p class="klein" style="margin:8px">Nichts offen. Status und Zielgewicht setzt du in der Position.</p>`}</section>`}
     ${kontoKarte()}`;
 }
 
@@ -1836,6 +1882,7 @@ function posReiter() {
 
 function positionenSeite() {
   const { liste } = gesamtAnsicht() ? gesamtDaten() : positionen();
+  const hebelIds = gesamtAnsicht() ? gesamtDaten().ids : [S.aktiv], hebel = hebelListe(hebelIds);
   const sorten = { wert: (a, b) => b.wert - a.wert, name: (a, b) => a.name.localeCompare(b.name, "de"),
                    gewinn: (a, b) => (b.gvPct ?? -1e9) - (a.gvPct ?? -1e9), abweichung: (a, b) => Math.abs(b.abweichung ?? 0) - Math.abs(a.abweichung ?? 0) };
   liste.sort(sorten[ui.sortierung]);
@@ -1848,7 +1895,7 @@ function positionenSeite() {
       <select id="sortierung" class="knopf klein">${[["wert", "Nach Wert"], ["gewinn", "Beste zuerst"], ["abweichung", "Abweichung vom Ziel"], ["name", "Name"]]
         .map(([k, t]) => `<option value="${k}" ${ui.sortierung === k ? "selected" : ""}>${t}</option>`).join("")}</select></h2>
     ${kursHinweis(liste.length)}${stueckHinweis(liste)}
-    <section class="karte liste">${liste.map(zeile).join("") || `<p class="klein" style="margin:8px">Noch keine Positionen.</p>`}</section>`;
+    <section class="karte liste">${liste.map(zeile).join("") || `<p class="klein" style="margin:8px">${hebel ? "Keine offenen Positionen." : "Noch keine Positionen."}</p>`}</section>${hebel}`;
 }
 
 /** Positionen: Hinweis, wenn Kurse fehlen oder aelter als 24 Std. sind (Vorgabe 15.11.2026:
@@ -2374,7 +2421,7 @@ function csvZeilen(text, trenner) {
  *  das Ergebnis zaehlt erst beim Schliessen, und Hebelpositionen blaehen so weder Depotwert noch Verlauf auf (Wechselkurs trifft nur das Ergebnis).
  *  Verkaufskurs = Einstieg + Ergebnis je Stueck - bei Long der Ausstieg, bei Short gespiegelt. Gebuehr = Ergebnis brutto - netto (mit Funding).
  *  Bitunix schreibt manche Zeilen mehrfach in die Datei: voellig gleiche Zeilen zaehlen einmal. */
-function bitunixPositionen(daten, B) {
+function bitunixPositionen(daten, B, boerse = "Bitunix") {
   const gesehen = new Set(), tagVon = (d) => isoLokal(d), uhr = (d) => d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
   let doppelt = 0, n = 0, unlesbar = 0;
   const summe = {};
@@ -2389,7 +2436,7 @@ function bitunixPositionen(daten, B) {
     const w = m[2].toUpperCase(), short = /short/i.test(m[3]), tag = tagVon(zu), kursZu = ein + brutto / q;
     const fxGeht = BINANCE_FX.includes(w), grund = fxGeht ? `Paar gegen ${w} – erst in Euro umrechnen` : `Paar gegen ${w} – nur USDT und USDC`;
     const ref = "bx:" + [z.futures, z["opening time"], z["closed time"], z["closed amount"]].join(":");
-    const gleich = { datum: tag, name: `${m[1].toUpperCase()} ${short ? "Short" : "Long"} · Bitunix Perp`, isin: "", art: "Perp", richtung: short ? "short" : "long", stueck: q, storno: true, grund, ohneBezug: true };   // ohneBezug: Kontraktwert mit Hebel ist kein Einstand (Realisiert %)
+    const gleich = { datum: tag, name: `${m[1].toUpperCase()} ${short ? "Short" : "Long"} · ${boerse} Perp`, isin: "", art: "Perp", richtung: short ? "short" : "long", stueck: q, storno: true, grund, ohneBezug: true };   // ohneBezug: Kontraktwert mit Hebel ist kein Einstand (Realisiert %)
     const fx = (kursQ, gebQ) => fxGeht ? { w, kursQ, gebQ, genau: true } : null;
     B.push({ ...gleich, typ: "kauf", kurs: ein, gebuehr: 0, fx: fx(ein, 0), zeit: (tagVon(auf) === tag ? auf : zu).toISOString(), ref: ref + ":k",
              notiz: `geöffnet ${datum(tagVon(auf))} ${uhr(auf)}, Einstieg ${fZahl.format(ein)} ${w}` });
@@ -2398,7 +2445,7 @@ function bitunixPositionen(daten, B) {
     summe[w] = (summe[w] || 0) + netto; n++;
   }
   if (!n) throw new Error("In der Bitunix-Datei steht keine geschlossene Position.");
-  return `${n} geschlossene Positionen, Ergebnis nach Gebühren: ${Object.entries(summe).map(([w, s]) => fZahl.format(rund(s, 2)) + " " + w).join(", ")}.`
+  return `${n} ${n === 1 ? "geschlossene Position" : "geschlossene Positionen"}, Ergebnis nach Gebühren: ${Object.entries(summe).map(([w, s]) => fZahl.format(rund(s, 2)) + " " + w).join(", ")}.`
     + (doppelt ? ` ${doppelt} doppelte Zeilen der Datei zählen nicht.` : "") + (unlesbar ? ` ${unlesbar} Zeilen nicht lesbar.` : "") + " Offene Positionen stehen nicht in der Datei.";
 }
 
@@ -3582,10 +3629,89 @@ function screenshotAllgemein(t, x) {
 }
 
 /** Trade-Republic-Screenshot einer ausgefuehrten Order ("Du hast 501,00 € investiert" / "… erhalten"). */
+/** 0.133 (Wunsch 23.12.2026): geschlossene Futures-Positionen aus einem Bild (Positionsverlauf/Detailansicht, Englisch und Deutsch).
+ *  Gebucht wird nur, was vollstaendig ist UND aufgeht: Menge, Einstieg, Ausstieg und das Ergebnis nach Gebuehren (oder die Gebuehren selbst).
+ *  Fehlt etwas oder passen die Zahlen nicht zusammen, gibt es eine klare Meldung statt einer falschen Buchung. null = kein Futures-Bild. */
+const FUT_FELDER = [
+  ["offen", /unreali[sz]ed\s*(?:pnl|p&l|p\/l|profit)|(?:nicht|un)\s?realisierte[rs]?\s*(?:pnl|g&v|g\/v|gewinn)?|liq(?:uidation|uidations|\.)?[ .-]*(?:price|preis|kurs)|mark(?:et)?[ -]*(?:price|preis|kurs)/],
+  ["auf", /open(?:ing|ed)?\s*(?:time|date)|opened(?:\s*at)?|er[öo]ffnungszeit|er[öo]ffnet(?:\s*am)?|ge[öo]ffnet(?:\s*am)?/],
+  ["zu", /clos(?:ing|ed|e)\s*(?:time|date)|closed\s*at|schlie(?:ß|ss|B)(?:ungs)?zeit|geschlossen\s*(?:am|um)/],
+  ["ein", /(?:average|avg\.?|durchschn\S*|[øo∅])?\s*(?:entry|open(?:ing)?|einstiegs|er[öo]ffnungs)[ -]*(?:price|preis|kurs)/],
+  ["aus", /(?:average|avg\.?|durchschn\S*|[øo∅])?\s*(?:clos(?:e|ing)|exit|ausstiegs|schlie(?:ß|ss|B)(?:ungs)?|schluss)[ -]*(?:price|preis|kurs)/],
+  ["gebAuf", /open(?:ing)?\s*fees?|er[öo]ffnungsgeb[üu]hr(?:en)?/], ["gebZu", /clos(?:e|ing)\s*fees?|schlie(?:ß|ss|B)(?:ungs)?geb[üu]hr(?:en)?/],
+  ["funding", /funding(?:[ -]*(?:fees?|rate|geb[üu]hr(?:en)?|kosten))?|finanzierungs(?:geb[üu]hr(?:en)?|kosten|satz)/],
+  ["geb", /(?:position|trading|transaction|total|handels|transaktions|positions)?[ -]*(?:fees?|geb[üu]hr(?:en)?)/],
+  ["netto", /reali[sz]ed\s*(?:pnl|p&l|p\/l|profit)|realisierte[rs]?\s*(?:pnl|p&l|g&v|g\/v|gewinn(?:\s*(?:und|\/)\s*verlust)?)/],
+  ["brutto", /(?:position|closing|closed|positions)[ -]*(?:pnl|p&l|p\/l|g&v|g\/v)/],
+  ["wert", /(?:closed|position|positions)[ -]*(?:value|wert)/],
+  ["menge", /(?:closed|closing|position|positions|geschlossene|max\.?\s*(?:held|open interest))?[ -]*(?:amount|size|qty|quantity|vol(?:ume)?\.?|menge|gr[öo](?:ß|ss|B)e)/]];
+const FUT_RE = new RegExp(FUT_FELDER.map(([k, r]) => `(?<${k}>(?<![a-zäöü])(?:${r.source})(?![a-zäöü]))`).join("|"), "gi");
+const FUT_WERT = /(20\d\d)[-\/.](\d\d)[-\/.](\d\d)[ T,]*(\d\d):(\d\d)(?::(\d\d))?|(?:[+\-−–]\s?)?[$€]?\d(?:[\d.,]*\d)?/g;
+function futuresFelder(block, g) {
+  const w = {}, zeilen = block.split("\n").map((l) => l.trim()).filter(Boolean);
+  const werte = (l) => [...l.matchAll(FUT_WERT)].map((m) => m[1] ? { zeit: new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)) } : { zahl: g(m[0].replace(/[\s$€]/g, "")) });
+  const setze = (k, v) => { if (!v || k in w) return; const z = k === "auf" || k === "zu"; if (z ? v.zeit : v.zahl != null) w[k] = z ? v.zeit : v.zahl; };
+  for (let i = 0; i < zeilen.length; i++) {
+    const l = zeilen[i], f = [...l.matchAll(FUT_RE)].map((m) => ({ k: Object.keys(m.groups).find((n) => m.groups[n] != null), a: m.index, e: m.index + m[0].length }));
+    if (!f.length) continue;
+    const teile = f.map((x, j) => werte(l.slice(x.e, j + 1 < f.length ? f[j + 1].a : undefined)));
+    if (teile.every((t) => t.length)) { f.forEach((x, j) => setze(x.k, teile[j][0])); continue; }
+    // Beschriftungen in einer Zeile, Werte in der naechsten - nur wenn die Anzahl genau passt
+    const n = zeilen[i + 1] && !zeilen[i + 1].match(FUT_RE) ? werte(zeilen[i + 1]) : [];
+    if (teile.every((t) => !t.length)) { if (n.length === f.length) f.forEach((x, j) => setze(x.k, n[j])); }
+    else f.forEach((x, j) => setze(x.k, teile[j][0]));
+  }
+  return w;
+}
+function futuresBild(t, x) {
+  const kopf = /\b([A-Z0-9]{2,15}?)[ \/-]?(USDT|USDC)\b/g, orte = [];
+  for (const m of t.matchAll(kopf)) {
+    // Kopfzeile einer Position: Paar und Richtung stehen in derselben oder der naechsten Zeile
+    const rest = t.slice(m.index).split("\n").slice(0, 3).join("\n"), r = rest.match(/\b(Long|Short)\b/i);
+    if (r && !/^\d+$/.test(m[1]) && (!orte.length || orte.at(-1).coin !== m[1] || t.slice(orte.at(-1).ort, m.index).match(FUT_RE))) orte.push({ ort: m.index, coin: m[1], w: m[2], short: /short/i.test(r[1]) });
+  }
+  if (!orte.length) return null;
+  const g = bildZahlen(t.replace(/20\d\d[-\/.]\d\d[-\/.]\d\d/g, " "), zahlPunkt), B = [], daten = [], fehlt = [], f8 = (n) => fZahl.format(rund(n, 8));
+  let ohneZeit = 0, offen = 0, kosten = 0, wbl = "";
+  orte.forEach((o, i) => {
+    const w = futuresFelder(t.slice(o.ort, orte[i + 1]?.ort), g), name = `${o.coin} ${o.short ? "Short" : "Long"}`;
+    if (!("menge" in w) && !("aus" in w) && !("netto" in w)) { if ("offen" in w && "ein" in w) offen++; return; }
+    if ("offen" in w && !("aus" in w)) { offen++; return; }
+    const geb = w.geb ?? (w.gebAuf != null || w.gebZu != null ? Math.abs(w.gebAuf || 0) + Math.abs(w.gebZu || 0) : null);
+    const luecke = [["menge", "Menge"], ["ein", "Einstieg"], ["aus", "Ausstieg"]].filter(([k]) => !(w[k] > 0)).map(([, n]) => n);
+    if (w.netto == null && geb == null) luecke.push("Gebühren oder Ergebnis nach Gebühren");
+    if (luecke.length) { fehlt.push(`${name}: ${luecke.join(", ")}`); return; }
+    const q = w.menge, gerechnet = q * (w.aus - w.ein) * (o.short ? -1 : 1), volumen = q * (w.ein + w.aus), spiel = Math.max(0.02, volumen * 0.0002);
+    const brutto = w.brutto != null && Math.abs(w.brutto - gerechnet) <= spiel ? w.brutto : gerechnet;
+    const netto = w.netto ?? brutto - Math.abs(geb) + (w.funding || 0), k = brutto - netto;
+    // Gegenprobe: alle Angaben auf dem Bild muessen zusammenpassen, sonst hat die Texterkennung etwas falsch gelesen
+    const passt = (w.brutto == null || Math.abs(w.brutto - gerechnet) <= spiel) && (geb == null || w.netto == null || Math.abs(brutto - Math.abs(geb) + (w.funding || 0) - w.netto) <= Math.max(0.02, Math.abs(geb) * 0.05) || Math.abs(brutto - Math.abs(geb) - w.netto) <= Math.max(0.02, Math.abs(geb) * 0.05))
+      && k >= -volumen * 0.005 && k <= volumen * 0.01;
+    if (!passt) { fehlt.push(`${name}: Zahlen passen nicht zusammen`); return; }
+    if (!w.zu) ohneZeit++;
+    const zu = w.zu || new Date(screenshotDatum(t, x) + "T12:00"), auf = w.auf && w.auf <= zu ? w.auf : zu;
+    daten.push({ futures: `${o.coin}${o.w} ${o.short ? "Short" : "Long"}`, "opening time": auf.toISOString(), "closed time": zu.toISOString(), "closed amount": String(q), "average entry price": String(w.ein), "average closing price": String(w.aus),
+                 "position pnl": String(rund(brutto, 8)), "realized pnl": String(rund(netto, 8)) });
+    kosten += k; wbl = o.w;
+  });
+  if (!daten.length) {
+    if (fehlt.length) throw new Error(`Futures-Bild erkannt, aber nicht gebucht – ${fehlt.join("; ")}. Bitte die Detailansicht der geschlossenen Position fotografieren oder „Futures Positions History“ als Datei einlesen.`);
+    if (offen) throw new Error("Das Bild zeigt eine offene Position. Gebucht wird erst nach dem Schließen, denn vorher stehen Ergebnis und Gebühren nicht fest. Offene Positionen siehst du unter Mehr → Broker-Verbindungen.");
+    return null;
+  }
+  const boerse = (`${t} ${x.name || ""}`.match(/\b(Bitunix|Bybit|Binance|Bitget|BingX|MEXC|KuCoin|OKX|Kraken)\b/i) || [])[1] || "Bitunix";
+  const marke = ["Bitunix", "Bybit", "Binance", "Bitget", "BingX", "MEXC", "KuCoin", "OKX", "Kraken"].find((b) => b.toLowerCase() === boerse.toLowerCase());
+  const summe = bitunixPositionen(daten, B, marke).split(". ")[0] + ".";
+  for (const b of B) { b.screenshot = true; b.weich = true; b.ref = b.ref.replace(/^bx:/, "scr:bx:"); b.notiz = "Screenshot · " + b.notiz; }
+  return { format: `${marke} – Futures-Screenshot`, konto: marke, buchungen: B, mitKonto: true,
+           hinweis: `${summe} Gebühren und Funding: ${f8(rund(kosten, 4))} ${wbl}. Gegenprobe stimmt.` + (ohneZeit ? " Auf dem Bild steht kein Schließdatum – es gilt das Aufnahmedatum." : "")
+                    + (fehlt.length ? ` Nicht gebucht: ${fehlt.join("; ")}.` : "") + (offen ? ` Offene Positionen im Bild: ${offen} – sie zählen erst nach dem Schließen.` : "") };
+}
 function screenshotErkennen(text, x) {
   const t = String(text || "").replace(/[‘’]/g, "'"), z = (re) => (t.match(re) || [])[1];
   const g = bildZahlen(t, zahl);
   // 0.129: Gewinn-Karte von Bitunix ("XRPUSDT Long 100X, +45.7685 USDT") - ohne Stueckzahl, daraus laesst sich nichts buchen
+  const futures = futuresBild(t, x); if (futures) return futures;   // 0.133: Positionsverlauf als Bild, mit Gebuehren
   const bx = t.match(/\b([A-Z0-9]{2,15})(?:USDT|USDC)\b[^\w\n]*(Long|Short)\s+(\d{1,3})\s*[x×]/i);
   if (bx && /Bitunix|Entry Price/i.test(t)) {
     const g2 = (t.match(/([+\-−–]\s?\d[\d.,]*)\s*(USDT|USDC)/) || []);
@@ -4491,6 +4617,7 @@ document.addEventListener("click", async (e) => {
   if (t(".marke")) return zeige("depots");
   if ((x = t("[data-depot]"))) { ui.alle = false; oeffnen(x.dataset.depot); sichern(); meldung(D.name + " geöffnet."); return zeige("uebersicht"); }
   if ((x = t("[data-aufteilung]"))) { ui.aufteilung = x.dataset.aufteilung; return zeichnen(); }
+  if (t("[data-hebel-alle]")) { ui.hebelAlle = true; return zeichnen(); }
   if ((x = t("[data-posansicht]"))) { ui.posAnsicht = x.dataset.posansicht; return zeichnen(); }
   if ((x = t("[data-termin]"))) { ui.termin = x.dataset.termin; zeichnen(); return scrollTo(0, 0); }
   if ((x = t("[data-termin-loeschen]"))) {
