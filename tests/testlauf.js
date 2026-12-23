@@ -3312,6 +3312,33 @@ async function brokerTest() {
   pruefe(bp.posten.length === 1 && Math.abs(bp.posten[0].stueck - 0.3) < 1e-12 && bp.cash[0].betrag === 5, "Bitpanda: " + JSON.stringify(bp));
   const al = brokerAuswerten("alpaca", { teile: { bestand: { status: 200, roh: JSON.stringify([{ symbol: "NVDA", qty: "3", avg_entry_price: "120.5", asset_class: "us_equity" }]) }, konto: { status: 200, roh: JSON.stringify({ cash: "10.5", currency: "USD" }) } } });
   pruefe(al.posten[0].code === "NVDA" && al.posten[0].stueck === 3 && al.cash[0].waehrung === "USD", "Alpaca: " + JSON.stringify(al));
+  // 8b) 0.131 Bitunix: offene Perps + Guthaben, Fehler mit HTTP 200, nur Anzeige (erfundene Zahlen, Aufbau laut Doku)
+  pruefe(brokerErkennen(A(16, "a1"), A(16, "b2")).join() === "bitunix,trading212", "Erkennung Bitunix: " + brokerErkennen(A(16, "a1"), A(16, "b2")));
+  const bxT = (konto, pos) => ({ broker: "bitunix", teile: { konto: { status: 200, roh: JSON.stringify(konto) }, positionen: { status: 200, roh: JSON.stringify(pos) } } });
+  const kOk = { code: 0, data: [{ marginCoin: "USDT", available: "812.5", frozen: "0", margin: "37.25" }], msg: "Success" };
+  const vorher = JSON.stringify(S.depots);
+  brokerSpeichern("bitunix", A(16, "a1"), A(16, "b2"));
+  window.__broker.bitunix = bxT(kOk, { code: 0, data: [{ symbol: "SOLUSDT", qty: "12.5", side: "LONG", leverage: 100, avgOpenPrice: "120.25", liqPrice: "119.4", unrealizedPNL: "-3.75" },
+    { symbol: "XRPUSDT", qty: "400", side: "SHORT", leverage: 50, avgOpenPrice: "2.125", liqPrice: "0", unrealizedPNL: "8.5" }], msg: "Success" });
+  await brokerAbgleichen("bitunix"); zeige("broker");
+  const bx = ui.brokerErgebnis.bitunix.aus, karte = () => { const d = document.createElement("div"); d.innerHTML = brokerErgebnisKarte("bitunix"); return d.textContent.replace(/\s+/g, " "); };
+  pruefe(!bx.fehler && bx.perps.length === 2 && !bx.perps[0].short && bx.perps[1].short && bx.perps[1].liq === null && bx.perps[0].offen === -3.75, "Bitunix: " + JSON.stringify(bx));
+  pruefe(bx.cash.map((k) => k.betrag).join() === "812.5,37.25", "Bitunix-Guthaben: " + JSON.stringify(bx.cash));
+  pruefe(/SOLUSDT Long 100×/.test(karte()) && /XRPUSDT Short 50×/.test(karte()) && /120,25/.test(karte()) && /Liquidation –/.test(karte()) && !/fehlt in der App|Alles stimmt/.test(karte()), "Bitunix-Karte: " + karte());
+  pruefe(JSON.stringify(S.depots) === vorher && !JSON.stringify(S).includes(A(16, "b2")), "Bitunix hat gebucht oder Schluessel im Stand");
+  ui.verdeckt = true; pruefe(!/812|37,25|12,5|400|3,75|8,5/.test(karte()), "Betraege aus zeigt Bitunix-Zahlen: " + karte()); ui.verdeckt = false;
+  window.__broker.bitunix = bxT(kOk, { code: 0, data: [], msg: "Success" }); await brokerAbgleichen("bitunix");
+  pruefe(/Keine offene Futures-Position/.test(karte()), "Bitunix leer: " + karte());
+  for (const [c, r] of [[10007, /Secret stimmt nicht/], [10004, /IP-Adressen/], [403, /Leserecht/], [99999, /Fehler 99999/]]) {
+    window.__broker.bitunix = bxT({ code: c, data: null, msg: "x" }, { code: c, data: null, msg: "x" }); await brokerAbgleichen("bitunix");
+    pruefe(r.test(karte()) && !/Keine offene/.test(karte()), "Bitunix-Fehler " + c + ": " + karte()); }
+  window.__broker.bitunix = bxT(kOk, { code: 10005, data: null, msg: "x" }); await brokerAbgleichen("bitunix");
+  pruefe(/812,5/.test(karte()) && /Zu viele Abfragen/.test(karte()) && !/Keine offene/.test(karte()), "Bitunix halb: " + karte());
+  for (const t of ["Bitunix: Schlüssel oder Secret stimmt nicht.", "Bitunix: Der Schlüssel fehlt.", "Bitunix: Der Schlüssel ist auf andere IP-Adressen beschränkt.", "Bitunix: Dem Schlüssel fehlt das Leserecht.", "Bitunix: Zu viele Abfragen – bitte kurz warten.",
+    "Bitunix: Die Uhrzeit auf diesem Gerät geht falsch.", "Bitunix meldet Fehler 99999.", "Frei verfügbar", "Margin in Positionen", "In offenen Orders", "Offenes Ergebnis", "Menge", "Einstieg", "Liquidation", "Stand:", "Keine offene Futures-Position.",
+    BROKER.bitunix.liefert, BROKER.bitunix.recht, "Nur Anzeige – die App bucht daraus nichts. Offenes Ergebnis so, wie Bitunix es meldet, ohne Kosten für das Schließen. Geschlossene Positionen kommen über den Import (Futures Positions History)."])
+    pruefe(trKern(t, "en") != null, "Englisch fehlt: " + t);
+  APP.schluesselSetzen("brokerbitunix", "");
   // 9) Trennen loescht den Schluessel
   window.confirm = () => true;
   document.querySelector('[data-broker-weg="kraken"]')?.click();

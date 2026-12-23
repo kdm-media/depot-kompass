@@ -16,6 +16,9 @@ const BROKER = {
     liefert: "Coins und Guthaben (Stück, frei + gesperrt)", recht: "nur „Enable Reading“ – Handel und Abheben aus" },
   bitpanda: { name: "Bitpanda", dienst: "brokerbitpanda", konto: /bitpanda/i, felder: ["API-Schlüssel"],
     liefert: "Krypto, Aktien, ETFs, Metalle (Stück), Euro-Guthaben", recht: "nur Leserechte (Guthaben/Wallets)" },
+  // 0.131: Bitunix Futures – offene Positionen und Guthaben, nur Anzeige (kein Abgleich: die App bucht Perps erst nach dem Schliessen)
+  bitunix: { name: "Bitunix", dienst: "brokerbitunix", konto: /bitunix/i, felder: ["API Key", "Secret Key"],
+    liefert: "Futures: offene Positionen und Guthaben in USDT", recht: "nur Lesen – Handel und Auszahlung aus" },
   alpaca: { name: "Alpaca", dienst: "brokeralpaca", konto: /alpaca/i, felder: ["Key ID", "Secret Key"],
     liefert: "US-Aktien und ETFs (Stück, Ø Kaufkurs), Guthaben in Dollar", recht: "Schlüssel aus dem Dashboard (Paper-Schlüssel beginnen mit PK)" },
 };
@@ -35,6 +38,7 @@ function brokerErkennen(key, secret) {
   if (/^(AK|PK)[A-Z0-9]{14,24}$/.test(k) && s.length >= 30) r.push("alpaca");
   if (b64(k) && k.length >= 50 && k.length <= 60 && b64(s) && s.length >= 80 && s.length <= 92) r.push("kraken");
   if (/^[A-Za-z0-9]{64}$/.test(k) && /^[A-Za-z0-9]{64}$/.test(s)) r.push("binance");
+  if (/^[a-f0-9]{32}$/i.test(k) && /^[a-f0-9]{32}$/i.test(s)) r.push("bitunix", "trading212");   // Aufbau nicht amtlich beschrieben -> immer bestaetigen lassen
   if (!s && k.length >= 60 && /^[A-Za-z0-9._-]+$/.test(k)) r.push("bitpanda");
   if (!r.length && k.length >= 20 && k.length <= 64 && /^[A-Za-z0-9_-]+$/.test(k) && (!s || /^[A-Za-z0-9_+/=-]{20,80}$/.test(s))) r.push("trading212");
   // Bei mehreren Treffern: Broker, zu dem es schon ein Depot gibt, nach vorn
@@ -108,6 +112,18 @@ function brokerAuswerten(broker, j) {
       aus.posten.push({ code: sym, ticker: sym, name: sym, stueck: st, art: "Aktie", kaufkurs: zahlP(x.averagePrice) || null });
     }
     const c = teil("cash"); if (c && c.free != null) aus.cash.push({ waehrung, betrag: zahlP(c.free) });
+  } else if (broker === "bitunix") {
+    // Fehler kommen bei Bitunix mit HTTP 200 und eigenem code
+    const daten = (n) => { const x = teil(n); if (!x) return null; if (Number(x.code) !== 0) { aus.fehler ||= bitunixFehler(x); return null; } return x.data; };
+    const k = daten("konto"), p = daten("positionen");
+    if (k) for (const x of Array.isArray(k) ? k : [k]) { const w = String(x.marginCoin || "USDT");
+      aus.cash.push({ waehrung: w, betrag: zahlP(x.available), name: "Frei verfügbar" }, { waehrung: w, betrag: zahlP(x.margin), name: "Margin in Positionen" });
+      if (zahlP(x.frozen) > 0) aus.cash.push({ waehrung: w, betrag: zahlP(x.frozen), name: "In offenen Orders" }); }
+    if (Array.isArray(p)) { aus.perps = [];
+      for (const x of p) { const st = zahlP(x.qty); if (!(st > 0)) continue;
+        aus.perps.push({ symbol: String(x.symbol || "").toUpperCase(), short: /^(SHORT|SELL)$/i.test(x.side), stueck: st, hebel: zahlP(x.leverage) || null,
+          einstieg: zahlP(x.avgOpenPrice) || null, liq: zahlP(x.liqPrice) > 0 ? zahlP(x.liqPrice) : null, offen: x.unrealizedPNL == null || x.unrealizedPNL === "" ? null : zahlP(x.unrealizedPNL) }); } }
+    return aus;
   } else if (broker === "alpaca") {
     for (const x of teil("bestand") || []) {
       const st = zahlP(x.qty); if (!(Math.abs(st) > 1e-12)) continue;
@@ -118,6 +134,13 @@ function brokerAuswerten(broker, j) {
   }
   if (!aus.fehler && !aus.posten.length && !aus.cash.length) aus.fehler = "Der Broker meldet keinen Bestand.";
   return aus;
+}
+
+function bitunixFehler(x) {
+  const c = Number(x.code);
+  return ({ 403: "Bitunix: Dem Schlüssel fehlt das Leserecht.", 10003: "Bitunix: Der Schlüssel fehlt.", 10004: "Bitunix: Der Schlüssel ist auf andere IP-Adressen beschränkt.",
+    10005: "Bitunix: Zu viele Abfragen – bitte kurz warten.", 10006: "Bitunix: Zu viele Abfragen – bitte kurz warten.", 10007: "Bitunix: Schlüssel oder Secret stimmt nicht.",
+    10011: "Bitunix: Die Uhrzeit auf diesem Gerät geht falsch." })[c] || `Bitunix meldet Fehler ${isFinite(c) ? c : "?"}.`;
 }
 
 /** Passendes Depot vorschlagen: Name passt zum Broker, sonst das offene. */
@@ -171,10 +194,27 @@ const brokerStk = (x) => ui.verdeckt ? "•••" : x == null ? "–" : fZahl.f
 const brokerGeld = (x, w) => ui.verdeckt ? ZU : x == null ? "–" : w && w !== "EUR" ? fZahl.format(rund(x, 2)) + " " + w : eurFix(x);
 const BROKER_STATUS = { gleich: ["🟢", "stimmt"], abweichend: ["🟡", "abweichend"], fehlt: ["🔴", "fehlt in der App"], nurApp: ["⚪", "nur in der App"] };
 
+/** 0.131: Bitunix nur anzeigen - offene Perps und Guthaben. Kein Abgleich und keine Buchung. */
+function bitunixKarte(e) {
+  const kurs = (x) => x == null ? "–" : new Intl.NumberFormat(LOC_DATUM(), { maximumSignificantDigits: 8 }).format(x);
+  const z = (l, u, r) => `<div class="zeile" style="grid-template-columns:minmax(0,1fr) auto"><span style="min-width:0">${l}${u}</span><span class="rechts">${r}</span></div>`;
+  return `
+    <p class="klein"><span>Stand:</span> <span data-kein-tr>${esc(e.zeit)}</span></p>
+    ${e.aus.fehler ? `<p class="ampel unklar"><span>🟡</span> <span>${esc(e.aus.fehler)}</span></p>` : ""}
+    <div class="liste">${e.aus.cash.map((k) => z(`<span class="titel">${esc(k.name)}</span>`, "", `<b data-kein-tr>${brokerGeld(k.betrag, k.waehrung)}</b>`)).join("")}
+    ${(e.aus.perps || []).map((p) => z(`<span class="titel" data-kein-tr>${esc(p.symbol)} ${p.short ? "Short" : "Long"}${p.hebel ? " " + fZahl.format(p.hebel) + "×" : ""}</span>`,
+      `<span class="unter"><span>Menge</span> <span data-kein-tr>${brokerStk(p.stueck)}</span> · <span>Einstieg</span> <span data-kein-tr>${kurs(p.einstieg)}</span></span>
+       <span class="unter"><span>Liquidation</span> <span data-kein-tr>${kurs(p.liq)}</span></span>`,
+      `<span>Offenes Ergebnis</span><b data-kein-tr>${brokerGeld(p.offen, "USDT")}</b>`)).join("")}</div>
+    ${e.aus.perps && !e.aus.perps.length ? `<p class="klein">Keine offene Futures-Position.</p>` : ""}
+    <p class="klein">Nur Anzeige – die App bucht daraus nichts. Offenes Ergebnis so, wie Bitunix es meldet, ohne Kosten für das Schließen. Geschlossene Positionen kommen über den Import (Futures Positions History).</p>`;
+}
+
 function brokerErgebnisKarte(broker) {
   const e = (ui.brokerErgebnis || {})[broker];
   if (!e) return "";
   if (e.aus.fehler && !e.aus.posten.length && !e.aus.cash.length) return `<p class="ampel falsch"><span>🔴</span> ${esc(e.aus.fehler)}</p>`;
+  if (broker === "bitunix") return bitunixKarte(e);
   const depots = Object.entries(S.depots || {}).filter(([, d]) => d.rolle !== "beobachtet");
   const did = ui.brokerDepot?.[broker];
   const a = brokerAbgleich(e.aus, did);

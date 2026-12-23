@@ -2,6 +2,9 @@
 
 Alle Versionen sind **Alpha** (Testphase). Neueste oben.
 
+## 0.131 – 23.12.2026 – Bitunix verbinden (nur lesen)
+- 🔌 Bitunix verbinden (nur lesen): Unter Mehr → Broker-Verbindungen zeigt die App auf Knopfdruck deine offenen Futures-Positionen bei Bitunix – mit Menge, Hebel, Einstieg, Liquidation und offenem Ergebnis – und dein Guthaben in USDT. Nimm dafür einen Schlüssel nur zum Lesen, ohne Handel und Auszahlung. Die App bucht daraus nichts, geschlossene Positionen kommen weiter über den Import.
+
 ## 0.130 – 23.12.2026 – Eingezahlt statt eingesetzt
 - 💶 Eingezahlt statt eingesetzt: Die Übersicht zeigt jetzt nur noch Geld, das du wirklich eingezahlt hast. Vorher rechnete die App ohne gebuchte Einzahlungen Käufe minus Verkäufe – dadurch konnte ein Verlust wie eingesetztes Geld aussehen. Ist keine Einzahlung gebucht, steht dort ein Strich.
 - 📉 Gewinn bei jungen Depots: In den ersten drei Wochen stand bei einem Konto mit gebuchten Einzahlungen „Gewinn 0 €“, auch wenn es Verluste gab. Jetzt zählt die Einzahlung als Start. Gewinn in % bezieht sich auf das Eingezahlte, wenn es vollständig gebucht ist.

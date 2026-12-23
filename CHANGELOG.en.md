@@ -2,6 +2,9 @@
 
 All versions are **alpha** (test phase). Newest first.
 
+## 0.131 – 23 Dec 2026 – Connect Bitunix (read only)
+- 🔌 Connect Bitunix (read only): under More → Broker connections, the app shows your open futures positions at Bitunix at the tap of a button – with quantity, leverage, entry, liquidation and open result – and your balance in USDT. Use a read-only key for this, without trading and withdrawals. The app books nothing from it; closed positions still come in through the import.
+
 ## 0.130 – 23 Dec 2026 – Deposited instead of invested
 - 💶 Deposited instead of invested: the overview now only shows money you really deposited. Before, without booked deposits, the app calculated purchases minus sales – so a loss could look like invested money. If no deposit is booked, you see a dash.
 - 📉 Profit for young portfolios: in the first three weeks, an account with booked deposits showed “Profit €0” even if there were losses. Now the deposit counts as the start. Profit in % refers to the deposited amount if it is fully booked.

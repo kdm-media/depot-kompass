@@ -19,13 +19,13 @@ import javax.crypto.spec.SecretKeySpec;
  * 0.91: Broker-Verbindungen, NUR LESEN (Bestand + Guthaben) - fuer den Abgleich "Broker gegen App".
  * Adressen sind fest eingebaut, es gibt keine Order-, Auszahlungs- oder Schreib-Aufrufe.
  * Der Schluessel kommt aus dem Tresor (MainActivity.schluessel) und erreicht nie die Oberflaeche;
- * signiert wird hier (Kraken HMAC-SHA512, Binance HMAC-SHA256).
+ * signiert wird hier (Kraken HMAC-SHA512, Binance HMAC-SHA256, Bitunix 2x SHA-256).
  * Antwort: {"broker":"…","teile":{"name":{"status":HTTP,"roh":"Antworttext"}}}
  */
 final class BrokerApi {
     private BrokerApi() {}
 
-    static final String[] BROKER = {"trading212", "kraken", "binance", "bitpanda", "alpaca"};
+    static final String[] BROKER = {"trading212", "kraken", "binance", "bitpanda", "alpaca", "bitunix"};
 
     /** Name im Schluessel-Tresor (nur a-z, wie schluesselSetzen verlangt). */
     static String dienst(String broker) {
@@ -35,6 +35,7 @@ final class BrokerApi {
             case "binance": return "brokerbinance";
             case "bitpanda": return "brokerbitpanda";
             case "alpaca": return "brokeralpaca";
+            case "bitunix": return "brokerbitunix";
             default: return null;
         }
     }
@@ -93,9 +94,38 @@ final class BrokerApi {
                 teile.put("konto", get(b + "account", "APCA-API-KEY-ID", key, "APCA-API-SECRET-KEY", secret));
                 break;
             }
+            case "bitunix": {   // 0.131: nur Konto und offene Positionen (Futures)
+                if (secret.isEmpty()) throw new Exception("Secret Key fehlt");
+                String b = "https://fapi.bitunix.com/api/v1/futures/";
+                teile.put("konto", bitunix(b + "account?marginCoin=USDT", "marginCoinUSDT", key, secret));
+                teile.put("positionen", bitunix(b + "position/get_pending_positions", "", key, secret));
+                break;
+            }
             default: throw new Exception("unbekannter Broker");
         }
         return new JSONObject().put("broker", broker).put("teile", teile).toString();
+    }
+
+    /** Bitunix: sign = SHA256(SHA256(nonce + Zeit + Schluessel + Parameter ohne "=" und "&") + Secret), klein als Hex. */
+    private static JSONObject bitunix(String adresse, String parameter, String key, String secret) throws Exception {
+        byte[] z = new byte[16];
+        new java.security.SecureRandom().nextBytes(z);
+        String nonce = hex(z), zeit = String.valueOf(System.currentTimeMillis());
+        return get(adresse, "api-key", key, "nonce", nonce, "timestamp", zeit, "sign", bitunixSign(nonce, zeit, key, parameter, secret), "Content-Type", "application/json");
+    }
+
+    static String bitunixSign(String nonce, String zeit, String key, String parameter, String secret) throws Exception {
+        return sha256(sha256(nonce + zeit + key + parameter) + secret);
+    }
+
+    private static String sha256(String t) throws Exception {
+        return hex(MessageDigest.getInstance("SHA-256").digest(t.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    private static String hex(byte[] b) {
+        StringBuilder s = new StringBuilder();
+        for (byte x : b) s.append(String.format(java.util.Locale.ROOT, "%02x", x));
+        return s.toString();
     }
 
     private static JSONObject get(String adresse, String... kopf) throws Exception {

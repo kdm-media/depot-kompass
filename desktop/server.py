@@ -465,7 +465,14 @@ def netz_abruf(art: str, a: list) -> str:
         return ""
 
 
-BROKER_DIENST = {"trading212": "brokertrading", "kraken": "brokerkraken", "binance": "brokerbinance", "bitpanda": "brokerbitpanda", "alpaca": "brokeralpaca"}
+BROKER_DIENST = {"trading212": "brokertrading", "kraken": "brokerkraken", "binance": "brokerbinance", "bitpanda": "brokerbitpanda", "alpaca": "brokeralpaca", "bitunix": "brokerbitunix"}
+
+
+def bitunix_sign(nonce, zeit, key, parameter, secret):
+    """0.131 wie BrokerApi.java: SHA256(SHA256(nonce + Zeit + Schluessel + Parameter ohne "=" und "&") + Secret)."""
+    import hashlib
+    h = lambda t: hashlib.sha256(t.encode()).hexdigest()
+    return h(h(nonce + zeit + key + parameter) + secret)
 
 
 def broker_abruf(broker: str) -> str:
@@ -521,6 +528,16 @@ def broker_abruf(broker: str) -> str:
             b = "https://paper-api.alpaca.markets/v2/" if key.startswith("PK") else "https://api.alpaca.markets/v2/"
             k = {"APCA-API-KEY-ID": key, "APCA-API-SECRET-KEY": secret}
             t = {"bestand": senden(b + "positions", k), "konto": senden(b + "account", k)}
+        elif broker == "bitunix":   # 0.131: nur Konto und offene Positionen (Futures)
+            if not secret:
+                return fehler("Secret Key fehlt")
+            b = "https://fapi.bitunix.com/api/v1/futures/"
+
+            def bx(pfad, parameter):
+                nonce, zeit = os.urandom(16).hex(), str(int(time.time() * 1000))
+                return senden(b + pfad, {"api-key": key, "nonce": nonce, "timestamp": zeit, "Content-Type": "application/json",
+                                         "sign": bitunix_sign(nonce, zeit, key, parameter, secret)})
+            t = {"konto": bx("account?marginCoin=USDT", "marginCoinUSDT"), "positionen": bx("position/get_pending_positions", "")}
     except Exception as e:
         return fehler(re.sub(r"[^\w .:-]", "", type(e).__name__))
     return json.dumps({"broker": broker, "teile": t})
