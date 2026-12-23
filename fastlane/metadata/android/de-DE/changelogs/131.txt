@@ -1,0 +1,1 @@
+- 🔌 Bitunix verbinden (nur lesen): Unter Mehr → Broker-Verbindungen zeigt die App auf Knopfdruck deine offenen Futures-Positionen bei Bitunix – mit Menge, Hebel, Einstieg, Liquidation und offenem Ergebnis – und dein Guthaben in USDT.

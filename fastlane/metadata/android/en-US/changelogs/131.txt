@@ -1,0 +1,1 @@
+- 🔌 Connect Bitunix (read only): under More → Broker connections, the app shows your open futures positions at Bitunix at the tap of a button – with quantity, leverage, entry, liquidation and open result – and your balance in USDT.

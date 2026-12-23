@@ -1,0 +1,3 @@
+- 🧮 Hebel-Trades richtig dargestellt: Im Konto steht jetzt das Ergebnis deiner Hebel-Trades.
+- 📈 Wertentwicklung bei neuen Konten mit Hebel-Trades: Gewinne und Verluste aus der ersten Woche nach der Einzahlung zählen jetzt mit.
+- 🛡️ Unbekannte Dateien: Stückzahlen wie „0.005 XAUT“ schlägt die App beim Zuordnen nicht mehr als Geldbetrag vor.

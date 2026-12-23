@@ -172,14 +172,16 @@ function splitBestand(iid, konto, tag, ohneNr) {
 function kontoStand() {
   const mitGeld = new Set(D.buchungen.filter((b) => KONTO_TYPEN.has(b.typ)).map((b) => b.konto || ""));
   const k = { stand: 0, ein: 0, aus: 0, karte: 0, zinsen: 0, gebuehren: 0, bonus: 0, verluste: 0, kaeufe: 0, verkaeufe: 0,
-              dividenden: 0, konten: [...mitGeld], karteJeMonat: {}, karteJeHaendler: {} };
+              dividenden: 0, hebel: 0, hebelUmsatz: 0, konten: [...mitGeld], karteJeMonat: {}, karteJeHaendler: {} };
   if (!mitGeld.size) return null;
   for (const b of D.buchungen) {
     if (!mitGeld.has(b.konto || "")) continue;
     // kasse = Betrag, wie der Broker ihn gebucht hat (weicht wegen Rundung
     // um Bruchteile eines Cents von Stueck x Kurs ab).
     const d = kassenDelta(b);
-    if (b.typ === "kauf") k.kaeufe -= d;
+    // 0.132 (Meldung 23.12.2026): bei Perps ist Menge x Kurs der gehebelte Wert, kein eigenes Geld - nur das Ergebnis zaehlt
+    if (b.ohneBezug && (b.typ === "kauf" || b.typ === "verkauf")) { k.hebel += d; if (b.typ === "kauf") k.hebelUmsatz -= d; }
+    else if (b.typ === "kauf") k.kaeufe -= d;
     else if (b.typ === "verkauf") k.verkaeufe += d;
     else if (b.typ === "dividende") k.dividenden += d;
     else if (KONTO_TYPEN.has(b.typ)) {
@@ -212,10 +214,12 @@ function kontoKarte() {
         <div><small>Eingezahlt</small><b class="plus-t">${eur(k.ein, true)}</b>${pzK(k.ein > 0 ? ant(100) : "")}</div>
         <div><small>Ausgezahlt</small><b class="minus-t">${eur(k.aus, true)}</b>${pzK(antVon(k.aus, k.ein))}</div>
         <div><small>Karte</small><b class="minus-t">${eur(k.karte, true)}</b>${pzK(antVon(k.karte, k.ein))}</div>
-        <div><small>Gekauft</small><b>${eur(k.kaeufe, true)}</b>${pzK(antVon(k.kaeufe, k.ein))}</div>
-        <div><small>Verkauft</small><b>${eur(k.verkaeufe, true)}</b>${pzK(antVon(k.verkaeufe, k.ein))}</div>
+        ${k.hebelUmsatz ? `<div><small>Hebel-Trades</small><b class="${vz(k.hebel)}-t">${eurVz(k.hebel)}</b>${pzK(k.ein > 0 ? pct(k.hebel / k.ein * 100) : "")}</div>` : ""}
+        ${k.kaeufe || k.verkaeufe || !k.hebelUmsatz ? `<div><small>Gekauft</small><b>${eur(k.kaeufe, true)}</b>${pzK(antVon(k.kaeufe, k.ein))}</div>
+        <div><small>Verkauft</small><b>${eur(k.verkaeufe, true)}</b>${pzK(antVon(k.verkaeufe, k.ein))}</div>` : ""}
         <div><small>Zinsen + Div.</small><b class="plus-t">${eur(k.zinsen + k.dividenden, true)}</b>${pzK(antVon(k.zinsen + k.dividenden, k.ein))}</div>
       </div>
+      ${k.hebelUmsatz ? `<div class="klein"><span>Mit Hebel gehandelt (kumuliert):</span> <span data-kein-tr>${eur(k.hebelUmsatz, true)}</span> <span>– das ist kein eingezahltes Geld.</span></div>` : ""}
       ${k.gebuehren || k.bonus || k.verluste ? `<div class="klein">${k.verluste ? `<span class="minus-t">Verluste (z. B. Challenges) ${eur(k.verluste)} (${antVon(k.verluste, k.ein)})</span> · ` : ""}Kontogebühren ${eur(k.gebuehren)} (${antVon(k.gebuehren, k.ein)}) · Gutschriften ${eur(k.bonus)} (${antVon(k.bonus, k.ein)})</div>` : ""}
     </section>
     ${monate.length ? `
@@ -923,7 +927,7 @@ function wertverlauf(depotIds) {
       }
       const bepreist = new Set(Object.keys(inst));
       const buch = D.buchungen.filter((b) => b.datum && (bepreist.has(b.instrument) || (mitGeld.has(b.konto || "") && (KONTO_TYPEN.has(b.typ) || b.typ === "dividende"))));
-      if (bepreist.size) teile.push({ depot: id, mitGeld, buch, inst, bepreist });
+      if (bepreist.size) teile.push({ depot: id, mitGeld, buch, inst, bepreist, hebel: buch.some((b) => b.ohneBezug) });
     }
   } finally { D = vorher; }
   if (!teile.length) return null;
@@ -937,7 +941,7 @@ function wertverlauf(depotIds) {
     raster = [];
     for (let t = montag(erste), ende = montag(ts0(heute())) + 7 * 86400; t <= ende; t += 7 * 86400) raster.push(t);
   }
-  const tag = (ts) => new Date(ts * 1000).toISOString().slice(0, 10);
+  const tag = (ts) => new Date(ts * 1000).toISOString().slice(0, 10), tagZeig = (ts) => tag(ts) > heute() ? heute() : tag(ts);   // Raster endet am naechsten Montag - nie ein Datum in der Zukunft zeigen
   const preis = (i, ts) => {
     let pr = null;
     for (const [t, c] of i.verlauf.punkte) { if (t <= ts + 3 * 86400) pr = c; else break; }
@@ -948,7 +952,7 @@ function wertverlauf(depotIds) {
   const woche = (t, k) => {
     const ts = raster[k], d = tag(ts), von = k ? tag(raster[k - 1]) : "";
     const stueck = {};
-    let v = 0, f = 0, geld = 0;
+    let v = 0, f = 0, ein = 0, geld = 0;
     for (const b of t.buch) {
       const imGeld = t.mitGeld.has(b.konto || "");
       if (b.datum <= d) {
@@ -957,7 +961,7 @@ function wertverlauf(depotIds) {
       }
       if (!k || b.datum <= von || b.datum > d) continue;
       if (imGeld) {
-        if (["einzahlung", "auszahlung", "karte"].includes(b.typ)) f += kassenDelta(b);
+        if (["einzahlung", "auszahlung", "karte"].includes(b.typ)) { f += kassenDelta(b); if (t.hebel) ein += kassenDelta(b); }
         else if ((b.typ === "einbuchung" && !b.ertrag && !b.split) || b.typ === "ausbuchung")
           f += (plus(b) ? 1 : -1) * (+b.stueck || 0) * (preis(t.inst[b.instrument], ts) ?? 0);
       } else if (["kauf", "verkauf", "dividende"].includes(b.typ)) {
@@ -967,18 +971,20 @@ function wertverlauf(depotIds) {
       }
     }
     for (const [iid, st] of Object.entries(stueck)) v += Math.max(0, st) * (preis(t.inst[iid], ts) ?? 0);
-    return { v: v + (t.mitGeld.size ? geld : 0), f };
+    return { v: v + (t.mitGeld.size ? geld : 0), f, ein };
   };
   const proDepot = teile.map((t) => ({ depot: t.depot, w: raster.map((_, k) => woche(t, k)) }));
   const reihe = (wochen) => {
     const wert = [], index = [], einsatz = [];
     let idx = 100;
-    wochen.forEach(({ v, f }, k) => {
+    wochen.forEach(({ v, f, ein }, k) => {
       // Eingesetzt = Startwert + alles, was seitdem dazukam/wegging (netto)
       einsatz.push(k ? einsatz[k - 1] + f : v);
       // Dietz: Geld, das in der Woche kommt/geht, zaehlt halb im Nenner
       const nenner = k ? wert[k - 1] + f / 2 : 0;
       if (k && wert[k - 1] > 0 && nenner > 0) idx *= 1 + (v - wert[k - 1] - f) / nenner;
+      // 0.132: nur Konten mit Hebel-Trades - vorher nichts da, in dieser Woche nur Geld eingezahlt: Gewinn/Verlust seit der Einzahlung zaehlt sofort mit. Alle anderen Depots starten wie bisher in der ersten Woche mit Wert bei 100.
+      else if (k && wert[k - 1] === 0 && f > 0 && v > 0 && Math.abs(f - ein) < 1e-9) idx *= v / f;
       wert.push(v); index.push(idx);
     });
     let spitze = -Infinity, dd = 0;
@@ -987,10 +993,10 @@ function wertverlauf(depotIds) {
     const hoch = mitWert.reduce((a, b) => (!a || b[0] > a[0] ? b : a), null), tief = mitWert.reduce((a, b) => (!a || b[0] < a[0] ? b : a), null);
     const iHoch = Math.max(...index), iTief = Math.min(...index);
     return { wert, index, einsatz, rendite: index.at(-1) / 100 - 1, drawdown: dd,
-             hoch: hoch && { wert: hoch[0], datum: tag(raster[hoch[1]]) }, tief: tief && { wert: tief[0], datum: tag(raster[tief[1]]) },
+             hoch: hoch && { wert: hoch[0], datum: tagZeig(raster[hoch[1]]) }, tief: tief && { wert: tief[0], datum: tagZeig(raster[tief[1]]) },
              indexHoch: iHoch, indexTief: iTief, abstandHoch: index.at(-1) / iHoch - 1 };
   };
-  const summe = raster.map((_, k) => proDepot.reduce((a, p) => ({ v: a.v + p.w[k].v, f: a.f + p.w[k].f }), { v: 0, f: 0 }));
+  const summe = raster.map((_, k) => proDepot.reduce((a, p) => ({ v: a.v + p.w[k].v, f: a.f + p.w[k].f, ein: a.ein + p.w[k].ein }), { v: 0, f: 0, ein: 0 }));
   return { raster, ausBuchungen: !echteKurse, depots: depotIds.filter((id) => proDepot.some((p) => p.depot === id))
              .map((id) => ({ id, name: S.depots[id].name, ...reihe(proDepot.find((p) => p.depot === id).w) })),
            gesamt: reihe(summe) };
@@ -3656,6 +3662,13 @@ function typRaten(wert) {
   return "auto";
 }
 
+/** 0.132 (Meldung 23.12.2026): steht hinter der Zahl eine andere Einheit als eine Landeswaehrung (z. B. "0.005 XAUT"), ist es eine Menge oder Krypto - nie als Euro buchen. */
+const FIAT_EINHEIT = /^(EUR|EURO|USD|CHF|GBP|JPY|CAD|AUD|NZD|SEK|NOK|DKK|PLN|CZK|HUF|TRY|HKD|SGD|ZAR|CNY|S|H|C|D|CR|DR)$/i;
+function fremdeEinheit(daten, spalte) {
+  for (const z of daten.slice(0, 500)) { const m = String(z[spalte] ?? "").trim().match(/^[-+−]?[\d.,'\s]*\d\s*([A-Za-z][A-Za-z0-9]{0,11})$/); if (m && !/^E\d+$/i.test(m[1]) && !FIAT_EINHEIT.test(m[1])) return m[1]; }
+  return "";
+}
+
 function zuordnungRaten(kopf, daten) {
   const klein = kopf.map((k) => k.toLowerCase()), spalten = {}, belegt = new Set();
   for (const [feld, worte] of Object.entries(ZWORTE)) {
@@ -3665,6 +3678,7 @@ function zuordnungRaten(kopf, daten) {
       if (i >= 0) { spalten[feld] = i; belegt.add(i); break; }
     }
   }
+  if (spalten.betrag >= 0 && fremdeEinheit(daten, kopf[spalten.betrag])) spalten.betrag = -1;
   const z = { spalten, typen: {}, konto: "", merken: true };
   typenAuffrischen(z, kopf, daten);
   return z;
@@ -3697,6 +3711,8 @@ function zuordnungAnwenden(roh, z) {
   const { kopf, daten, dateiname } = roh, sp = z.spalten;
   const wert = (zeile, feld) => sp[feld] >= 0 ? zeile[kopf[sp[feld]]] ?? "" : "";
   const nurKonto = sp.stueck < 0 && sp.isin < 0;            // Kontoauszug: nur Geld
+  const fremd = sp.betrag >= 0 ? fremdeEinheit(daten, kopf[sp.betrag]) : "";
+  if (fremd) throw new Error(`In der Betrag-Spalte stehen keine Euro, sondern „${fremd}“. Bitte eine andere Spalte wählen.`);
   const sz = spaltenZahlen(daten, ["betrag", "stueck", "kurs", "gebuehr", "steuer"].map((f) => sp[f] >= 0 ? kopf[sp[f]] : ""), zahlPunkt), geld = (zeile, f) => sp[f] >= 0 ? sz(zeile, kopf[sp[f]]) : null;
   const B = [];
   daten.forEach((zeile, n) => {

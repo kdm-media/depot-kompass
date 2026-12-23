@@ -2,6 +2,11 @@
 
 All versions are **alpha** (test phase). Newest first.
 
+## 0.132 – 23 Dec 2026 – Leveraged trades shown correctly
+- 🧮 Leveraged trades shown correctly: the account now shows the result of your leveraged trades. The cumulative sum of all trades no longer counts as “Bought” and “Sold”, because that is not deposited money.
+- 📈 Performance of new accounts with leveraged trades: gains and losses from the first week after the deposit now count. Before, a plus could be shown there despite a loss.
+- 🛡️ Unknown files: the app no longer suggests quantities such as “0.005 XAUT” as an amount of money when assigning columns. If you pick such a column anyway, it tells you.
+
 ## 0.131 – 23 Dec 2026 – Connect Bitunix (read only)
 - 🔌 Connect Bitunix (read only): under More → Broker connections, the app shows your open futures positions at Bitunix at the tap of a button – with quantity, leverage, entry, liquidation and open result – and your balance in USDT. Use a read-only key for this, without trading and withdrawals. The app books nothing from it; closed positions still come in through the import.
 

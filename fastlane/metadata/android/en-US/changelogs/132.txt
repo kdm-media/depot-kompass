@@ -1,0 +1,3 @@
+- 🧮 Leveraged trades shown correctly: the account now shows the result of your leveraged trades.
+- 📈 Performance of new accounts with leveraged trades: gains and losses from the first week after the deposit now count.
+- 🛡️ Unknown files: the app no longer suggests quantities such as “0.005 XAUT” as an amount of money when assigning columns.
