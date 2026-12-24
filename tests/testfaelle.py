@@ -565,6 +565,15 @@ app_screenshot("28d_Screenshot_20260506-150500_Bitunix.png", ["Position history"
                [("Closed amount", "100 XRP"), ("Entry price", "0.5000"), ("Close price", "0.5100"), ("Position PnL", "+1.0000 USDT"), ("Closed time", "2026-05-06 12:00:00")], dunkel=True)
 app_screenshot("28e_Screenshot_20260506-151000_Bitunix.png", ["Position history", "XRPUSDT", "Long · Cross 20X"],
                [("Closed amount", "100 XRP"), ("Entry price", "0.5000"), ("Close price", "0.5100"), ("Realized PnL", "+9.0000 USDT"), ("Closed time", "2026-05-06 12:00:00")], dunkel=True)
+# 30 (0.137, 24.12.2026): offene Positionen, erfunden. 30a = 28c zwei Stunden später nachgekauft, 30b Größe in USDT (160 USDT / 80 = 2 SOL), 30c falsch gelesenes Ergebnis, 30d ohne Menge
+app_screenshot("30a_Screenshot_20260506-170000_Bitunix.png", ["Positions", "XRPUSDT", "Long · Cross 20X"],
+               [("Size", "150 XRP"), ("Entry price", "0.4900"), ("Mark price", "0.4800"), ("Liq. price", "0.4000"), ("Unrealized PnL", "-1.5000 USDT")], dunkel=True)
+app_screenshot("30b_Screenshot_20260506-150000_Bitunix.png", ["Positions", "SOLUSDT", "Short · Isolated 50X"],
+               [("Size", "160 USDT"), ("Entry price", "80.00"), ("Mark price", "79.00"), ("Liq. price", "81.20"), ("Unrealized PnL", "+2.0000 USDT")])
+app_screenshot("30c_Screenshot_20260506-150000_Bitunix.png", ["Positions", "XRPUSDT", "Long · Cross 20X"],
+               [("Size", "100 XRP"), ("Entry price", "0.5000"), ("Mark price", "0.5100"), ("Liq. price", "0.4100"), ("Unrealized PnL", "+9.0000 USDT")], dunkel=True)
+app_screenshot("30d_Screenshot_20260506-150000_Bitunix.png", ["Positions", "XRPUSDT", "Long · Cross 20X"],
+               [("Entry price", "0.5000"), ("Mark price", "0.5100"), ("Liq. price", "0.4100"), ("Unrealized PnL", "+1.0000 USDT")], dunkel=True)
 def futures_liste(datei, titel, bloecke):
     w, h = 1080, 1500
     s = cairo.ImageSurface(cairo.FORMAT_RGB24, w, h); c = cairo.Context(s); c.set_source_rgb(0.07, 0.07, 0.09); c.paint()

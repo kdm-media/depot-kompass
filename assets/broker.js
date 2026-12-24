@@ -400,10 +400,32 @@ function hebelVerlaufChart(d) {
       <p class="klein" style="margin:4px 0 0">Die Linie springt mit jedem geschlossenen Trade, nach Gebühren und Funding. Gestrichelt: dein eingezahltes Geld. Offene Positionen stehen darunter und zählen hier noch nicht mit.</p>
       <button class="knopf" type="button" data-bx-tage="1" style="width:100%;margin-top:6px">📅 Gewinn und Verlust je Tag</button></div>`;
 }
+/** 0.137: offene Positionen aus Bildern - eine Zeile (auch in der Vorschau) und die Karte in der Übersicht. */
+function bildPosZeile(p, knopf = "") {
+  const kurs = (x) => x == null ? "–" : new Intl.NumberFormat(LOC_DATUM(), { maximumSignificantDigits: 8 }).format(x), rest = p.rest ?? p.stueck;
+  return `<div class="zeile" style="grid-template-columns:auto minmax(0,1fr) auto"><span class="mono">${p.short ? "📉" : "📈"}</span>
+    <span style="min-width:0"><span class="titel"><span data-kein-tr>${esc(p.symbol)} ${p.short ? "Short" : "Long"}${p.hebel ? " " + fZahl.format(p.hebel) + "×" : ""}</span> <span class="marke-status st-neu">offen</span></span>
+      <span class="unter"><span>Menge</span> <span data-kein-tr>${brokerStk(rest)}</span> · <span>Einstieg</span> <span data-kein-tr>${kurs(p.einstieg)}</span></span>
+      ${rest < p.stueck ? `<span class="unter"><span>Schon geschlossen:</span> <span data-kein-tr>${brokerStk(rund(p.stueck - rest, 8))}</span></span>` : ""}
+      <span class="unter"><span>Liquidation</span> <span data-kein-tr>${kurs(p.liq)}</span></span></span>
+    <span class="rechts"><b class="${vz(p.offen || 0)}-t" data-kein-tr>${p.offen == null ? "–" : brokerGeld(p.offen, p.w)}</b>${knopf}</span></div>`;
+}
+function bildPosKarte(titel = true) {
+  const l = bildPositionen().filter((p) => p.rest); if (!l.length) return "";
+  const wann = (p) => new Date(p.zeit).toLocaleString(LOC_DATUM(), { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }), zeiten = [...new Set(l.map(wann))];
+  return `<h2>${titel ? "Offene Positionen aus Bildern" : "Aus Bildern"} <span>${l.length}</span></h2>
+    <section class="karte" id="bild-positionen"><div class="liste">${l.map((p) => bildPosZeile(p, `<button class="knopf klein" type="button" data-bild-pos="${esc(p.id)}">Entfernen</button>`)).join("")}</div>
+      <p class="klein" style="margin-bottom:0"><span>Stand vom Bild:</span> <span data-kein-tr>${esc(zeiten.join(", "))}</span> · <span>Das Ergebnis läuft nicht mit und zählt nicht zum Vermögen. Ein neues Bild ersetzt den alten Stand. Liest du den geschlossenen Trade ein, verschwindet die Zeile von selbst.</span></p></section>`;
+}
+document.addEventListener("click", (ev) => {
+  const k = ev.target.closest?.("[data-bild-pos]"); if (!k) return;
+  if (!confirm("Diese offene Position aus der App entfernen? Bei deinem Broker ändert sich nichts.")) return;
+  D.offenBild = (D.offenBild || []).filter((p) => p.id !== k.dataset.bildPos); if (!D.offenBild.length) delete D.offenBild; sichern(); zeichnen();
+});
 /** Offene Positionen vom letzten Abruf, Einzahlung nachtragen, Direktabruf. */
 function futuresKonto() {
   const k = D.perp, kurs = (x) => x == null ? "–" : new Intl.NumberFormat(LOC_DATUM(), { maximumSignificantDigits: 8 }).format(x), hebel = D.buchungen.filter((b) => b.ohneBezug);
-  const bitunix = k || hebel.some((b) => /bitunix/i.test(b.konto || "")) || BROKER.bitunix.konto.test(D.name || "");
+  const bitunix = k || (D.offenBild || []).some((p) => p.boerse === "Bitunix") || hebel.some((b) => /bitunix/i.test(b.konto || "")) || BROKER.bitunix.konto.test(D.name || "");
   const geld = hebel.length && !D.buchungen.some((b) => b.typ === "einzahlung"), erster = hebel.map((b) => b.datum).filter(Boolean).sort()[0] || heute();
   const summe = (k?.perps || []).reduce((a, p) => a + (p.offen || 0), 0);
   return `${k ? `<h2>Offene Positionen <span>${k.perps.length}</span></h2>
@@ -414,7 +436,8 @@ function futuresKonto() {
       ${k.perps.length > 1 ? `<div class="zeile" style="grid-template-columns:minmax(0,1fr) auto"><span class="titel">Offenes Ergebnis zusammen</span><span class="rechts"><b class="${vz(summe)}-t" data-kein-tr>${brokerGeld(summe, "USDT")}</b></span></div>` : ""}
       ${k.cash.map((c) => `<div class="zeile" style="grid-template-columns:minmax(0,1fr) auto"><span class="titel">${esc(c.name || "Guthaben")}</span><span class="rechts"><b data-kein-tr>${brokerGeld(c.betrag, c.waehrung)}</b></span></div>`).join("")}</div>
       <p class="klein"><span>Stand:</span> <span data-kein-tr>${esc(new Date(k.zeit).toLocaleString(LOC_DATUM(), { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }))}</span> · <span>Der Stand ändert sich nur, wenn du ihn neu holst.</span></p>${bitunixHolenKnopf()}</section>`
-    : bitunix ? `<section class="karte">${bitunixHolenKnopf()}<p class="klein" style="margin-bottom:0">Holt offene Positionen und neue geschlossene Trades. Die Exportdatei von Bitunix enthält keine offenen Positionen.</p></section>` : ""}
+    : bitunix ? `<section class="karte">${bitunixHolenKnopf()}<p class="klein" style="margin-bottom:0">Holt offene Positionen und neue geschlossene Trades. Die Exportdatei von Bitunix enthält keine offenen Positionen, ein Bild davon kannst du aber einlesen.</p></section>` : ""}
+    ${bildPosKarte(!k)}
     ${geld ? `<h2>Wie viel hast du eingezahlt?</h2><form class="karte formular" id="hebel-einzahlung">
       <p class="klein" style="margin:0">${D.startgeld ? "Startguthaben laut Datei. Mit „Einzahlung speichern“ zeigt die App Kontostand, Prozent und Drawdown." : "Bitunix verrät der App keine Einzahlungen. Trag sie einmal ein, dann zeigt sie Kontostand, Prozent und Drawdown."}</p>
       <div class="zwei"><label>Betrag<input name="betrag" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${D.startgeld ? esc(String(D.startgeld.betrag).replace(".", ",")) : ""}" required></label>

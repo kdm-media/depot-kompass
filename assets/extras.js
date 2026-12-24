@@ -37,10 +37,16 @@ function watchNacht(w) {
   const n = w.nacht;
   return n && Date.now() / 1000 - n.zeit < 2 * 3600 ? n : null;
 }
+/** 0.137: Indizes haben keinen Preis in Euro - angezeigt werden Punkte. Gespeichert bleibt der Euro-Kurs, damit bestehende Alarme unverändert gelten. */
+const istKursIndex = (w) => /^\^/.test(w?.ticker || "");
+const kursPunkte = (w) => {
+  if (!istKursIndex(w) || !(w.kurs > 0) || !(w.faktorEUR > 0)) return kursE(w.kurs);
+  return verstecktAuch("kurse") ? ZU : new Intl.NumberFormat(LOC(), { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(w.kurs / w.faktorEUR) + "\u00a0" + (sprache() === "en" ? "pts" : "Pkt.");
+};
 function watchKachel(w) {
   const p = watchTagPct(w), n = watchNacht(w);
   return `<button class="kachel" data-watch="${esc(w.id)}" style="background:${heatmapFarbe(p == null ? null : Math.max(-30, Math.min(30, p * 6)))}">
-    <b>${esc(w.name)}</b><span class="gross">${w.kurs != null ? kursE(w.kurs) : "kein Kurs"}</span>
+    <b>${esc(w.name)}</b><span class="gross">${w.kurs != null ? kursPunkte(w) : "kein Kurs"}</span>
     <span>${p == null ? "–" : pct(p)}</span>${n ? `<span class="nachtwert" title="Nachtsitzung Nasdaq">🌃 ${pct(n.pct)}</span>` : ""}</button>`;
 }
 /** Watchlist-Termine eines Monats: { "JJJJ-MM-TT": [{ w, art }] } */
@@ -108,7 +114,7 @@ function watchInsight(w) {
   const p = watchTagPct(w);
   return `<button class="zeile" data-watch="${esc(w.id)}" style="grid-template-columns:minmax(0,1fr) auto">
     <span style="min-width:0"><span class="titel">${esc(w.name)}</span><span class="unter">${z.join(" · ") || "<span>Noch keine Kennzahlen – „Kurse aktualisieren“ lädt Termine und Zahlen.</span>"}</span></span>
-    <span class="rechts"><b>${w.kurs != null ? kursE(w.kurs) : "–"}</b><span class="${vz(p)}-t">${p == null ? "" : pct(p)}</span></span></button>`;
+    <span class="rechts"><b>${w.kurs != null ? kursPunkte(w) : "–"}</b><span class="${vz(p)}-t">${p == null ? "" : pct(p)}</span></span></button>`;
 }
 /** US-Kuerzel eines Watchlist-Werts fuer die Nachtsitzung (Ticker selbst oder per ISIN gefunden). */
 function watchUsSymbol(w) {
@@ -157,7 +163,7 @@ function watchZeile(w) {
         <span class="unter">${esc(w.art)} · ${esc(w.kennung || w.ticker || "")}${w.ticker && w.ticker !== w.kennung ? " → " + esc(w.ticker) : ""}${
           !w.ticker && !w.kursHand ? ' · <span class="warn-t">Ticker wählen</span>' : ""}</span>
       </span>
-      <span class="rechts">${minichart(w)}<b>${w.kurs != null ? kursE(w.kurs) : "kein Kurs"}</b>
+      <span class="rechts">${minichart(w)}<b>${w.kurs != null ? kursPunkte(w) : "kein Kurs"}</b>
         ${(() => { const tp = watchTagPct(w); return tp != null ? `<span class="${vz(tp)}-t klein">${pct(tp)} heute</span>` : ""; })()}
         <span class="${vz(seit)}-t">${seit != null ? pct(seit) + " seit Aufnahme" : ""}</span></span>
     </button>`;
@@ -2491,7 +2497,7 @@ function hebelErgebnis() {
     ? `Zertifikat: Wert = Abstand Kurs ↔ Basispreis × Bezugsverhältnis. Ordergebühr ${fZahl.format(rund(x.geb, 2))} ${hwSym()} je Order, Spread ${fZahl.format(x.spread)} ${hwSym()}, Finanzierung ${fPct.format(x.fin)} % p. a. über ${fZahl.format(x.tage)} Tage${x.tage ? ` (Knock-out dann ca. ${fZahl.format(rund(x.koSpaeter, 2))})` : ""}.`
     : x.spot ? `Spot ohne Hebel: Gebühr ${fPct.format(rund(x.gebuehr, 3))} % je Seite (Vorgabe, beim Broker prüfen). Kein Knock-out – im schlimmsten Fall fällt der Kurs auf 0. Beträge in ${x.waehrung}.`
     : `Knock-out nach Wartungsmarge ${fPct.format(x.wartung)} % und Gebühr ${fPct.format(x.gebuehr)} % je Seite: ${pct(x.koAbstand)} statt ${pct(x.koOhne)} (reine Rechnung 1/Hebel).`;
-  return `${hebelZeitraumKnoepfe(r)}${hebelChart(r, ui.hebelSkala)}${hebelZahlen(x)}${x.zielFalsch && 2 * x.E > x.Z ? `<button class="knopf" type="button" data-rechner-ziel-drehen style="width:100%">↕️ Take-Profit auf die richtige Seite setzen</button>` : ""}${liqKarte(x, r)}
+  return `${hebelZeitraumKnoepfe(r)}${hebelChart(r, ui.hebelSkala)}${hebelZahlen(x)}${x.zielFalsch && 2 * x.E > x.Z ? `<button class="knopf" type="button" data-rechner-ziel-drehen style="width:100%">↕️ Take-Profit auf die richtige Seite setzen</button>` : ""}${stopLiqKarte(x)}${liqKarte(x, r)}
     ${faktorHinweis ? `<p class="klein warn-t">${faktorHinweis}</p>` : ""}<p class="klein">${kosten} Ein Stop-Loss ist kein garantierter Preis: bei Kurslücken oder schnellen Bewegungen kann der Verlust größer sein. Den echten Knock-out zeigt der Emittent bzw. die Börse. Keine Anlageberatung.</p>
     <button class="knopf" type="button" data-hebel-bild="rechner" style="width:100%">📷 Als Bild teilen (Chart + Zahlen)</button>`;
 }
@@ -3781,6 +3787,7 @@ function alarmWert(bezug) {
 }
 /** 0.91: Kennung fuer Hintergrund-Alarm und Ton - Yahoo-Ticker oder (ohne Ticker) "ISIN:…" mit Kurs der Broker-Boerse (Onvista). */
 function alarmKennung(w, quelle) {
+  if (quelle && istKursIndex(quelle) && quelle.faktorEUR > 0) { w.faktorEUR = quelle.faktorEUR; w.waehrung = quelle.waehrung; }
   if (quelle && istIsin(quelle.isin) && ["STOCK", "FUND"].includes(quelle.onvistaArt)) { w.isin = quelle.isin; w.oart = quelle.onvistaArt; }
   w.kennung = w.ticker || (w.isin ? "ISIN:" + w.isin : "");
   return w;
@@ -4177,6 +4184,8 @@ function alarmFormular() {
   const w = alarmWert(a.bezug);
   const werte = alarmWerteListe();
   const feld = (art, html) => a.art === art ? html : "";
+  // 0.137: neue Alarme auf US-Indizes gleich in Dollar - dort ist 1 $ = 1 Punkt
+  if (neu && a.waehrung == null && w && istKursIndex(w) && w.waehrung === "USD" && eurUsdJetzt()) a.waehrung = "USD";
   const usd = alarmUsd(a), wz = usd ? "$" : "€", fx = eurUsdJetzt();   // 0.111
   const wahl = ALARM_USD_ARTEN.includes(a.art) ? `<label>Währung der Marken<select name="waehrung" data-alarm-feld><option value="EUR" ${usd ? "" : "selected"}>Euro (€)</option><option value="USD" ${usd ? "selected" : ""}>US-Dollar ($)</option></select></label>
       ${usd ? `<p class="klein" style="margin:0">${fx ? `Geprüft am Euro-Kurs × EUR/USD: 1 € = <b>${fZahl.format(rund(fx, 4))} $</b> · Stand <b>${esc(datum(EIN().eurUsd.datum))}</b>${w?.kurs != null ? ` · jetzt <b>${kursUsd(w.kurs * fx)}</b> = ${kursE(w.kurs)}` : ""}` : `<span class="warn-t">Noch kein EUR/USD-Kurs – erst „Kurse & Daten aktualisieren“ (🔄).</span>`}</p>` : ""}` : "";
@@ -4185,7 +4194,7 @@ function alarmFormular() {
     <form class="karte formular" id="alarm-form">
       <label>Wert<select name="bezug" data-alarm-feld required><option value="">– Wert wählen –</option>${werte.map((x) =>
         `<option value="${esc(x.bezug)}" ${x.bezug === a.bezug ? "selected" : ""}>${esc(x.name)} · ${esc(x.herkunft)}</option>`).join("")}</select></label>
-      ${w ? `<p class="klein" style="margin:0">Kurs jetzt: <b>${w.kurs != null ? kursE(w.kurs) : "kein Kurs"}</b>${!w.kennung ? ' · <span class="warn-t">ohne Ticker/ISIN – nur die App prüft, kein Hintergrund-Alarm</span>' : !w.ticker ? ' · <span>Hintergrund prüft über die ISIN (Börsenkurs)</span>' : ""}</p>` : ""}
+      ${w ? `<p class="klein" style="margin:0">Kurs jetzt: <b>${w.kurs != null ? kursPunkte(w) : "kein Kurs"}</b>${istKursIndex(w) && w.kurs > 0 ? ` · <span>${w.waehrung === "USD" ? "Bei diesem Index gilt: 1 $ = 1 Punkt." : w.waehrung === "EUR" ? "Bei diesem Index gilt: 1 € = 1 Punkt." : "Für Alarme rechnet die App den Index in Euro um:"}</span>${["USD", "EUR"].includes(w.waehrung) ? "" : " " + kursE(w.kurs)}` : ""}${!w.kennung ? ' · <span class="warn-t">ohne Ticker/ISIN – nur die App prüft, kein Hintergrund-Alarm</span>' : !w.ticker ? ' · <span>Hintergrund prüft über die ISIN (Börsenkurs)</span>' : ""}</p>` : ""}
       <label>Name<input name="name" value="${esc(a.name || "")}" placeholder="z. B. Kaufzone, Stop, Ziel 1, Nachkauf 2" maxlength="40"></label>
       <label>Art<select name="art" data-alarm-feld>${Object.entries(ALARM_ARTEN).map(([k, t]) => `<option value="${k}" ${a.art === k ? "selected" : ""}>${t}</option>`).join("")}</select></label>
       ${wahl}
@@ -4520,6 +4529,7 @@ const WAS_NEU = {
            "🕯️ Chart mit Kerzen und Volumen, neue Wochenansicht 1W, 5J zeigt Jahre, 1J Monate. Preisskala links, Einstieg lässt sich wie SL und TP mit dem Finger ziehen.",
            "💱 Neu in den Einstellungen: „Währung der Rechner“ (EUR, USD, CAD, CHF, GBP, USDT) – damit starten alle Rechner. Bei „Beträge aus + Kurse“ verbirgt der Hebel-Chart auch die Kurse."],
   "0.112": ["🎯 Hyperliquid je Coin: Der Hebel-Rechner nimmt die Wartungsmarge des Coins (halbe Anfangsmarge beim höchsten Hebel) – BTC bis 40× (1,25 %), ETH 25× (2 %), SOL und XRP 20× (2,5 %), HYPE und viele andere 10× (5 %), Stand 13.12.2026. Bisher galten für alle 2,5 %. Mit Hinweis, wenn der Hebel über dem Erlaubten liegt.", "🕯️ Charts: Kerzen oder Linie frei wählbar – die Wahl gilt für alle Kurs-Charts und bleibt gemerkt. Die Linie gibt es jetzt in jedem Takt (15m, 1h, 4h, 1D), und auch 1J und 5J zeigen Kerzen (gebündelt zu Wochen bzw. 4 Wochen). Geladene Kurse frischen sich beim Anzeigen selbst auf (Intraday nach 2 Minuten, Tageskurse nach 15 Minuten) – mit „Stand hh:mm“ unter dem Chart.", "💵 Alarme wahlweise in Euro oder US-Dollar: Bei „Kurs unter/über“, Zone und Stufen-Alarm wählst du die Währung der Marken. Ein Dollar-Alarm wird am Dollar-Kurs geprüft (Euro-Kurs × EUR/USD vom letzten Aktualisieren) – angezeigt werden $, der Euro-Betrag und der Abstand in %. Gilt auch für die Benachrichtigung im Hintergrund.", "📅 Wochenend-Korrektur: Die Meldung „±x % seit dem letzten Schlusskurs“ kommt nur noch einmal je Handelstag – nicht mehr am Samstag und Sonntag erneut mit derselben Freitags-Bewegung.", "🖼️ Bild als Notiz: Ein Chart-Bild (z. B. mit eingezeichnetem Doppeltop, Einstieg, Take-Profit und Knock-out) über „Teilen“ → Depot-Kompass schicken und „Als Notiz speichern“ wählen – oder in einer Notiz „Bild anhängen“. Das Bild wird verkleinert gespeichert, kommt mit in die Sicherung und lässt sich wieder teilen. Order-Screenshots lassen sich wie bisher auslesen.", "📤 Dollar-Alarme lassen sich als Text teilen und einfügen („unter 54 $“)."],
+  "0.138": ["📸 Offene Futures-Position aus einem Bild: Menge, Einstieg, Hebel, Liquidation und offenes Ergebnis merkt sich die App mit dem Zustand „offen“. Ein neues Bild ersetzt das alte. Liest du später den geschlossenen Trade ein, verschwindet die Zeile von selbst.", "🛑 Stop oder Liquidation: Im Hebel-Rechner zeigt eine Tabelle je Einsatz, was der Stop kostet, was bei einer Liquidation weg ist und was beim Stop übrig bleibt. Dazu siehst du, ab welchem Hebel die Liquidation vor dem Stop kommt.", "📊 Indizes in Punkten: Nasdaq 100, S&P 500 und andere Indizes stehen in der Watchlist jetzt in Punkten statt in Euro. Bestehende Alarme gelten unverändert weiter.", "📋 Geschlossene Hebel-Trades zeigen in der Liste jetzt auch Einstieg und Ausstieg."],
   "0.136": ["📐 Knock-out bei Index-Produkten richtig: Bei Namen wie „Long 24.047,7378 Pt.“ nahm die App die 100 aus „Nasdaq 100“ als Schwelle und zeigte Hebel 1,00×. Jetzt stimmen Knock-out, Hebel und Break-even wieder.", "🧪 Übungs-Trades aus dem Chart Analyst: Den CSV-Export aus dem Übungskonto kannst du importieren. Er bekommt ein eigenes Depot mit Verlauf, Gebühren und Trefferquote und zählt nicht zum Vermögen.", "📓 Trading-Tagebuch: Bei Futures und bei jedem verbundenen Broker siehst du Trefferquote, Trades je Tag und zu jedem Trade Einstieg, Ausstieg und Uhrzeit. Die Trefferquote im Kalender zählt jetzt Trades statt Tage.", "📥 Bitunix-Import in einem Schritt: Ein Knopf rechnet in Euro um und übernimmt die Trades. Vorher stand dort „0 übernehmen“, wenn man das Umrechnen übersehen hat, und das Depot blieb leer.", "📈 Futures-Depot mit Verlauf: Die Übersicht zeigt jetzt eine Kurve nach jedem geschlossenen Trade, den größten Rückgang (Drawdown), Ø Gewinn und Ø Verlust, das Verhältnis von Gewinnen zu Verlusten und die längste Verlustserie.", "💶 Einzahlung nachtragen: Trag einmal ein, wie viel du eingezahlt hast – in Euro, USDT oder USDC. Dann siehst du auch Kontostand und Prozent.", "🔄 Direkt von Bitunix holen (nur lesen): Mit einem Lese-Schlüssel holt die App auf Knopfdruck offene Positionen und neue geschlossene Trades. Schon Gebuchtes zählt nicht doppelt, auch wenn es aus einer Datei kam.", "📅 Tageswerte im Kalender: Ein reines Futures-Depot öffnet den Kalender gleich mit Gewinn und Verlust je Tag.", "📁 Dokumente: Unter Mehr legst du Steuerbescheinigungen, Kontoauszüge und Verträge ab, geordnet nach Jahr und Art. Alles bleibt auf deinen Geräten, Handy und Desktop gleichen sich im eigenen WLAN ab. Gelöschtes liegt 30 Tage im Papierkorb.", "📝 Bilder in die Notizen: Nach „Als Bild teilen“ speicherst du das Bild mit einem Tipp auch als Notiz. Am Desktop fügst du Bilder mit Strg+V ein."],
   "0.135": ["🔗 Handy und Desktop verbinden: Unter Mehr → „Mit Desktop verbinden“ haben Handy und Desktop-App dieselben Depots, Buchungen, Alarme, Notizen und dieselbe Watchlist. Das geht nur im eigenen WLAN, verschlüsselt und ohne Konto. Hast du auf beiden Geräten etwas geändert, fragt die App, welcher Stand gilt. Der andere wird vorher aufgehoben.", "💾 Eine Sicherung für App und Chart: Ist die Desktop-App mit dem Chart Analyst verbunden, enthält ihre Sicherung auch Zeichnungen, Indikatoren und Übungskonten aus dem Chart.", "⏱️ App-Sperre nach deiner Wahl: Die PIN kann jetzt auch erst nach 30 Minuten, 1 Stunde oder 4 Stunden wieder abgefragt werden.", "🪙 Krypto-ETPs in der Watchlist: Börsengehandelte Krypto-Produkte werden nicht mehr mit dem Coin selbst verwechselt. Vorhandene Einträge korrigiert die App von allein.", "📈 Offene Bitunix-Positionen im Chart (nur am Desktop, ab Werk aus): Unter Mehr → Verbindungen schaltest du ein, dass der verbundene Chart Analyst Einstieg, Menge, Hebel und Liquidation deiner offenen Futures zeigt. Nur lesen, der Schlüssel bleibt in der App."],
   "0.133": ["⚖️ Futures-Depot richtig dargestellt: Ein Depot nur mit Hebel-Trades zeigt jetzt das Ergebnis nach Gebühren, das Ergebnis davor, die Gebühren mit Funding und die Trefferquote. Darunter stehen alle geschlossenen Trades einzeln. Kacheln, die dort immer 0 waren, sind weg.", "🖼️ Futures-Bilder einlesen: Aus einem Bild geschlossener Positionen liest die App Menge, Einstieg, Ausstieg, Gebühren und Funding. Gebucht wird nur, wenn die Zahlen zusammenpassen – sonst sagt sie dir, was fehlt. Kommt später die vollständige Datei, ersetzt sie die Bilder.", "🧾 Steuer-Übersicht und Prozente: Hebel-Trades haben jetzt eine eigene Zeile und zählen nicht mehr zu „ETF, ETC, Fonds“. Prozentwerte ohne sinnvollen Bezug zeigt die App bei Hebel-Trades nicht mehr an.", "🎤 Kalender: Für eigene Termine gibt es jetzt auch „Investorentag“ und „Analystentag“."],
@@ -4582,6 +4592,7 @@ const versionZahl = (v) => String(v).split(".").map((x) => +x || 0).reduce((a, x
 // 0.113 (Wunsch Team 13.12.2026): nur die großen Punkte der AKTUELLEN Version, alle Details auf der Webseite.
 // Kurzfassung je Version in WAS_NEU_KURZ (ohne Eintrag: die Punkte aus WAS_NEU). Ältere Versionen werden nicht mehr gestapelt.
 const WAS_NEU_KURZ = {
+  "0.138": ["📸 Offene Futures-Position aus einem Bild", "🛑 Tabelle: Stop oder Liquidation", "📊 Indizes in Punkten statt Euro"],
   "0.136": ["📓 Trading-Tagebuch mit Trefferquote", "📥 Bitunix-Import mit einem Knopf", "📈 Futures-Depot mit Verlauf und Drawdown", "🔄 Positionen direkt von Bitunix holen", "📁 Dokumente ablegen, nur auf deinen Geräten", "📝 Bilder mit einem Tipp in die Notizen"],
   "0.135": ["🔗 Handy und Desktop-App abgleichen", "💾 Eine Sicherung für App und Chart", "⏱️ PIN-Abfrage bis 4 Stunden wählbar", "🪙 Krypto-ETPs richtig erkannt", "📈 Desktop: offene Bitunix-Positionen im Chart"],
   "0.133": ["⚖️ Futures-Depot: Ergebnis, Gebühren und Trefferquote", "🖼️ Bilder geschlossener Futures-Trades einlesen", "🧾 Steuer: Hebel-Trades in eigener Zeile"],
@@ -6087,6 +6098,25 @@ function liqKarte(x, r) {
     <button class="knopf klein" type="button" data-liq-chart="1">${r.liqChart ? "Im Chart ausblenden" : "Im Chart einzeichnen"}</button>
     <p class="klein" style="margin:4px 0 0">So weit muss der Kurs laufen, bis eine jetzt eröffnete Position mit diesem Hebel liquidiert wird – mit Wartungsmarge und Gebühr wie oben. Das sind gerechnete Zonen, keine echten Positionen anderer Händler. Keine Anlageberatung.</p></details>`;
 }
+// ---- 0.137 (Wunsch 24.12.2026): Was kostet der Stop, was die Liquidation? Je Einsatz, gleicher Hebel, mit Gebühren.
+const SL_EINSATZ = [10, 25, 50, 100, 250, 500];
+function stopOderLiq(x) {
+  if (!x || x.nurKurs || x.option || x.spot || x.produkt || !(x.S > 0) || !(x.long ? x.S < x.E : x.S > x.E)) return null;
+  const f = x.gebuehr / 100, m = x.wartung / 100, ab = Math.abs(1 - x.S / x.E), proz = x.stopHinterKo ? -100 : x.inPct(x.ergebnisBei(x.S));
+  // Hebel, bei dem Stop und Liquidation zusammenfallen (Umkehrung von hebelLiquidation)
+  const grenze = 1 / (ab * (x.long ? 1 - f - m : 1 + f + m) + 2 * f + m);
+  const zeilen = [...new Set([...(x.einsatz > 0 ? [x.einsatz] : []), ...SL_EINSATZ])].sort((a, b) => a - b).map((e) => ({ e, eigen: e === x.einsatz, stop: e * proz / 100, liq: -e, rest: e * (1 + proz / 100) }));
+  return { proz, zuerst: x.stopHinterKo || x.koSofort ? "liq" : "stop", grenze, zeilen, ab: ab * 100 };
+}
+function stopLiqKarte(x) {
+  const t = stopOderLiq(x); if (!t) return "";
+  const g = (n) => `${fZahl.format(rund(n, 2))} ${hwSym()}`;
+  return `<details class="legende sl-karte" style="max-height:none" open><summary>🛑 Stop oder Liquidation</summary>
+    <p class="ampel ${t.zuerst === "stop" ? "ok" : "falsch"}" style="margin:4px 0"><span>${t.zuerst === "stop" ? "🟢" : "🔴"}</span> <span>${t.zuerst === "stop" ? "Der Stop kommt vor der Liquidation." : "Die Liquidation kommt vor dem Stop. Der Stop hilft hier nicht."}</span></p>
+    <table class="tabelle"><tr><th>Einsatz</th><th>Stop greift</th><th>Liquidation</th><th>Bleibt beim Stop</th></tr>${t.zeilen.map((z) => `<tr data-kein-tr><td>${z.eigen ? `<b>${g(z.e)}</b>` : g(z.e)}</td><td class="minus-t">${g(z.stop)}</td><td class="minus-t">${g(z.liq)}</td><td>${g(z.rest)}</td></tr>`).join("")}</table>
+    <p class="klein" style="margin:4px 0"><span>Stop-Abstand zum Einstieg:</span> <b data-kein-tr>${ant(t.ab)}</b> · <span>Hebel, ab dem die Liquidation vor dem Stop kommt:</span> <b data-kein-tr>${fZahl.format(Math.floor(t.grenze * 10) / 10)}×</b></p>
+    <p class="klein" style="margin:4px 0 0">Gerechnet mit Gebühren beim Öffnen und Schließen, ohne Funding. Bei schnellen Bewegungen kann der Stop schlechter ausgeführt werden. Bei Cross-Margin haftet auch das übrige Guthaben im Konto. Keine Anlageberatung.</p></details>`;
+}
 function liqSvg(x, r, o) {
   const l = r.liqChart && liqZonen(x, r); if (!l) return "";
   const aus = []; let y1 = [];
@@ -6699,6 +6729,7 @@ function handySeite() {
     <h2><button class="knopf klein" data-ziel="mehr">‹ Mehr</button><span>Mit Desktop verbinden</span></h2>
     <section class="karte">
       <p style="margin-top:0">Damit haben Handy und Desktop-App dieselben Depots, Buchungen, Alarme, Notizen, Dokumente und dieselbe Watchlist. Das geht nur im eigenen WLAN, ohne Konto und ohne fremden Server. Alles wird verschlüsselt übertragen.</p>
+      <p class="klein">Unterwegs klappt es mit einem eigenen VPN ins Heimnetz. Die Adresse bleibt dann dieselbe.</p>
       ${da ? `<p class="klein" style="margin-bottom:0">Verbunden mit <b style="overflow-wrap:anywhere">${esc(st.adresse)}</b>${m.zeit ? `<br>Letzter Abgleich: ${esc(new Date(m.zeit).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }))}` : ""}</p>` : `
       <ol class="klein" style="margin:0;padding-left:20px"><li>Am Desktop: Mehr → 🔗 Verbindungen → <b>Für das Handy kopieren</b>.</li><li>Den Text aufs Handy bringen, zum Beispiel die Desktop-App kurz im Handy-Browser öffnen und dort kopieren.</li><li>Hier einfügen und auf „Verbinden“ tippen.</li></ol>`}
     </section>

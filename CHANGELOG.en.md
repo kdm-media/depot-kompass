@@ -2,6 +2,12 @@
 
 All versions are **alpha** (test phase). Newest first.
 
+## 0.138 – 2026-12-24 – Open positions from images, stop or liquidation
+- 📸 Open futures position from an image: the app remembers size, entry, leverage, liquidation and open result, marked “open”. A new image replaces the old one. When you import the closed trade later, the line disappears by itself.
+- 🛑 Stop or liquidation: in the leverage calculator, a table shows for each stake what the stop costs, what a liquidation costs and what is left after the stop. You also see from which leverage the liquidation comes before the stop.
+- 📊 Indices in points: Nasdaq 100, S&P 500 and other indices are now shown in points instead of euros in the watchlist. Existing alerts stay as they are.
+- 📋 Closed leveraged trades now also show entry and exit in the list.
+
 ## 0.136 – 24 Dec 2026 – Futures account, documents, pictures in notes
 - 📐 Knock-out for index products fixed: with names like “Long 24.047,7378 Pt.” the app took the 100 from “Nasdaq 100” as the barrier and showed 1.00× leverage. Knock-out, leverage and break-even are now correct.
 - 🧪 Practice trades from Chart Analyst: you can import the CSV export of the practice account. It gets its own portfolio with history, fees and hit rate and does not count towards your assets.

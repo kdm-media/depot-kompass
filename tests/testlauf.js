@@ -1662,6 +1662,60 @@ async function neu0103Test() {
 }
 
 /** 0.136 (Meldung 24.12.2026): Bitunix-Import in einem Schritt, Futures-Konto mit Verlauf, Einzahlung, offenen Positionen, Direktabruf ohne Doppelte. Datei 27a (erfunden), Sollwerte Python. */
+/** 0.137 (Wunsch 24.12.2026): offene Position aus dem Bild merken, Zustand offen/geschlossen, Stop oder Liquidation. Bilder 28c, 30a-d erfunden, Sollwerte Python (tests/soll in LOGBUCH). */
+async function neu0137Test() {
+  const f = [], pruefe = (ok, t) => { if (!ok) f.push(t); }, nah = (a, b, e = 1e-6) => a != null && Math.abs(a - b) < e, q = (s) => document.querySelector(s);
+  const bild = async (n) => new File([await (await fetch("testfaelle/" + n)).blob()], n.slice(4), { type: "image/png" }), text = () => document.getElementById("inhalt").textContent.replace(/\s+/g, " "), melde = () => document.getElementById("meldung").textContent;
+  localStorage.clear(); S = leererGesamtstand(); S.einstellungen.einfuehrung = 99; oeffnen("d1"); ui.einfuehrung = null; ui.verdeckt = false; ui.vorschau = null; ui.importSchlange = null; zeige("daten");
+  await dateienEinlesen([await bild("28c_Screenshot_20260506-150000_Bitunix.png")]); let v = ui.vorschau, p = v?.offene?.[0];
+  pruefe(p && p.symbol === "XRPUSDT" && !p.short && p.hebel === 20 && nah(p.stueck, 100) && nah(p.einstieg, 0.5) && nah(p.liq, 0.41) && nah(p.offen, 1) && !v.buchungen.length, "28c: " + JSON.stringify(v?.offene) + melde()); if (!p) return f;
+  pruefe(/Offene Position merken/.test(text()) && /Offene Positionen im Bild 1/.test(text()) && !/nichts Neues/.test(text()), "Vorschau: " + text());
+  q('[data-los="vorschau-ok"]').click(); pruefe(D.offenBild?.length === 1 && !D.buchungen.length && !(D.importe || []).length && /Alle Dateien übernommen/.test(melde()), "gemerkt: " + JSON.stringify(D.offenBild) + melde());
+  zeige("uebersicht"); pruefe(/Offene Positionen aus Bildern 1/.test(text()) && /XRPUSDT Long 20× offen/.test(text()) && /Einstieg 0,5/.test(text()) && /Liquidation 0,41/.test(text()) && !/Noch leer/.test(text()), "Übersicht: " + text());
+  // neueres Bild ersetzt, älteres nicht
+  const lies = async (n) => { zeige("daten"); await dateienEinlesen([await bild(n)]); const w = ui.vorschau; if (!w) { f.push(n + ": " + melde()); return; } pruefe(w.ziel === "d1", n + " Ziel " + w.ziel); q('[data-los="vorschau-ok"]').click(); };
+  await lies("30a_Screenshot_20260506-170000_Bitunix.png"); pruefe(D.offenBild.length === 1 && nah(D.offenBild[0].stueck, 150) && nah(D.offenBild[0].offen, -1.5), "Nachkauf: " + JSON.stringify(D.offenBild));
+  await lies("28c_Screenshot_20260506-150000_Bitunix.png"); pruefe(D.offenBild.length === 1 && nah(D.offenBild[0].stueck, 150) && /neueres Bild/.test(melde()), "älteres Bild: " + JSON.stringify(D.offenBild) + melde());
+  await lies("30b_Screenshot_20260506-150000_Bitunix.png"); p = D.offenBild.find((x) => x.symbol === "SOLUSDT"); pruefe(p && p.short && p.hebel === 50 && nah(p.stueck, 2) && nah(p.offen, 2), "Größe in USDT: " + JSON.stringify(p));
+  // Spalten wie am Handy: Größe, Marge und Quote nebeneinander, Liquidation leer
+  const spalten = (liq) => futuresBild(`Positions\nXRPUSDT Perp Long Cross 20X\nUnrealized PnL (USDT) ROI\n+1.0000 +40.00%\nSize (XRP) Margin (USDT) Margin Ratio\n100 2.5000 3.20%\nEntry Price (USDT) Mark Price (USDT) Liq. Price (USDT)\n0.5000 0.5100 ${liq}`, { name: "Screenshot_20260506-150000_Bitunix.png" })?.offene?.[0];
+  p = spalten("0.4100"); pruefe(p && nah(p.stueck, 100) && nah(p.offen, 1) && nah(p.liq, 0.41) && p.hebel === 20, "Spalten: " + JSON.stringify(p)); p = spalten("--"); pruefe(p && nah(p.einstieg, 0.5) && p.liq === null, "Spalten ohne Liquidation: " + JSON.stringify(p));
+  p = futuresBild("Positionen\nXRPUSDT Short 20X\nNicht realisierter G&V (USDT) ROI\n+1.0000 40.00%\nGröße (XRP) Margin (USDT) Margin-Rate\n100 2.5000 3.20%\nEinstiegspreis Markpreis Liq.-Preis\n0.5000 0.4900 0.5900", { name: "x.png", zeit: Date.now() })?.offene?.[0]; pruefe(p && p.short && nah(p.stueck, 100) && nah(p.liq, 0.59), "Spalten deutsch: " + JSON.stringify(p));
+  // Schließen: erst ein Teil, dann alles. Ein Trade von vorher und die andere Richtung zählen nicht.
+  const trade = (art, auf, zu, menge) => { const B = []; bitunixPositionen([{ futures: "XRPUSDT " + art, "opening time": new Date(auf).toISOString(), "closed time": new Date(zu).toISOString(), "closed amount": String(menge), "average entry price": "0.49", "average closing price": "0.5", "position pnl": String(menge * 0.01), "realized pnl": String(menge * 0.009) }], B);
+    const w = { format: "Bitunix – Futures-Positionen", konto: "Bitunix", buchungen: B, ziel: "d1", zielGewaehlt: true }; binanceFxAnwenden(w, { USDT: { "2026-05-06": 0.92, "2026-05-07": 0.92 } }); vorschauPruefen(w); ui.vorschau = w; ui.seite = "daten"; zeichnen(); vorschauUebernehmen(); };
+  const xrp = () => bildPositionen().find((x) => x.symbol === "XRPUSDT")?.rest;
+  trade("Long", "2026-05-06T10:00", "2026-05-06T12:00", 150); pruefe(xrp() === 150, "Trade vor dem Bild: " + xrp());
+  trade("Long", "2026-05-07T10:00", "2026-05-07T12:00", 150); pruefe(xrp() === 150, "neuer Trade nach dem Bild: " + xrp());
+  trade("Short", "2026-05-06T14:00", "2026-05-07T13:00", 150); pruefe(xrp() === 150, "andere Richtung: " + xrp());
+  trade("Long", "2026-05-06T14:00", "2026-05-07T09:00", 50); pruefe(xrp() === 100, "Teil geschlossen: " + xrp()); zeige("uebersicht"); pruefe(/Schon geschlossen: ?50/.test(text()) && /Aus Bildern 2|Offene Positionen aus Bildern 2/.test(text()), "Anzeige Teil: " + text().slice(0, 1500));
+  trade("Long", "2026-05-06T14:00", "2026-05-07T09:30", 100); pruefe(xrp() === 0, "ganz geschlossen: " + xrp()); zeige("uebersicht"); pruefe(!/XRPUSDT Long 20× offen/.test(text()) && /SOLUSDT Short 50× offen/.test(text()), "Zeile bleibt: " + text().slice(0, 1200));
+  zeige("positionen"); pruefe(/XRP Long · Bitunix Perp geschlossen/.test(text()) && /0,49 USDT → 0,5 USDT/.test(text()), "Trade-Liste: " + text().slice(0, 900));
+  // Direktabruf ist neuer: Bild zählt nicht mehr
+  D.perp = { zeit: "2026-05-08T10:00:00Z", cash: [], perps: [] }; pruefe(bildPositionen().every((x) => !x.rest && x.abruf), "Abruf geht vor"); D.perp.zeit = "2026-05-01T10:00:00Z"; pruefe(bildPositionen().some((x) => x.rest), "alter Abruf darf nicht schließen"); delete D.perp;
+  pruefe(abglMischen(S, S).depots.d1.offenBild.length === D.offenBild.length, "Abgleich verliert Positionen");
+  zeige("uebersicht"); const cf = window.confirm; window.confirm = () => true; q("[data-bild-pos]").click(); window.confirm = cf; pruefe(!q("[data-bild-pos]"), "Entfernen");
+  // Stop oder Liquidation: BTC 50.000, Hebel 20, Bitunix (Wartung/Gebühr aus dem Rechner), Stop 49.000, Einsatz 40
+  const R = { broker: "eigen", richtung: "long", einstieg: "50000", hebel: "20", stop: "49000", einsatz: "40", wartung: "0,5", gebuehr: "0,06" };
+  let x = hebelRechnen(R), s = x && stopOderLiq(x);
+  pruefe(s && s.zuerst === "stop" && nah(s.proz, -42.376) && s.zeilen.length === 7 && s.zeilen.find((z) => z.eigen).e === 40 && nah(s.zeilen.find((z) => z.eigen).stop, -16.9504) && nah(s.zeilen.find((z) => z.e === 100).rest, 57.624) && nah(s.grenze, 38.3318, 1e-4), "Stop-Tabelle: " + JSON.stringify(s) + x?.broker);
+  for (const h of [38, 39]) { const y = stopOderLiq(hebelRechnen({ ...R, hebel: String(h) })); pruefe(y.zuerst === (h === 38 ? "stop" : "liq"), "Grenze bei " + h + ": " + y.zuerst); }
+  const k = stopOderLiq(hebelRechnen({ ...R, richtung: "short", stop: "51000" })); pruefe(nah(k.proz, -42.424) && k.zuerst === "stop", "Short: " + JSON.stringify(k));
+  pruefe(stopOderLiq(hebelRechnen({ ...R, stop: "" })) === null && stopOderLiq(hebelRechnen({ ...R, broker: "zertifikat" })) === null, "ohne Stop oder beim Zertifikat keine Tabelle");
+  // Index in Punkten, Alarm in Dollar = Punkte, alter Euro-Alarm unverändert. 21.500 Punkte bei 1 € = 1,25 $ -> 17.200 €
+  S.einstellungen.eurUsd = { kurs: 1.25, datum: "2026-05-06" };
+  S.watchlist = [{ id: "w1", name: "Nasdaq 100", ticker: "^NDX", kennung: "^NDX", art: "Index", kurs: 17200, kursStart: 17000, faktorEUR: 0.8, waehrung: "USD" }, { id: "w2", name: "Test AG", ticker: "TST", art: "Aktie", kurs: 80, faktorEUR: 0.8, waehrung: "USD" }];
+  S.alarme = [{ id: "a1", name: "alt", bezug: "w:w1", art: "unter", wert: 16000, an: true }];
+  const norm = (s) => s.replace(/\u00a0/g, " "); pruefe(norm(kursPunkte(S.watchlist[0])) === "21.500,00 Pkt." && /80,00 €/.test(norm(kursPunkte(S.watchlist[1]))), "Index: " + kursPunkte(S.watchlist[0]) + kursPunkte(S.watchlist[1]));
+  zeige("watchlist"); pruefe(/21\.500,00 Pkt\./.test(norm(text())) && !/17\.200/.test(text()), "Watchlist: " + text().slice(0, 700));
+  pruefe(alarmKurs(alarme()[0], alarmWert("w:w1").kurs) === 17200 && !alarmUsd(alarme()[0]) && nah(alarmKurs({ art: "unter", waehrung: "USD" }, 17200), 21500), "Alarm");
+  ui.alarm = "neu"; ui.alarmBezug = "w:w1"; ui.alarmEntwurf = null; const af = document.createElement("div"); af.innerHTML = alarmFormular(); pruefe(ui.alarmEntwurf.waehrung === "USD" && /1 \$ = 1 Punkt/.test(af.textContent), "Alarmformular: " + af.textContent.slice(0, 400));
+  ui.alarmEntwurf = null; ui.alarmBezug = "w:w2"; af.innerHTML = alarmFormular(); pruefe(ui.alarmEntwurf.waehrung == null, "Aktie bleibt Euro"); ui.alarm = null; ui.alarmEntwurf = null;
+  for (const s of ["Bei diesem Index gilt: 1 $ = 1 Punkt.", "Bei diesem Index gilt: 1 € = 1 Punkt.", "Für Alarme rechnet die App den Index in Euro um:", "Unterwegs klappt es mit einem eigenen VPN ins Heimnetz. Die Adresse bleibt dann dieselbe."]) pruefe(trKern(s, "en"), "Englisch fehlt: " + s);
+  const h = document.createElement("div"); h.innerHTML = stopLiqKarte(x) + bildPosZeile({ symbol: "XRPUSDT", short: false, stueck: 2, rest: 1, einstieg: 1, liq: 0.5, offen: 1, w: "USDT" });
+  for (const e of h.querySelectorAll("span,p,th,summary")) { if (e.closest("[data-kein-tr]") || e.children.length || !/[a-zäöü]{3}/i.test(e.textContent)) continue; pruefe(trKern(e.textContent.trim(), "en"), "Englisch fehlt: " + e.textContent.trim()); }
+  return f;
+}
 async function neu0136Test() {
   const f = [], pruefe = (ok, t) => { if (!ok) f.push(t); }, nah = (a, b, e = 1e-6) => a != null && Math.abs(a - b) < e, q = (s) => document.querySelector(s), warte = (ms) => new Promise((r) => setTimeout(r, ms));
   const bis = async (g) => { for (let i = 0; i < 60; i++) { if (g()) return true; await warte(50); } return false; }, text = () => document.getElementById("inhalt").textContent.replace(/\s+/g, " ");
@@ -1855,7 +1909,7 @@ async function neu0133Test() {
   v.ziel = S.aktiv; v.zielGewaehlt = true; binanceFxAnwenden(v, FX); vorschauPruefen(v); pruefe(v.buchungen.every((x) => x.ueberspringen), "Bild doppelt: " + JSON.stringify(v.buchungen.map((x) => x.grund)));
   ui.vorschau = null; ui.importSchlange = null;
   // offene Position, fehlende Gebuehren, falsch gelesene Zahl: klare Meldung statt Buchung
-  for (const [n, re] of [["28c_Screenshot_20260506-150000_Bitunix.png", /offene Position/], ["28d_Screenshot_20260506-150500_Bitunix.png", /XRP Long: Gebühren oder Ergebnis nach Gebühren/], ["28e_Screenshot_20260506-151000_Bitunix.png", /XRP Long: Zahlen passen nicht zusammen/]]) {
+  for (const [n, re] of [["30d_Screenshot_20260506-150000_Bitunix.png", /XRP Long: Menge\. Auf dem Bild/], ["30c_Screenshot_20260506-150000_Bitunix.png", /Offene Position erkannt, aber nicht gemerkt – XRP Long: Zahlen passen nicht/], ["28d_Screenshot_20260506-150500_Bitunix.png", /XRP Long: Gebühren oder Ergebnis nach Gebühren/], ["28e_Screenshot_20260506-151000_Bitunix.png", /XRP Long: Zahlen passen nicht zusammen/]]) {
     let m = ""; try { screenshotErkennen(await bildText(await bild(n)), { name: n.slice(4) }); } catch (e) { m = e.message; }
     pruefe(re.test(m) && trKern(m, "en"), n.slice(0, 3) + ": " + m);
   }
@@ -4188,6 +4242,8 @@ async function seitePruefen(q) {
     } else if (q.get("modus") === "screenshot") {
       const f = await screenshotTest();
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
+    } else if (q.get("modus") === "neu0137") {
+      const f = await neu0137Test(); text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "neu0136") {
       const f = await neu0136Test();
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";

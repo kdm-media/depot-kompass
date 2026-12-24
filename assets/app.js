@@ -1809,7 +1809,7 @@ function hebelListe(ids = [S.aktiv]) {
   return `
     <h2>Geschlossene Hebel-Trades <span>${l.length}</span></h2>
     <section class="karte liste">${l.slice(0, max).map((x) => `<div class="zeile" style="grid-template-columns:auto minmax(0,1fr) auto">
-      <span class="mono">${x.short ? "📉" : "📈"}</span><span style="min-width:0"><span class="titel">${esc(x.name)}</span><span class="unter">${datum(x.datum)}</span></span>
+      <span class="mono">${x.short ? "📉" : "📈"}</span><span style="min-width:0"><span class="titel">${esc(x.name)} <span class="marke-status st-ok">geschlossen</span></span><span class="unter">${datum(x.datum)}</span><span class="unter" data-kein-tr>${esc(x.ein)} → ${esc(x.aus)}</span></span>
       <span class="rechts"><b class="${vz(x.netto)}-t">${eurVz(x.netto)}</b><span class="unter" style="display:block"><span>Gebühren</span> ${eur(x.gebuehr)}</span></span></div>`).join("")}
       ${l.length > max ? `<button class="knopf klein" data-hebel-alle="1">Alle ${l.length} zeigen</button>` : ""}</section>`;
 }
@@ -1819,7 +1819,7 @@ function uebersicht() {
   const neu = (typeof wasNeuKarte === "function" ? wasNeuKarte() : "") + (typeof startHinweise === "function" ? startHinweise() : "") + zahlenWarnung();
   if (gesamtAnsicht()) return plus + neu + sichtLeiste() + gesamtUebersicht();
   const { liste, summe } = positionen();
-  if (!D.buchungen.length && D.perp) return plus + neu + (sichtLeiste() || depotReiter()) + futuresKonto();   // 0.136: Bitunix verbunden, noch nichts geschlossen
+  if (!D.buchungen.length && (D.perp || D.offenBild?.length)) return plus + neu + (sichtLeiste() || depotReiter()) + futuresKonto();   // 0.136: Bitunix verbunden, noch nichts geschlossen
   if (!D.buchungen.length) return plus + (sichtLeiste() || depotReiter()) + (BROKER.bitunix.konto.test(D.name || "") ? bitunixHolenKarte() : "") + `
     <section class="karte leer">
       <h1 style="margin:0;font-size:22px">Noch leer</h1>
@@ -1859,7 +1859,7 @@ function uebersicht() {
       ${ueber.length ? `<div class="klein warn-t">⚠ ${ueber.map((p) => esc((D.instrumente[p.instrument] || {}).name || p.instrument) + " (" + p.ueber.map((u) => datum(u.datum)).join(", ") + ")").join(" · ")}: Verkauf über dem Bestand – fehlt ein Kauf in der Datei? Gewinn zählt nur auf den vorhandenen Bestand.</div>` : ""}
       <div class="klein">${v.cash ? `Cash ${esc(v.cash.quelle)}` : nurHebel ? "Noch keine Einzahlung gebucht – mit ihr zeigt die App auch Kontostand und Prozent." : `Kein Cash hinterlegt – über ✏️ Depot bearbeiten eintragen oder Kontobewegungen importieren.`}${ohneKurs ? ` · <span class="warn-t">${ohneKurs} ohne Kurs (Wert = Einstand)</span>` : ""}</div>
     </section>
-    ${nurHebel ? futuresKonto() : ""}
+    ${nurHebel ? futuresKonto() : bildPosKarte()}
     ${tagebuchHier() ? tagebuchKarte() : ""}
     ${hebelKarte()}
     ${nurHebel ? "" : `<h2>Wo das Geld steckt</h2>
@@ -2373,7 +2373,7 @@ function depotsSeite() {
 
 function vorschauSeite() {
   const v = ui.vorschau;
-  const neu = v.buchungen.filter((b) => !b.ueberspringen).length;
+  const neu = v.buchungen.filter((b) => !b.ueberspringen).length, offene = v.offene || [];
   const wartet = (b) => !!(b.fx && !b.fx.umgerechnet), fx = v.buchungen.filter(wartet).length;   // 0.136: noch umzurechnen ist nicht "schon vorhanden"
   return `
     <h2><button class="knopf klein" data-los="vorschau-weg">${ui.importSchlange ? "Überspringen" : "‹ Abbrechen"}</button><span>${esc(v.format)}</span></h2>
@@ -2406,13 +2406,16 @@ function vorschauSeite() {
         <button class="knopf" data-los="binance-fx">Nur umrechnen und erst ansehen</button></div>` : neu ? `
       <p class="klein" style="margin:0">${neu} von ${v.buchungen.length} Buchungen werden übernommen.
         Durchgestrichen: schon vorhanden, storniert, vor dem Startbestand oder Kontobewegung bei „Nur Broker“.</p>
-      <div class="knoepfe"><button class="knopf haupt" data-los="vorschau-ok">${neu} übernehmen</button></div>` : `
+      <div class="knoepfe"><button class="knopf haupt" data-los="vorschau-ok">${neu} übernehmen</button></div>` : offene.length ? `
+      <div class="knoepfe"><button class="knopf haupt" data-los="vorschau-ok">${offene.length === 1 ? "Offene Position merken" : `${offene.length} offene Positionen merken`}</button></div>` : `
       <p class="ampel unklar" style="margin:0"><span>🟡</span> <span>Aus dieser Datei kommt nichts Neues dazu. Den Grund siehst du unten bei jeder Zeile.</span></p>
       <div class="knoepfe"><button class="knopf" data-los="vorschau-weg">Schließen</button></div>`}
     </section>
-    <section class="karte"><table class="tabelle">${v.buchungen.map((b) => `
+    ${offene.length ? `<h2>Offene Positionen im Bild <span>${offene.length}</span></h2><section class="karte"><div class="liste">${offene.map((p) => bildPosZeile(p)).join("")}</div>
+      <p class="klein" style="margin-bottom:0">Sie werden nur gemerkt, nicht gebucht. Sobald du den geschlossenen Trade einliest, ersetzt er diese Zeile.</p></section>` : ""}
+    ${v.buchungen.length || !offene.length ? `<section class="karte"><table class="tabelle">${v.buchungen.map((b) => `
       <tr class="${b.ueberspringen && !wartet(b) ? "ueberspringen" : ""}"><td>${datum(b.datum)}<br><span class="klein">${esc(TYPEN[b.typ])}${b.grund ? " · " + esc(b.grund) : ""}</span></td>
-      <td>${esc(b.kontobewegung ? b.notiz || b.name : b.name)}<br><span class="klein">${b.kontobewegung ? eurVz(b.betrag) : b.typ === "dividende" ? eur(b.betrag) : stk(b.stueck) + " × " + (wartet(b) ? `<span data-kein-tr>${fxKursText(b)}</span>` : kursE(b.kurs))}</span></td></tr>`).join("")}</table></section>`;
+      <td>${esc(b.kontobewegung ? b.notiz || b.name : b.name)}<br><span class="klein">${b.kontobewegung ? eurVz(b.betrag) : b.typ === "dividende" ? eur(b.betrag) : stk(b.stueck) + " × " + (wartet(b) ? `<span data-kein-tr>${fxKursText(b)}</span>` : kursE(b.kurs))}</span></td></tr>`).join("")}</table></section>` : ""}`;
 }
 
 // ------------------------------------------------------------ 0.89: Binance USDT/USDC-Paare in Euro (Tageskurs vom Handelstag)
@@ -2469,7 +2472,7 @@ async function umrechnenUndUebernehmen() {
   const feld = document.getElementById("vorschau-konto"); if (feld) v.konto = feld.value.trim();
   v.laeuft = true; try { await binanceUmrechnen(); } finally { v.laeuft = false; }
   if (ui.vorschau !== v || v.buchungen.some((b) => b.fx && !b.fx.umgerechnet)) return;
-  if (v.buchungen.some((b) => !b.ueberspringen)) vorschauUebernehmen();
+  if (v.offene?.length || v.buchungen.some((b) => !b.ueberspringen)) vorschauUebernehmen();
 }
 
 // ------------------------------------------------------------ Import
@@ -3726,7 +3729,9 @@ function screenshotAllgemein(t, x) {
  *  Gebucht wird nur, was vollstaendig ist UND aufgeht: Menge, Einstieg, Ausstieg und das Ergebnis nach Gebuehren (oder die Gebuehren selbst).
  *  Fehlt etwas oder passen die Zahlen nicht zusammen, gibt es eine klare Meldung statt einer falschen Buchung. null = kein Futures-Bild. */
 const FUT_FELDER = [
-  ["offen", /unreali[sz]ed\s*(?:pnl|p&l|p\/l|profit)|(?:nicht|un)\s?realisierte[rs]?\s*(?:pnl|g&v|g\/v|gewinn)?|liq(?:uidation|uidations|\.)?[ .-]*(?:price|preis|kurs)|mark(?:et)?[ -]*(?:price|preis|kurs)/],
+  ["offen", /unreali[sz]ed\s*(?:pnl|p&l|p\/l|profit)|(?:nicht|un)\s?realisierte[rs]?\s*(?:pnl|g&v|g\/v|gewinn)?/],
+  ["liq", /(?:est\.?\s*)?liq(?:uidation|uidations|\.)?[ .-]*(?:price|preis|kurs)/], ["mark", /mark(?:et)?[ -]*(?:price|preis|kurs)/],
+  ["quote", /(?:maintenance\s*)?margin?[ -]*(?:ratio|rate|quote)|roi|roe|rendite/], ["marge", /(?:position\s*)?margin(?:e)?|marge/],   // 0.137: stehen am Handy als Spalten neben Größe und Ergebnis
   ["auf", /open(?:ing|ed)?\s*(?:time|date)|opened(?:\s*at)?|er[öo]ffnungszeit|er[öo]ffnet(?:\s*am)?|ge[öo]ffnet(?:\s*am)?/],
   ["zu", /clos(?:ing|ed|e)\s*(?:time|date)|closed\s*at|schlie(?:ß|ss|B)(?:ungs)?zeit|geschlossen\s*(?:am|um)/],
   ["ein", /(?:average|avg\.?|durchschn\S*|[øo∅])?\s*(?:entry|open(?:ing)?|einstiegs|er[öo]ffnungs)[ -]*(?:price|preis|kurs)/],
@@ -3739,10 +3744,10 @@ const FUT_FELDER = [
   ["wert", /(?:closed|position|positions)[ -]*(?:value|wert)/],
   ["menge", /(?:closed|closing|position|positions|geschlossene|max\.?\s*(?:held|open interest))?[ -]*(?:amount|size|qty|quantity|vol(?:ume)?\.?|menge|gr[öo](?:ß|ss|B)e)/]];
 const FUT_RE = new RegExp(FUT_FELDER.map(([k, r]) => `(?<${k}>(?<![a-zäöü])(?:${r.source})(?![a-zäöü]))`).join("|"), "gi");
-const FUT_WERT = /(20\d\d)[-\/.](\d\d)[-\/.](\d\d)[ T,]*(\d\d):(\d\d)(?::(\d\d))?|(?:[+\-−–]\s?)?[$€]?\d(?:[\d.,]*\d)?/g;
+const FUT_WERT = /(20\d\d)[-\/.](\d\d)[-\/.](\d\d)[ T,]*(\d\d):(\d\d)(?::(\d\d))?|[-−–—]{2,}|(?:[+\-−–]\s?)?[$€]?\d(?:[\d.,]*\d)?/g;
 function futuresFelder(block, g) {
   const w = {}, zeilen = block.split("\n").map((l) => l.trim()).filter(Boolean);
-  const werte = (l) => [...l.matchAll(FUT_WERT)].map((m) => m[1] ? { zeit: new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)) } : { zahl: g(m[0].replace(/[\s$€]/g, "")) });
+  const werte = (l) => [...l.matchAll(FUT_WERT)].map((m) => m[1] ? { zeit: new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)) } : { zahl: /^[-−–—]+$/.test(m[0]) ? null : g(m[0].replace(/[\s$€]/g, "")) });
   const setze = (k, v) => { if (!v || k in w) return; const z = k === "auf" || k === "zu"; if (z ? v.zeit : v.zahl != null) w[k] = z ? v.zeit : v.zahl; };
   for (let i = 0; i < zeilen.length; i++) {
     const l = zeilen[i], f = [...l.matchAll(FUT_RE)].map((m) => ({ k: Object.keys(m.groups).find((n) => m.groups[n] != null), a: m.index, e: m.index + m[0].length }));
@@ -3756,6 +3761,41 @@ function futuresFelder(block, g) {
   }
   return w;
 }
+/** 0.137 (Wunsch 24.12.2026): eine offene Position aus dem Bild. Gibt die Position zurück oder den Grund, warum sie nicht zu lesen ist. */
+function offenAusBild(o, w, block) {
+  const luecke = [["menge", "Menge"], ["ein", "Einstieg"]].filter(([k]) => !(w[k] > 0)).map(([, n]) => n); if (luecke.length) return luecke.join(", ");
+  const vz1 = o.short ? -1 : 1, passt = (q) => { const soll = q * (w.mark - w.ein) * vz1; return Math.abs(soll - w.offen) <= Math.max(0.05, q * w.ein * 0.002, Math.abs(soll) * 0.05); };
+  let q = w.menge; const probe = w.mark > 0 && w.offen != null;
+  // Manche Ansichten zeigen die Größe in USDT statt in Coins
+  if (/(?:amount|size|qty|quantity|volume|menge|gr[öo](?:ß|ss|B)e)[^\d\n]*\n?\s*[\d.,]+\s*(?:USDT|USDC)\b/i.test(block) || (probe && !passt(q) && passt(q / w.ein))) q /= w.ein;
+  if (probe && !passt(q)) return "Zahlen passen nicht zusammen";
+  if (w.liq > 0 && (o.short ? w.liq <= w.ein * 0.5 : w.liq >= w.ein * 1.5)) return "Zahlen passen nicht zusammen";
+  const h = +(block.match(/\b(\d{1,3})\s?[x×](?![a-z])/i) || [])[1];
+  return { symbol: o.coin + o.w, short: o.short, hebel: h >= 1 && h <= 200 ? h : null, stueck: rund(q, 8), einstieg: w.ein, liq: w.liq > 0 ? w.liq : null, offen: w.offen ?? null, w: o.w };
+}
+/** Offene Positionen aus Bildern mit Zustand. Rest = Menge, die noch offen ist; 0 = geschlossen (Trade später eingelesen oder laut Direktabruf weg). */
+function bildPositionen(d = D) {
+  const l = d.offenBild || []; if (!l.length) return [];
+  const zu = {}; for (const b of d.buchungen) if (b.ohneBezug && b.typ === "verkauf") { const i = d.instrumente[b.instrument] || {}; (zu[`${String(i.name || "").split(" ")[0]}|${i.richtung === "short"}`] ??= []).push(b); }
+  const kauf = new Map(d.buchungen.filter((b) => b.ohneBezug && b.typ === "kauf").map((b) => [String(b.ref || b.nr).replace(/:k$/, ""), b]));
+  return l.map((p) => {
+    const t0 = Date.parse(p.zeit), tag = isoLokal(new Date(t0)), coin = p.symbol.replace(/(USDT|USDC)$/, ""); let weg = 0;
+    if (d.perp && p.boerse === "Bitunix" && Date.parse(d.perp.zeit) > t0) return { ...p, rest: 0, abruf: true };      // der Direktabruf ist genauer und neuer
+    for (const v of zu[`${coin}|${!!p.short}`] || []) {
+      const k = kauf.get(String(v.ref || v.nr).replace(/:v$/, "")), a = k && hebelEinAus(k, v, p.short), auf = a && a.aufTag ? Date.parse(`${a.aufTag}T${a.aufUhr || "00:00"}`) : 0;
+      if (v.screenshot) { const e = a ? zahl(String(a.ein).split(" ")[0]) : null; if (v.datum >= tag && e > 0 && Math.abs(e / p.einstieg - 1) <= 0.005) weg += +v.stueck || 0; }
+      else if (Date.parse(v.zeit) >= t0 - 6e4 && !(auf > t0 + 6e4)) weg += +v.stueck || 0;
+    }
+    const rest = p.stueck - weg; return { ...p, rest: rest > p.stueck * 0.01 ? rund(rest, 8) : 0 };
+  });
+}
+/** Neuere Bilder ersetzen ältere derselben Position (gleiche Börse, gleicher Coin, gleiche Richtung). */
+function offeneMerken(d, neue, imp) {
+  let n = 0; const alt = d.offenBild || [], gleich = (a, b) => a.boerse === b.boerse && a.symbol === b.symbol && a.short === b.short;
+  const nimm = neue.filter((p) => !alt.some((a) => gleich(a, p) && Date.parse(a.zeit) > Date.parse(p.zeit)));
+  d.offenBild = [...alt.filter((a) => !nimm.some((p) => gleich(a, p))), ...nimm.map((p) => ({ ...p, id: neueId("o"), importId: imp }))]; n = nimm.length;
+  return n;
+}
 function futuresBild(t, x) {
   const kopf = /\b([A-Z0-9]{2,15}?)[ \/-]?(USDT|USDC)\b/g, orte = [];
   for (const m of t.matchAll(kopf)) {
@@ -3765,11 +3805,15 @@ function futuresBild(t, x) {
   }
   if (!orte.length) return null;
   const g = bildZahlen(t.replace(/20\d\d[-\/.]\d\d[-\/.]\d\d/g, " "), zahlPunkt), B = [], daten = [], fehlt = [], f8 = (n) => fZahl.format(rund(n, 8));
-  let ohneZeit = 0, offen = 0, kosten = 0, wbl = "";
+  let ohneZeit = 0, kosten = 0, wbl = "", offene = [], offenFehlt = [], stand = screenshotZeit(x);
   orte.forEach((o, i) => {
     const w = futuresFelder(t.slice(o.ort, orte[i + 1]?.ort), g), name = `${o.coin} ${o.short ? "Short" : "Long"}`;
-    if (!("menge" in w) && !("aus" in w) && !("netto" in w)) { if ("offen" in w && "ein" in w) offen++; return; }
-    if ("offen" in w && !("aus" in w)) { offen++; return; }
+    // 0.137: offene Position - wird gemerkt, nicht gebucht
+    if (("offen" in w || "liq" in w || "mark" in w) && !("aus" in w)) {
+      const p = offenAusBild(o, w, t.slice(o.ort, orte[i + 1]?.ort)); if (typeof p === "string") offenFehlt.push(`${name}: ${p}`); else offene.push({ ...p, zeit: stand.toISOString() });
+      return;
+    }
+    if (!("menge" in w) && !("aus" in w) && !("netto" in w)) return;
     const geb = w.geb ?? (w.gebAuf != null || w.gebZu != null ? Math.abs(w.gebAuf || 0) + Math.abs(w.gebZu || 0) : null);
     const luecke = [["menge", "Menge"], ["ein", "Einstieg"], ["aus", "Ausstieg"]].filter(([k]) => !(w[k] > 0)).map(([, n]) => n);
     if (w.netto == null && geb == null) luecke.push("Gebühren oder Ergebnis nach Gebühren");
@@ -3787,18 +3831,21 @@ function futuresBild(t, x) {
                  "position pnl": String(rund(brutto, 8)), "realized pnl": String(rund(netto, 8)) });
     kosten += k; wbl = o.w;
   });
-  if (!daten.length) {
+  if (!daten.length && !offene.length) {
     if (fehlt.length) throw new Error(`Futures-Bild erkannt, aber nicht gebucht – ${fehlt.join("; ")}. Bitte die Detailansicht der geschlossenen Position fotografieren oder „Futures Positions History“ als Datei einlesen.`);
-    if (offen) throw new Error("Das Bild zeigt eine offene Position. Gebucht wird erst nach dem Schließen, denn vorher stehen Ergebnis und Gebühren nicht fest. Offene Positionen siehst du unter Mehr → Broker-Verbindungen.");
+    if (offenFehlt.length) throw new Error(`Offene Position erkannt, aber nicht gemerkt – ${offenFehlt.join("; ")}. Auf dem Bild müssen Menge und Einstieg zu sehen sein.`);
     return null;
   }
   const boerse = (`${t} ${x.name || ""}`.match(/\b(Bitunix|Bybit|Binance|Bitget|BingX|MEXC|KuCoin|OKX|Kraken)\b/i) || [])[1] || "Bitunix";
   const marke = ["Bitunix", "Bybit", "Binance", "Bitget", "BingX", "MEXC", "KuCoin", "OKX", "Kraken"].find((b) => b.toLowerCase() === boerse.toLowerCase());
+  for (const p of offene) p.boerse = marke;
+  const nichtDabei = [...fehlt, ...offenFehlt], rest = nichtDabei.length ? ` Nicht übernommen: ${nichtDabei.join("; ")}.` : "";
+  if (!daten.length) return { format: `${marke} – Offene Position (Screenshot)`, konto: marke, buchungen: B, offene, mitKonto: true, hinweis: rest.trim() };
   const summe = bitunixPositionen(daten, B, marke).split(". ")[0] + ".";
   for (const b of B) { b.screenshot = true; b.weich = true; b.ref = b.ref.replace(/^bx:/, "scr:bx:"); b.notiz = "Screenshot · " + b.notiz; }
-  return { format: `${marke} – Futures-Screenshot`, konto: marke, buchungen: B, mitKonto: true,
+  return { format: `${marke} – Futures-Screenshot`, konto: marke, buchungen: B, offene, mitKonto: true,
            hinweis: `${summe} Gebühren und Funding: ${f8(rund(kosten, 4))} ${wbl}. Gegenprobe stimmt.` + (ohneZeit ? " Auf dem Bild steht kein Schließdatum – es gilt das Aufnahmedatum." : "")
-                    + (fehlt.length ? ` Nicht gebucht: ${fehlt.join("; ")}.` : "") + (offen ? ` Offene Positionen im Bild: ${offen} – sie zählen erst nach dem Schließen.` : "") };
+                    + rest };
 }
 function screenshotErkennen(text, x) {
   const t = String(text || "").replace(/[‘’]/g, "'"), z = (re) => (t.match(re) || [])[1];
@@ -3997,7 +4044,7 @@ function zuordnungSeite() {
  *  Kraken-Export nicht im Trade-Republic-Depot. */
 function zielVorschlag(v) {
   if (!D.buchungen.length) return S.aktiv;
-  const mitKonto = Object.entries(S.depots).find(([, d]) => d.buchungen.some((b) => b.konto === v.konto));
+  const mitKonto = Object.entries(S.depots).find(([, d]) => d.buchungen.some((b) => b.konto === v.konto) || (v.offene?.length && (d.offenBild?.some((p) => p.boerse === v.konto) || (v.konto === "Bitunix" && d.perp))));
   return mitKonto ? mitKonto[0] : "neu";
 }
 
@@ -4188,7 +4235,7 @@ function vorschauUebernehmen() {
       || (a.sparplan && neu.some((b) => b.typ === "kauf" && b.datum && tageAbstand(a.datum, b.datum) <= 4 && Math.abs((+b.stueck || 0) - (+a.stueck || 0)) <= 0.05 * (+a.stueck || 0) && gleicherWert(a, b))));
     if (weg.length) { buchungenLoeschen(weg); ersetzt = weg.length; }
   }
-  (D.importe ??= []).push({ id: imp, datei: v.datei || "", format: v.format, zeit: new Date().toISOString() });
+  if (!v.offene?.length || v.buchungen.some((b) => !b.ueberspringen)) (D.importe ??= []).push({ id: imp, datei: v.datei || "", format: v.format, zeit: new Date().toISOString() });
   const schonBefuellt = D.buchungen.length > 0;     // "neu" erst nach dem ersten Import
   // 0.98: schon importierte Trades bekommen beim erneuten Import ihre Uhrzeit nachgetragen (fuer den Trade-Chart im Kalender)
   let zeitNach = 0;
@@ -4232,10 +4279,13 @@ function vorschauUebernehmen() {
     Object.assign(e, { stueck: anfang, einstand, kurs: einstand / anfang, konto: davor[0].konto || e.konto, datum: new Date(Date.parse(erster + "T12:00Z") - 864e5).toISOString().slice(0, 10),
                        notiz: ((e.notiz || "") + " · zurückgerechnet").trim() });
   }
+  const vorher = v.offene?.length ? new Set(bildPositionen().filter((p) => !p.rest).map((p) => p.id)) : null, gemerkt = v.offene?.length ? offeneMerken(D, v.offene, imp) : 0; if (vorher) D.offenBild = D.offenBild.filter((p) => !vorher.has(p.id));
   ui.vorschau = null;
   originalMerken(v.original, imp, S.aktiv);
   sichern();
-  meldung(`${n} Buchungen übernommen${zeitNach ? `, bei ${anzahl(zeitNach, "Trade", "Trades")} die Uhrzeit nachgetragen` : ""}${rueckInst.size ? `, Startbestand von ${rueckInst.size} Wertpapieren zurückgerechnet` : ""}${ersetzt ? `, ${anzahl(ersetzt, "Screenshot-Buchung", "Screenshot-Buchungen")} durch den Export ersetzt` : ""}.`);
+  if (v.offene?.length && !gemerkt && ui.importSchlange) ui.importSchlange.fehler.push(`${v.datei || "Bild"}: Es gibt schon ein neueres Bild dieser Position.`);
+  if (v.offene?.length && !n) meldung(gemerkt ? (gemerkt === 1 ? "Offene Position gemerkt." : `${gemerkt} offene Positionen gemerkt.`) : "Es gibt schon ein neueres Bild dieser Position.");
+  else meldung(`${n} Buchungen übernommen${zeitNach ? `, bei ${anzahl(zeitNach, "Trade", "Trades")} die Uhrzeit nachgetragen` : ""}${rueckInst.size ? `, Startbestand von ${rueckInst.size} Wertpapieren zurückgerechnet` : ""}${ersetzt ? `, ${anzahl(ersetzt, "Screenshot-Buchung", "Screenshot-Buchungen")} durch den Export ersetzt` : ""}.`);
   if (ui.importSchlange) return naechsteDatei();
   zeige("uebersicht");
 }
