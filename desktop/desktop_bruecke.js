@@ -85,6 +85,8 @@
     verbindungLesen: S("verbindungLesen"), verbindungNeu: S("verbindungNeu"), verbindungSpeichern: S("verbindungSpeichern"),
     verbindungTesten: S("verbindungTesten"), verbindungTrennen: S("verbindungTrennen"),
     verbindungAbgleichSetzen: S("verbindungAbgleichSetzen"),
+    chartAlarme: (d, id) => netz("chartAlarme", [d], id),   // 0.139: Alarme und Toene wie im Chart (alarmgleich.js)
+    standAktuell: () => rev == null || rev === sync("revision", []),
   };
   // App-Sperre nach Zeit (wie onResume in der App): Tab war laenger als "Sperre nach" im Hintergrund -> sperren und neu laden
   let weg = 0;

@@ -2,6 +2,10 @@
 
 All versions are **alpha** (test phase). Newest first.
 
+## 0.140 – 2026-12-25 – Same alarms and sounds on all devices
+- 🔔 Same alarms everywhere: an alarm applies on your phone, in the desktop app and in the connected Chart Analyst. If you change or delete it on one device, the others follow. Zones, “move in %” and euro alarms on coins stay in the app.
+- 🎵 A sound for each event: price rises, price falls, take-profit and stop-loss sound different. Choose them once in the alarm settings and they apply on all connected devices. There are also seven new sounds.
+
 ## 0.138 – 2026-12-24 – Open positions from images, stop or liquidation
 - 📸 Open futures position from an image: the app remembers size, entry, leverage, liquidation and open result, marked “open”. A new image replaces the old one. When you import the closed trade later, the line disappears by itself.
 - 🛑 Stop or liquidation: in the leverage calculator, a table shows for each stake what the stop costs, what a liquidation costs and what is left after the stop. You also see from which leverage the liquidation comes before the stop.

@@ -1341,7 +1341,7 @@ document.addEventListener("click", (ev) => {
   if (los === "voll-ersetzen") {
     if (!confirm("Wirklich ALLE Daten in der App durch die Sicherung ersetzen? Was nur in der App steht, ist danach weg.")) return;
     const dazu = chartZurueck(ui.vollsicherung.chart);
-    S = ui.vollsicherung.stand; ui.vollsicherung = null; oeffnen(S.aktiv); sichern();
+    const vorher = S; S = ui.vollsicherung.stand; ui.vollsicherung = null; oeffnen(S.aktiv); alarmeErsetzt(vorher); sichern();
     meldung("Sicherung wiederhergestellt – alle Daten ersetzt." + dazu); return zeige("uebersicht");
   }
 });
@@ -1454,6 +1454,8 @@ function mehrSeite() {
       <button class="zeile" data-einf="1"><span class="mono">ℹ️</span>
         <span style="min-width:0"><span class="titel">Hinweis &amp; Anleitung</span><span class="unter">keine Anlageberatung · so funktioniert die App</span></span><span class="rechts">›</span></button>
       ${k("webseiten", "🔎", "Nützliche Webseiten", "Heatmaps, Marktstimmung, Kurse, Termine, ETFs – Links für die Recherche")}
+      <a class="zeile" href="https://depot-kompass-chart.pages.dev/" target="_blank" rel="noopener noreferrer" style="text-decoration:none;color:inherit"><span class="mono">📈</span>
+        <span style="min-width:0"><span class="titel">Chart Analyst</span><span class="unter">Bald für alle verfügbar · Testversion ansehen</span></span><span class="rechts">›</span></a>
       ${k("fehlerprotokoll", "🐞", "Fehlerprotokoll", "technische Fehler sammeln, auswerten und teilen – ohne Beträge")}
       ${k("feedback", "🐞", "Fehler melden (Alpha)", "Discord-Ticket – was du schicken sollst und was nicht")}
       ${k("unterstuetzen", "💜", "Credits & Unterstützen", "Wer und was dahintersteckt – und wie du das Projekt unterstützen kannst")}
@@ -3165,7 +3167,7 @@ function wachterWerte() {
     const mk = { id: a.id, name: a.name, art: a.art, wert: a.wert, von: a.von, bis: a.bis, prozent: a.prozent, basis: a.basis, text: tr(alarmBedingung(a, true)),
       ziel: a.ziel, start: a.start, feinAb: a.feinAb, grob: a.grob, fein: a.fein };   // 0.107: Stufen-Alarm
     if (alarmUsd(a)) mk.waehrung = "USD";   // 0.111: Waechter rechnet Euro-Kurs in $ um
-    if (tonGueltig(a.ton)) mk.ton = +a.ton;   // 0.91: eigener Ton je Alarm (z. B. Stop anders als Ziel)
+    { const t = alarmTonFuer(a, w.kennung); if (t) mk.ton = t; }   // 0.139: eigener Ton, Take-Profit/Stop-Loss, Wert, steigt/faellt – die Regel steht in alarmgleich.js
     e.marken.push(mk);
     m.set(w.kennung, e);
   }
@@ -3704,6 +3706,7 @@ const ALARM_ARTEN = { unter: "Kurs fällt unter", ueber: "Kurs steigt über", zo
 
 function alarme() {
   const l = (S.alarme ??= []);
+  if (typeof alarmMerk !== "undefined" && alarmMerk?.s !== S) alarmeMerken();   // 0.139: Stand vor der ersten Aenderung
   // Uebernahme der alten Felder (Watchlist bis 0.61, Positionen 0.61) - laeuft bei jedem Aufruf, auch nach Import alter Sicherungen
   for (const w of S.watchlist || []) {
     if (w.kaufMarke != null) l.push({ id: neueId("a"), name: "Kaufmarke", bezug: "w:" + w.id, art: "unter", wert: w.kaufMarke, an: true, erstellt: heute() });
@@ -3851,7 +3854,7 @@ function alarmeErreicht(bezug) {
 function alarmZeile(a) {
   const w = alarmWert(a.bezug);
   const st = alarmStand(a, w?.kurs);
-  const zustand = a.an === false ? `<span class="marke-status st-ok">aus</span>`
+  const zustand = a.an === false && a.aus ? `<span class="marke-status st-pruefen">ausgelöst ${new Date(a.aus.t).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</span>` : a.an === false ? `<span class="marke-status st-ok">aus</span>`
     : st.erreicht ? `<span class="marke-status st-pruefen">erreicht</span>` : "";
   const abstand = st.bewegung != null ? `<span>bisher ${pct(st.bewegung)}</span>`
     : st.abstand != null && !st.erreicht ? `<span>noch ${pct(st.abstand)}${st.stufen ? ` · Stufe ${st.stufe}/${st.stufen}` : ""}</span>` : "";
@@ -3881,6 +3884,7 @@ function alarmSeite() {
     <button class="knopf" data-ziel="alarmeinst" style="width:100%;margin-bottom:8px">⚙️ Alarm-Einstellungen: Lautstärke, Vibration, eigene Töne</button>
     ${alarmGruppen(l)}<section class="karte liste" ${l.length ? "hidden" : ""}>${"" ||
       `<p class="klein" style="margin:8px">Noch keine Alarme. Unten rechts auf + tippen: Wert wählen, Namen geben (z. B. „Kaufzone“, „Stop“, „Ziel 1“) und Marke, Zone oder Bewegung in % festlegen. Pro Wert gehen beliebig viele Alarme.</p>`}</section>
+    ${chartAlarmZeile()}
     ${alarmToeneKarte(l)}
     <div class="zwei"><button class="knopf" data-alarm-import="auf">📥 Alarme einfügen</button>
       <button class="knopf" data-alarm-teilen="alle" ${l.length ? "" : "disabled"}>📤 Alle teilen</button></div>
@@ -3897,17 +3901,18 @@ function alarmSeite() {
 }
 
 // 0.80 (Vorgabe 23.11.): eigene Alarm-Toene je Wert - res/raw/ton_1..8.wav, selbst erzeugt (werkzeuge/toene_bauen.py)
-const ALARM_TOENE = ["Zweiklang hoch", "Zweiklang tief", "Dreifach-Piep", "Glocke", "Aufsteigend", "Absteigend", "Klopfen", "Sirene kurz"];
+const ALARM_TOENE = ["Zweiklang hoch", "Zweiklang tief", "Dreifach-Piep", "Glocke", "Aufsteigend", "Absteigend", "Klopfen", "Sirene kurz",
+  "Gong", "Kasse", "Tropfen", "Trommel", "Gewinn", "Summer", "Doppel-Piep"];   // 0.139: ab 9 dieselben Klaenge wie im Chart Analyst
 function alarmToeneKarte(l) {
   const werte = new Map();
   for (const a of l) { const w = alarmWert(a.bezug); if (w && w.kennung && !werte.has(w.kennung)) werte.set(w.kennung, w.name); }
   if (!l.length) return "";
   const toene = EIN().alarmToene || {}, hoeren = !!(APP && (APP.tonProbe || APP.tonVorhoeren));
   const zeilen = [...werte].map(([ticker, name]) => {
-    const t = +toene[ticker] || 0;
+    const t = +toene[ticker] || 0, zwei = (EIN().alarmToeneRicht || {})[ticker];
     return `<div class="zeile" style="grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center">
       <span style="min-width:0"><span class="titel">${esc(name)}</span><span class="unter">${esc(ticker.replace(/^ISIN:/, "ISIN "))}</span></span>
-      <select data-alarm-ton="${esc(ticker)}" aria-label="Ton wählen" style="max-width:min(9em,30vw)">${tonOptionen(tonGueltig(t), tr("Standard-Ton"))}</select>
+      <select data-alarm-ton="${esc(ticker)}" aria-label="Ton wählen" style="max-width:min(9em,30vw)">${zwei ? `<option value="-1" selected>${tr("steigt/fällt verschieden")}</option>` : ""}${tonOptionen(zwei ? 0 : tonGueltig(t), tr("Standard-Ton"))}</select>
       ${hoeren ? `<button class="knopf klein" type="button" data-ton-hoeren="${esc(ticker)}" ${t ? "" : "disabled"}>▶ Anhören</button>` : ""}</div>`;
   }).join("");
   return `<h2>🔊 Ton je Wert</h2><section class="karte liste">${zeilen || `<p class="klein" style="margin:8px">Töne gibt es für Werte mit Yahoo-Ticker oder ISIN (nur die prüft der Hintergrund).</p>`}
@@ -3919,8 +3924,10 @@ document.addEventListener("change", (ev) => {
   if (t == null) return;
   const n = +ev.target.value;
   const m = (S.einstellungen ||= {}).alarmToene ||= {};
+  if (n === -1) return;
   if (tonGueltig(n)) m[t] = n; else delete m[t];
-  sichern(); if (typeof wachterAbgleich === "function") wachterAbgleich();
+  if (S.einstellungen.alarmToeneRicht) delete S.einstellungen.alarmToeneRicht[t];
+  toeneGeaendert(); sichern(); if (typeof wachterAbgleich === "function") wachterAbgleich();
   if (tonGueltig(n)) tonAnhoeren(n);
   meldung("Ton gespeichert."); zeichnen();
 });
@@ -3946,16 +3953,16 @@ const KLANG_VIB = { aus: "aus", leicht: "leicht", normal: "normal", stark: "star
 const alarmKlang = () => ({ ...KLANG_STD, ...(EIN().alarmKlang || {}) });
 const eigeneToene = () => (EIN().eigeneToene || []).filter((t) => t && t.nr >= EIGEN_VON && t.nr < EIGEN_VON + EIGEN_MAX);
 /** Gueltige Ton-Nummer (1..8 eingebaut, 101..105 eigene) oder 0. */
-function tonGueltig(n) { n = +n || 0; return (n >= 1 && n <= ALARM_TOENE.length) || eigeneToene().some((t) => t.nr === n) ? n : 0; }
+function tonGueltig(n) { n = +n || 0; return (n >= 1 && n <= ALARM_TOENE.length) || n === 99 /* kein Ton */ || eigeneToene().some((t) => t.nr === n) ? n : 0; }
 /** <option>-Liste: leer = Text fuer 0, danach eingebaute und eigene Toene. */
 function tonOptionen(aktuell, leer) {
   const a = +aktuell || 0, eig = eigeneToene();
-  return `<option value="0">${leer}</option>${ALARM_TOENE.map((n, i) => `<option value="${i + 1}" ${a === i + 1 ? "selected" : ""}>${n}</option>`).join("")}`
+  return `<option value="0">${leer}</option>${ALARM_TOENE.map((n, i) => `<option value="${i + 1}" ${a === i + 1 ? "selected" : ""}>${n}</option>`).join("")}<option value="99" ${a === 99 ? "selected" : ""}>– kein Ton –</option>`
     + (eig.length ? `<optgroup label="${tr("Eigene Töne")}">${eig.map((t) => `<option value="${t.nr}" ${a === t.nr ? "selected" : ""} data-kein-tr>🎵 ${esc(t.name)}</option>`).join("")}</optgroup>` : "");
 }
 /** Ton anhoeren - mit Lautstaerke aus den Alarm-Einstellungen, ohne Vibration. */
 function tonAnhoeren(n) {
-  if (!APP) return;
+  if (!APP || +n === 99) return;
   if (APP.tonProbe) return APP.tonProbe(+n || 0, alarmKlang().lautstaerke, "aus");
   if (APP.tonVorhoeren && n >= 1 && n <= ALARM_TOENE.length) APP.tonVorhoeren(+n);
 }
@@ -3973,6 +3980,7 @@ function tonVerweiseAufraeumen() {
   for (const [k, v] of Object.entries(e.alarmToene || {})) if (!tonGueltig(v)) delete e.alarmToene[k];
   for (const a of S.alarme || []) if (a.ton && !tonGueltig(a.ton)) delete a.ton;
   if (e.alarmKlang && e.alarmKlang.standardTon && !tonGueltig(e.alarmKlang.standardTon)) e.alarmKlang.standardTon = 0;
+  for (const [k, v] of Object.entries(e.alarmRichtung || {})) if (v && !tonGueltig(v)) delete e.alarmRichtung[k];
 }
 
 function alarmEinstellungenSeite() {
@@ -3995,6 +4003,10 @@ function alarmEinstellungenSeite() {
           `<button type="button" data-klang-vib="${w}" class="${k.vibration === w ? "aktiv" : ""}" ${handy ? "" : "disabled"}>${t}</button>`).join("")}</div></div>
       <label>Standard-Ton für Alarme<select id="klang-standard" ${handy ? "" : "disabled"}>${tonOptionen(tonGueltig(k.standardTon), tr("Handy-Ton"))}</select></label>
       <p class="klein" style="margin:0">Gilt, wenn weder der Alarm noch der Wert einen eigenen Ton hat.</p>
+      <div><b>Töne je Ereignis</b><p class="klein" style="margin:2px 0 6px">So hörst du, was passiert ist, ohne hinzusehen. Gilt auf allen verbundenen Geräten und im Chart Analyst.</p>
+        ${Object.entries({ hoch: "📈 Kurs steigt auf die Marke", runter: "📉 Kurs fällt auf die Marke", tp: "🎯 Take-Profit", sl: "🛑 Stop-Loss" }).map(([w, t]) => `<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end;margin-bottom:6px"><label>${t}<select data-ton-ereignis="${w}">${tonOptionen(tonGueltig(alarmRichtung()[w]), tr("Standard-Ton"))}</select></label>
+          ${handy ? `<button class="knopf klein" type="button" data-ton-ereignis-hoeren="${w}" aria-label="Anhören">▶</button>` : ""}</div>`).join("")}
+        <p class="klein" style="margin:0">Take-Profit klingt bei Alarmen, deren Name mit „Ziel“, „TP“ oder „Teilverkauf“ beginnt, Stop-Loss bei „Stop“ oder „SL“.</p></div>
       <label class="zeile" style="grid-template-columns:minmax(0,1fr) auto;cursor:pointer;padding:0">
         <span style="min-width:0"><span class="titel">🔁 Ton wiederholen, bis du den Alarm wegklickst</span><span class="unter">Kurze Töne (z. B. 1 Sekunde Sirene) laufen in Schleife – bis „Alarm aus“, Wegwischen oder Öffnen, höchstens 5 Minuten. Aus = Ton einmal, höchstens 10 Sekunden.</span></span>
         <input type="checkbox" id="klang-wiederholen" ${k.wiederholen ? "checked" : ""} ${handy ? "" : "disabled"} style="width:26px;height:26px"></label>
@@ -4044,6 +4056,8 @@ document.addEventListener("change", (ev) => {
   if (id === "klang-lautstaerke") return klangSetzen({ lautstaerke: Math.max(0, Math.min(100, Math.round(+ev.target.value || 0))) });
   if (id === "klang-standard") return klangSetzen({ standardTon: tonGueltig(ev.target.value) });
   if (id === "klang-wiederholen") return klangSetzen({ wiederholen: ev.target.checked }, false);
+  const er = ev.target.dataset?.tonEreignis;
+  if (er) { const n = tonGueltig(ev.target.value); ((S.einstellungen ||= {}).alarmRichtung ||= {})[er] = n; toeneGeaendert(); sichern(); wachterAbgleich(); if (n) tonAnhoeren(n); meldung("Ton gespeichert."); return zeichnen(); }
   const an = ev.target.dataset?.alarmAn;
   if (an) {
     const a = alarme().find((x) => x.id === an); if (!a) return;
@@ -4055,6 +4069,7 @@ document.addEventListener("click", (ev) => {
   const t = (s) => ev.target.closest?.(s);
   let x;
   if ((x = t("[data-klang-vib]"))) return klangSetzen({ vibration: KLANG_VIB[x.dataset.klangVib] || "normal" });
+  if ((x = t("[data-ton-ereignis-hoeren]"))) return tonAnhoeren(tonGueltig(alarmRichtung()[x.dataset.tonEreignisHoeren]) || tonGueltig(alarmKlang().standardTon));
   if (t("[data-klang-probe]")) { const k = alarmKlang(); if (APP && APP.tonProbe) APP.tonProbe(tonGueltig(k.standardTon), k.lautstaerke, k.vibration); return; }
   if ((x = t("[data-alarm-filter]"))) { ui.alarmFilter = x.dataset.alarmFilter; return zeichnen(); }
   if ((x = t("[data-alarm-alle]"))) {
@@ -4142,7 +4157,7 @@ window.zielBereit = () => zielVerarbeiten();
 function zielVerarbeiten() {
   if (!APP || !APP.zielHolen || ui.gesperrt || ui.einfuehrung) return;
   const z = String(APP.zielHolen() || "");
-  const al = z.match(/^alarm\|([A-Za-z0-9_-]{1,40})$/);
+  const al = z.match(/^alarm\|([A-Za-z0-9_.-]{1,80})$/);
   if (al) return alarmChartZeigen(al[1]);
   const m = z.match(/^earnings\|([A-Za-z0-9.^=-]{1,20})\|(\d{4}-\d{2}-\d{2})$/);
   if (!m) return;
@@ -4529,6 +4544,7 @@ const WAS_NEU = {
            "🕯️ Chart mit Kerzen und Volumen, neue Wochenansicht 1W, 5J zeigt Jahre, 1J Monate. Preisskala links, Einstieg lässt sich wie SL und TP mit dem Finger ziehen.",
            "💱 Neu in den Einstellungen: „Währung der Rechner“ (EUR, USD, CAD, CHF, GBP, USDT) – damit starten alle Rechner. Bei „Beträge aus + Kurse“ verbirgt der Hebel-Chart auch die Kurse."],
   "0.112": ["🎯 Hyperliquid je Coin: Der Hebel-Rechner nimmt die Wartungsmarge des Coins (halbe Anfangsmarge beim höchsten Hebel) – BTC bis 40× (1,25 %), ETH 25× (2 %), SOL und XRP 20× (2,5 %), HYPE und viele andere 10× (5 %), Stand 13.12.2026. Bisher galten für alle 2,5 %. Mit Hinweis, wenn der Hebel über dem Erlaubten liegt.", "🕯️ Charts: Kerzen oder Linie frei wählbar – die Wahl gilt für alle Kurs-Charts und bleibt gemerkt. Die Linie gibt es jetzt in jedem Takt (15m, 1h, 4h, 1D), und auch 1J und 5J zeigen Kerzen (gebündelt zu Wochen bzw. 4 Wochen). Geladene Kurse frischen sich beim Anzeigen selbst auf (Intraday nach 2 Minuten, Tageskurse nach 15 Minuten) – mit „Stand hh:mm“ unter dem Chart.", "💵 Alarme wahlweise in Euro oder US-Dollar: Bei „Kurs unter/über“, Zone und Stufen-Alarm wählst du die Währung der Marken. Ein Dollar-Alarm wird am Dollar-Kurs geprüft (Euro-Kurs × EUR/USD vom letzten Aktualisieren) – angezeigt werden $, der Euro-Betrag und der Abstand in %. Gilt auch für die Benachrichtigung im Hintergrund.", "📅 Wochenend-Korrektur: Die Meldung „±x % seit dem letzten Schlusskurs“ kommt nur noch einmal je Handelstag – nicht mehr am Samstag und Sonntag erneut mit derselben Freitags-Bewegung.", "🖼️ Bild als Notiz: Ein Chart-Bild (z. B. mit eingezeichnetem Doppeltop, Einstieg, Take-Profit und Knock-out) über „Teilen“ → Depot-Kompass schicken und „Als Notiz speichern“ wählen – oder in einer Notiz „Bild anhängen“. Das Bild wird verkleinert gespeichert, kommt mit in die Sicherung und lässt sich wieder teilen. Order-Screenshots lassen sich wie bisher auslesen.", "📤 Dollar-Alarme lassen sich als Text teilen und einfügen („unter 54 $“)."],
+  "0.140": ["🔔 Alarme überall gleich: Ein Alarm gilt auf dem Handy, in der Desktop-App und im verbundenen Chart Analyst. Änderst oder löschst du ihn auf einem Gerät, ziehen die anderen nach. Zonen, „Bewegung in %“ und Euro-Alarme auf Coins bleiben in der App.", "🎵 Eigener Ton je Ereignis: Kurs steigt, Kurs fällt, Take-Profit und Stop-Loss klingen verschieden. Du wählst sie einmal in den Alarm-Einstellungen, danach gelten sie auf allen verbundenen Geräten. Dazu kommen sieben neue Töne."],
   "0.138": ["📸 Offene Futures-Position aus einem Bild: Menge, Einstieg, Hebel, Liquidation und offenes Ergebnis merkt sich die App mit dem Zustand „offen“. Ein neues Bild ersetzt das alte. Liest du später den geschlossenen Trade ein, verschwindet die Zeile von selbst.", "🛑 Stop oder Liquidation: Im Hebel-Rechner zeigt eine Tabelle je Einsatz, was der Stop kostet, was bei einer Liquidation weg ist und was beim Stop übrig bleibt. Dazu siehst du, ab welchem Hebel die Liquidation vor dem Stop kommt.", "📊 Indizes in Punkten: Nasdaq 100, S&P 500 und andere Indizes stehen in der Watchlist jetzt in Punkten statt in Euro. Bestehende Alarme gelten unverändert weiter.", "📋 Geschlossene Hebel-Trades zeigen in der Liste jetzt auch Einstieg und Ausstieg."],
   "0.136": ["📐 Knock-out bei Index-Produkten richtig: Bei Namen wie „Long 24.047,7378 Pt.“ nahm die App die 100 aus „Nasdaq 100“ als Schwelle und zeigte Hebel 1,00×. Jetzt stimmen Knock-out, Hebel und Break-even wieder.", "🧪 Übungs-Trades aus dem Chart Analyst: Den CSV-Export aus dem Übungskonto kannst du importieren. Er bekommt ein eigenes Depot mit Verlauf, Gebühren und Trefferquote und zählt nicht zum Vermögen.", "📓 Trading-Tagebuch: Bei Futures und bei jedem verbundenen Broker siehst du Trefferquote, Trades je Tag und zu jedem Trade Einstieg, Ausstieg und Uhrzeit. Die Trefferquote im Kalender zählt jetzt Trades statt Tage.", "📥 Bitunix-Import in einem Schritt: Ein Knopf rechnet in Euro um und übernimmt die Trades. Vorher stand dort „0 übernehmen“, wenn man das Umrechnen übersehen hat, und das Depot blieb leer.", "📈 Futures-Depot mit Verlauf: Die Übersicht zeigt jetzt eine Kurve nach jedem geschlossenen Trade, den größten Rückgang (Drawdown), Ø Gewinn und Ø Verlust, das Verhältnis von Gewinnen zu Verlusten und die längste Verlustserie.", "💶 Einzahlung nachtragen: Trag einmal ein, wie viel du eingezahlt hast – in Euro, USDT oder USDC. Dann siehst du auch Kontostand und Prozent.", "🔄 Direkt von Bitunix holen (nur lesen): Mit einem Lese-Schlüssel holt die App auf Knopfdruck offene Positionen und neue geschlossene Trades. Schon Gebuchtes zählt nicht doppelt, auch wenn es aus einer Datei kam.", "📅 Tageswerte im Kalender: Ein reines Futures-Depot öffnet den Kalender gleich mit Gewinn und Verlust je Tag.", "📁 Dokumente: Unter Mehr legst du Steuerbescheinigungen, Kontoauszüge und Verträge ab, geordnet nach Jahr und Art. Alles bleibt auf deinen Geräten, Handy und Desktop gleichen sich im eigenen WLAN ab. Gelöschtes liegt 30 Tage im Papierkorb.", "📝 Bilder in die Notizen: Nach „Als Bild teilen“ speicherst du das Bild mit einem Tipp auch als Notiz. Am Desktop fügst du Bilder mit Strg+V ein."],
   "0.135": ["🔗 Handy und Desktop verbinden: Unter Mehr → „Mit Desktop verbinden“ haben Handy und Desktop-App dieselben Depots, Buchungen, Alarme, Notizen und dieselbe Watchlist. Das geht nur im eigenen WLAN, verschlüsselt und ohne Konto. Hast du auf beiden Geräten etwas geändert, fragt die App, welcher Stand gilt. Der andere wird vorher aufgehoben.", "💾 Eine Sicherung für App und Chart: Ist die Desktop-App mit dem Chart Analyst verbunden, enthält ihre Sicherung auch Zeichnungen, Indikatoren und Übungskonten aus dem Chart.", "⏱️ App-Sperre nach deiner Wahl: Die PIN kann jetzt auch erst nach 30 Minuten, 1 Stunde oder 4 Stunden wieder abgefragt werden.", "🪙 Krypto-ETPs in der Watchlist: Börsengehandelte Krypto-Produkte werden nicht mehr mit dem Coin selbst verwechselt. Vorhandene Einträge korrigiert die App von allein.", "📈 Offene Bitunix-Positionen im Chart (nur am Desktop, ab Werk aus): Unter Mehr → Verbindungen schaltest du ein, dass der verbundene Chart Analyst Einstieg, Menge, Hebel und Liquidation deiner offenen Futures zeigt. Nur lesen, der Schlüssel bleibt in der App."],
@@ -4592,6 +4608,7 @@ const versionZahl = (v) => String(v).split(".").map((x) => +x || 0).reduce((a, x
 // 0.113 (Wunsch Team 13.12.2026): nur die großen Punkte der AKTUELLEN Version, alle Details auf der Webseite.
 // Kurzfassung je Version in WAS_NEU_KURZ (ohne Eintrag: die Punkte aus WAS_NEU). Ältere Versionen werden nicht mehr gestapelt.
 const WAS_NEU_KURZ = {
+  "0.140": ["🔔 Alarme auf allen Geräten gleich", "🎵 Eigener Ton für steigt, fällt, Take-Profit, Stop-Loss"],
   "0.138": ["📸 Offene Futures-Position aus einem Bild", "🛑 Tabelle: Stop oder Liquidation", "📊 Indizes in Punkten statt Euro"],
   "0.136": ["📓 Trading-Tagebuch mit Trefferquote", "📥 Bitunix-Import mit einem Knopf", "📈 Futures-Depot mit Verlauf und Drawdown", "🔄 Positionen direkt von Bitunix holen", "📁 Dokumente ablegen, nur auf deinen Geräten", "📝 Bilder mit einem Tipp in die Notizen"],
   "0.135": ["🔗 Handy und Desktop-App abgleichen", "💾 Eine Sicherung für App und Chart", "⏱️ PIN-Abfrage bis 4 Stunden wählbar", "🪙 Krypto-ETPs richtig erkannt", "📈 Desktop: offene Bitunix-Positionen im Chart"],
@@ -6615,26 +6632,29 @@ document.addEventListener("click", (ev) => {
 
 // ------------------------------------------------------------ 0.134: Handy und Desktop-App abgleichen (nur Handy, Gegenstück: server.py /api/extern/handy)
 // Verglichen wird nur, was du selbst eingetragen hast. Kurse, News und Geräte-Einstellungen zählen nicht als Änderung.
+const ABGL_ALARME = new Set(["alarme", "alarmWeg"]);   // 0.139: je Alarm gilt die juengere Aenderung, deshalb nie eine Rueckfrage
 const ABGL_OBEN = new Set(["aktiv", "version", "news", "nachtKerzen", "kiChats", "stimmung", "kryptoMarkt", "optionsMarkt", "originale", "dokumente", "einstellungen"]);
-const ABGL_GERAET = ["design", "startseite", "sprache", "alarmKlang", "alarmToene", "eigeneToene", "letzterAbruf", "schluesselStatus", "hinweise", "ki", "kiAnbieter", "einfuehrung", "chartModell"];
+const ABGL_GERAET = ["design", "startseite", "sprache", "alarmKlang", "alarmToene", "alarmToeneRicht", "alarmRichtung", "alarmChart", "toeneG", "eigeneToene", "letzterAbruf", "schluesselStatus", "hinweise", "ki", "kiAnbieter", "einfuehrung", "chartModell"];
 const ABGL_KURS = /^(kurs(?!Hand$|Boerse$|Start$).*|verlauf|termine|geaendert|kryptoGeprueft|usTickerStand|gemeldet|zuletztGemeldet|perp)$/;
 /** Eindeutiger Text aus den eigenen Eingaben (Schlüssel sortiert, Leeres weggelassen). */
-function abglText(x, tiefe = 0, hand = false) {
-  if (Array.isArray(x)) return "[" + x.map((y) => abglText(y, tiefe + 1)).join(",") + "]";
+function abglText(x, tiefe = 0, alt = false) {
+  if (Array.isArray(x)) return "[" + x.map((y) => abglText(y, tiefe + 1, alt)).join(",") + "]";
   if (!x || typeof x !== "object") return JSON.stringify(x ?? null);
   const kursHand = !!x.kursHand;
   return "{" + Object.keys(x).sort().filter((k) => {
     const w = x[k];
     if (w == null || w === "" || (Array.isArray(w) && !w.length)) return false;
-    if (tiefe === 0 && ABGL_OBEN.has(k)) return false;
+    if (tiefe === 0 && (ABGL_OBEN.has(k) || (alt ? k === "alarmWeg" : ABGL_ALARME.has(k)))) return false;
+    if (alt === 2 && /^(g|scharf|aus|ca)$/.test(k)) return false;
     // In Buchungen ist „kurs“ der eigene Kaufkurs und zählt. In Wertpapieren und der Watchlist ist es der Marktkurs.
     if (ABGL_KURS.test(k) && !(k === "kurs" && (kursHand || x.typ && x.instrument))) return false;
     return true;
-  }).map((k) => JSON.stringify(k) + ":" + abglText(x[k], tiefe + 1)).join(",") + "}";
+  }).map((k) => JSON.stringify(k) + ":" + abglText(x[k], tiefe + 1, alt && tiefe === 0 && k === "alarme" ? 2 : alt)).join(",") + "}";
 }
-function abglKern(s) {
+/** alt = Rechenweg bis 0.138 (Alarme zaehlten mit): nur fuer den ersten Vergleich nach dem Update. */
+function abglKern(s, alt = false) {
   const e = Object.fromEntries(Object.entries(s.einstellungen || {}).filter(([k]) => !ABGL_GERAET.includes(k)));
-  const t = abglText(s) + abglText(e, 1);
+  const t = abglText(s, 0, alt) + abglText(e, 1, alt);
   let a = 0xdeadbeef, b = 0x41c6ce57;                             // cyrb53, zweimal mit anderem Start: nur Vergleich, kein Schutz
   let c = 0x9e3779b9, d = 0x1b873593;
   for (let i = 0; i < t.length; i++) { const z = t.charCodeAt(i); a = Math.imul(a ^ z, 2654435761); b = Math.imul(b ^ z, 1597334677); c = Math.imul(c ^ z, 3266489909); d = Math.imul(d ^ z, 668265263); }
@@ -6645,7 +6665,7 @@ const abglLeer = (s) => !Object.values(s.depots || {}).some((d) => Object.keys(d
 function abglEntscheid(hier, dort, gemerkt) {
   const h = abglKern(hier), d = abglKern(dort);
   if (h === d) return "gleich";
-  if (gemerkt) { if (h === gemerkt) return "holen"; if (d === gemerkt) return "geben"; return "wahl"; }
+  if (gemerkt) { if (h === gemerkt || abglKern(hier, true) === gemerkt) return "holen"; if (d === gemerkt || abglKern(dort, true) === gemerkt) return "geben"; return "wahl"; }
   if (abglLeer(hier)) return "holen";                             // neues Handy
   if (abglLeer(dort)) return "geben";
   return "wahl";
@@ -6688,19 +6708,23 @@ async function abgleichen(richtung = "", leise = false) {
     if (r.gesperrt) return zeig("fehler", "Die Desktop-App ist gesperrt. Bitte dort die PIN eingeben, dann noch einmal abgleichen.");
     abglMerken({ chart: r.chart || "" });
     const dort = r.stand ? alsGesamtstand(JSON.parse(r.stand)) : leererGesamtstand(), m = abglMerk();
-    if (ui.gesperrt) return;
+    if (ui.gesperrt || leise && ui.alarm) return;
     let tun = abglEntscheid(S, dort, m.kern);
+    // 0.139: Alarme und Toene einzeln zusammenfuehren, unabhaengig vom Rest
+    const al = alarmeVereinen(S, dort), alHier = alarmeAnders(S, al), tHier = toeneVereinen(dort, S), alDort = [alarmeAnders(dort, al), toeneVereinen(S, dort)].some(Boolean);
+    if (alHier || tHier) { Object.assign(S, al); alarmeMerken(); sichern(); if (typeof wachterAbgleich === "function") wachterAbgleich(); if (["watchlist", "alarmeinst"].includes(ui.seite)) zeichnen(); }
+    const alarmeGeben = async (rev) => { if (!alDort) return rev; const g = await handyRuf({ was: "geben", rev, stand: JSON.stringify(abglMischen(S, dort)) }); if (g.rev == null) throw new Error("Alarme nicht am Desktop gespeichert"); return g.rev; };
     if (tun !== "gleich" && richtung) tun = richtung;
-    if (tun === "gleich") { abglMerken({ kern: abglKern(S), zeit: Date.now() }); ui.abglWahl = null; const f = await dokAbgleich(dort, r.rev); return f ? zeig("fehler", f) : zeig("ok", "Handy und Desktop sind auf demselben Stand."); }
+    if (tun === "gleich") { abglMerken({ kern: abglKern(S), zeit: Date.now() }); ui.abglWahl = null; const f = await dokAbgleich(dort, await alarmeGeben(r.rev)); return f ? zeig("fehler", f) : zeig("ok", "Handy und Desktop sind auf demselben Stand."); }
     if (tun === "wahl") { ui.abglWahl = { hier: abglZahlen(S), dort: abglZahlen(dort) }; return zeig("wahl", "Auf beiden Geräten wurde etwas geändert. Bitte wähle, welcher Stand gelten soll."); }
     if (leise && tun === "holen" && (ui.formular || ui.detail || ui.notiz || ui.watch || ui.alarm || ui.termin || ui.vorschau || ui.vollsicherung || ui.wiederherstellen || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || ""))) return;   // beim Tippen nichts austauschen
     if (tun === "holen") {
       const vorher = abglMerk().vorher;
       if (!APP.handyVorSichern()) return zeig("fehler", "Der jetzige Stand konnte nicht aufgehoben werden, deshalb wurde nichts geändert.");
-      S = abglMischen(dort, S); oeffnen(S.aktiv); sichern();
+      S = Object.assign(abglMischen(dort, S), al); oeffnen(S.aktiv); alarmeMerken(); sichern();
       abglMerken({ kern: abglKern(S), zeit: Date.now(), vorher: Date.now(), davor: vorher }); ui.abglWahl = null;
       zeig("ok", "Stand vom Desktop übernommen."); meldung("Stand vom Desktop übernommen.");
-      const f = await dokAbgleich(dort, r.rev); if (f) zeig("fehler", f);
+      const f = await dokAbgleich(dort, await alarmeGeben(r.rev)); if (f) zeig("fehler", f);
       return ui.seite === "handy" ? undefined : zeichnen();
     }
     const kern = abglKern(S), weg = abglMischen(S, dort), g = await handyRuf({ was: "geben", rev: r.rev, stand: JSON.stringify(weg) });
@@ -6773,7 +6797,7 @@ document.addEventListener("click", (ev) => {
     const roh = APP.handyVorLaden(); if (!roh) { ui.abgl = { art: "fehler", text: "Es ist kein früherer Stand da." }; return zeichnen(); }
     const alt = alsGesamtstand(JSON.parse(roh));
     if (!APP.handyVorSichern()) { ui.abgl = { art: "fehler", text: "Der jetzige Stand konnte nicht aufgehoben werden, deshalb wurde nichts geändert." }; return zeichnen(); }
-    S = alt; oeffnen(S.aktiv); sichern(); abglMerken({ auto: false });   // sonst holt der nächste Lauf den Desktop-Stand gleich wieder
+    const vorher = S; S = alt; oeffnen(S.aktiv); alarmeErsetzt(vorher); sichern(); abglMerken({ auto: false });   // sonst holt der nächste Lauf den Desktop-Stand gleich wieder
     ui.abgl = { art: "ok", text: "Früherer Stand ist wieder da. Der automatische Abgleich ist jetzt aus." }; return zeichnen();
   }
 });

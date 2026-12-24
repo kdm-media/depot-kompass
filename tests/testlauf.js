@@ -1662,6 +1662,57 @@ async function neu0103Test() {
 }
 
 /** 0.136 (Meldung 24.12.2026): Bitunix-Import in einem Schritt, Futures-Konto mit Verlauf, Einzahlung, offenen Positionen, Direktabruf ohne Doppelte. Datei 27a (erfunden), Sollwerte Python. */
+/** 0.139 (Wunsch 24.12.2026): Alarme und Toene auf Handy, Desktop und im Chart gleich. Kurse erfunden, 1 EUR = 1,25 $. */
+async function neu0139Test() {
+  const f = [], pruefe = (ok, t) => { if (!ok) f.push(t); }, kopie = (x) => JSON.parse(JSON.stringify(x)), warte = (ms) => new Promise((r) => setTimeout(r, ms));
+  const neuStand = () => { localStorage.clear(); S = leererGesamtstand(); S.einstellungen.einfuehrung = 99; S.einstellungen.eurUsd = { kurs: 1.25, datum: heute() }; oeffnen("d1"); ui.einfuehrung = null; D.instrumente.i1 = { name: "Testwert", ticker: "TST.DE", art: "Aktie", kurs: 10 };
+    S.watchlist = [{ id: "w1", name: "Bitcoin", kennung: "BTC", ticker: "BTC-EUR", art: "Krypto", kurs: 40000 }, { id: "w2", name: "US-Wert", kennung: "TSTU", ticker: "TSTU", art: "Aktie", kurs: 80 }]; };
+  neuStand();
+  const al = (o) => { const a = { id: neueId("a"), erstellt: heute(), an: true, name: "x", ...o }; alarme().push(a); return a; };
+  // Zuordnung: was passt in den Chart?
+  const c = (o) => { const x = alarmZuChart({ id: "a1", name: "Über-Marke", ...o }); return x ? [x.sym, x.q, x.art, x.richt || "", x.preis || x.ziel, x.ton || "", x.text || ""].join("|") : "-"; };
+  pruefe(c({ bezug: "w:w1", art: "ueber", wert: 60000, waehrung: "USD", ton: 9 }) === "BTCUSDT|binance|preis|hoch|60000|gong|", "BTC: " + c({ bezug: "w:w1", art: "ueber", wert: 60000, waehrung: "USD", ton: 9 }));
+  pruefe(c({ bezug: "w:w1", art: "ueber", wert: 60000 }) === "-", "Euro-Alarm auf Coin darf nicht in den Dollar-Chart");
+  pruefe(c({ bezug: "p:d1:i1", art: "unter", wert: 9, name: "Stop" }) === "TST.DE|yahoo|preis|runter|9||Stop" && c({ bezug: "p:d1:i1", art: "unter", wert: 9, waehrung: "USD" }) === "-", "Euro-Börse");
+  pruefe(c({ bezug: "w:w2", art: "stufen", ziel: 120, start: 100, grob: 5, fein: 1, waehrung: "USD" }) === "TSTU|yahoo|stufen||120||", "US-Aktie Stufen");
+  pruefe(c({ bezug: "w:w1", art: "zone", von: 1, bis: 2, waehrung: "USD" }) === "-" && c({ bezug: "w:w1", art: "prozent", prozent: 5, basis: 1, waehrung: "USD" }) === "-", "Zone/Prozent bleiben in der App");
+  // Zeitstempel, Loeschen, Handy <-> Desktop
+  const a1 = al({ bezug: "w:w1", art: "unter", wert: 30000, waehrung: "USD" }), a2 = al({ bezug: "w:w1", art: "ueber", wert: 70000, waehrung: "USD" }); sichern();
+  pruefe(a1.g > 0 && a1.scharf === a1.g, "Stempel fehlt"); const g1 = a1.g; sichern(); pruefe(a1.g === g1, "Stempel ohne Änderung neu"); await warte(5);
+  a1.name = "Neuer Name"; sichern(); pruefe(a1.g > g1 && a1.scharf === g1, "Name: nur g"); const drueben = kopie(S); await warte(5);
+  a1.wert = 31000; sichern(); S.alarme = alarme().filter((x) => x.id !== a2.id); sichern(); pruefe(S.alarmWeg[a2.id] > 0, "Gelöschtes nicht gemerkt");
+  const v = alarmeVereinen(drueben, S), v2 = alarmeVereinen(S, drueben); pruefe(v.alarme.length === 1 && v.alarme[0].wert === 31000 && !alarmeAnders(v, v2) && !alarmeAnders(S, v) && alarmeAnders(drueben, v), "Vereinen: " + JSON.stringify(v));
+  pruefe(abglKern(drueben) === abglKern(S), "Alarm-Änderung darf keine Rückfrage auslösen"); pruefe(abglKern(drueben, true) !== abglKern(S, true), "alter Rechenweg");
+  const alt = kopie(drueben); for (const x of alt.alarme) { delete x.g; delete x.scharf; } delete alt.alarmWeg; pruefe(abglEntscheid(drueben, S, abglKern(alt, true)) === "gleich" && abglKern(alt, true) === abglKern(drueben, true), "erster Abgleich nach dem Update");
+  const wieder = kopie(drueben); S = Object.assign(S, alarmeVereinen(S, wieder)); alarmeMerken(); pruefe(alarme().length === 1, "Gelöschter kommt zurück");
+  // Toene
+  neuStand(); const t = (o, k = "") => alarmTonFuer({ art: "ueber", name: "x", ...o }, k);
+  pruefe([t({}), t({ art: "unter" }), t({ name: "Ziel 1" }), t({ name: "Teilverkauf 2" }), t({ name: "Stop", art: "unter" }), t({ name: "Stopp-Test", ton: 3 }), t({ art: "zone" })].join() === "5,6,13,13,14,3,0", "Töne: " + [t({}), t({ art: "unter" }), t({ name: "Ziel 1" }), t({ name: "Stop", art: "unter" })].join());
+  S.einstellungen.alarmToene = { "BTC-EUR": 4 }; S.einstellungen.alarmToeneRicht = { TSTU: { hoch: 10, runter: 12 } };
+  pruefe([t({}, "BTC-EUR"), t({ name: "Stop" }, "BTC-EUR"), t({}, "TSTU"), t({ art: "unter" }, "TSTU")].join() === "4,14,10,12", "Ton je Wert");
+  S.einstellungen.alarmToene = {}; S.einstellungen.alarmToeneRicht = {}; S.einstellungen.alarmKlang = { standardTon: 8 }; pruefe(t({}) === 0 && t({ name: "Stop" }) === 14, "eigener Standard-Ton bleibt"); S.einstellungen.alarmRichtung = { hoch: 99 }; pruefe(t({}) === 99 && tonNachChart(99) === "aus" && tonAusChart("aus") === 99, "kein Ton");
+  // Chart -> App -> Chart mit nachgestellter Gegenstelle
+  neuStand(); const jetzt = Date.now(), chart = { alarme: [{ id: "retr-BTC-1h.500", sym: "BTCUSDT", q: "bitunix", art: "preis", preis: 55000, richt: "hoch", ton: "gong", text: "Marke", t: jetzt, g: jetzt, scharf: jetzt, aus: null }, { id: "neu-ondo", sym: "ONDOUSDT", q: "binance", art: "preis", preis: 1.5, richt: "runter", ton: null, t: jetzt, g: jetzt, scharf: jetzt, aus: null }], weg: [] };
+  let r = alarmeMitChart(chart); alarmeMerken(); sichern(); const b = alarme().find((x) => x.id === "retr-BTC-1h.500");
+  pruefe(alarme().length === 2 && r.senden.length === 0 && b.bezug === "w:w1" && b.art === "ueber" && b.wert === 55000 && b.ton === 9 && b.g === jetzt && S.watchlist.some((w) => w.id === "wcondo" && w.art === "Krypto"), "aus dem Chart: " + JSON.stringify(alarme()));
+  pruefe(alarmeMitChart(chart).senden.length === 0 && !alarmeMitChart(chart).anders, "Hin und Her"); await warte(5);
+  b.wert = 56000; sichern(); r = alarmeMitChart(chart); pruefe(r.senden.length === 1 && r.senden[0].preis === 56000 && r.senden[0].q === "bitunix" && r.senden[0].g > jetzt, "zum Chart: " + JSON.stringify(r.senden));
+  chart.alarme[0] = { ...r.senden[0], aus: { t: Date.now() + 5, kurs: 56000 } }; r = alarmeMitChart(chart); pruefe(r.frisch.length === 1 && b.an === false && b.aus.kurs === 56000, "ausgelöst: " + JSON.stringify(b)); alarmeMerken();
+  chart.alarme.pop(); chart.weg.push({ id: "neu-ondo", g: jetzt + 10 }); alarmeMitChart(chart); pruefe(!alarme().some((x) => x.id === "neu-ondo") && S.alarmWeg["neu-ondo"], "im Chart gelöscht");
+  { const x = al({ bezug: "w:w1", art: "ueber", wert: 45000, waehrung: "USD", name: "schon" }); sichern(); const s = alarmeMitChart(chart).senden.find((y) => y.id === x.id); pruefe(s?.aus?.t > 0, "schon erreichter Alarm klingelt im Chart: " + JSON.stringify(s)); }
+  toeneAusChart({ g: 5, werte: { hoch: "gong", runter: "tropfen", tp: "gewinn", sl: "sirene", symbole: { BTC: { hoch: "kasse", runter: "trommel" }, TSTU: { hoch: "doppel", runter: "doppel" }, FREMD: { hoch: "gong", runter: "gong" } } } });
+  const z = toeneZuChart({ symbole: { FREMD: { hoch: "gong", runter: "gong" } }, lautstaerke: .3 }); pruefe(z.hoch === "gong" && z.runter === "tropfen" && z.sl === "sirene" && z.lautstaerke === .3 && z.symbole.BTC?.runter === "trommel" && z.symbole.TSTU?.hoch === "doppel" && z.symbole.FREMD?.hoch === "gong", "Töne hin und zurück: " + JSON.stringify(z));
+  // Oberflaeche, auch Englisch ohne deutschen Rest
+  ui.chartAl = { zeit: Date.now(), zahl: 2, fehler: "" }; const altAb = window.Android.chartAlarme; window.Android.chartAlarme = () => {}; S.einstellungen.sprache = "en"; window.__fehlend = new Set();
+  zeige("alarmeinst"); pruefe(document.querySelectorAll("[data-ton-ereignis]").length === 4 && document.querySelector('[data-ton-ereignis="hoch"]').value === "9", "Töne je Ereignis fehlen");
+  { const s = document.querySelector('[data-ton-ereignis="sl"]'); s.value = "99"; s.dispatchEvent(new Event("change", { bubbles: true })); await warte(30); pruefe(S.einstellungen.alarmRichtung.sl === 99 && S.einstellungen.toeneG > 5, "Auswahl nicht gespeichert"); }
+  ui.watchReiter = "alarme"; zeige("watchlist"); pruefe(/In sync with the Chart Analyst: 2 alarms/.test(document.getElementById("chart-alarme")?.innerText || ""), "Zeile: " + document.getElementById("chart-alarme")?.innerText);
+  pruefe(/triggered \d/.test(document.getElementById("inhalt").textContent), "ausgelöst fehlt"); ui.chartAl.fehler = "x"; zeichnen(); await warte(20);
+  for (const s of window.__fehlend) if (/[a-zäöü]{3}/i.test(s) && !/^(Marke|schon|Testwert|US-Wert|Bitcoin|BTC-EUR)$/.test(s)) f.push("Englisch fehlt: " + s.slice(0, 80)); window.__fehlend = null; S.einstellungen.sprache = "de";
+  for (const x of WAS_NEU["0.140"].concat(WAS_NEU_KURZ["0.140"])) pruefe(trKern(x, "en"), "Englisch Was-ist-neu: " + x.slice(0, 40));
+  if (altAb) window.Android.chartAlarme = altAb; else delete window.Android.chartAlarme; ui.chartAl = ui.watchReiter = null; localStorage.clear();
+  return f;
+}
 /** 0.137 (Wunsch 24.12.2026): offene Position aus dem Bild merken, Zustand offen/geschlossen, Stop oder Liquidation. Bilder 28c, 30a-d erfunden, Sollwerte Python (tests/soll in LOGBUCH). */
 async function neu0137Test() {
   const f = [], pruefe = (ok, t) => { if (!ok) f.push(t); }, nah = (a, b, e = 1e-6) => a != null && Math.abs(a - b) < e, q = (s) => document.querySelector(s);
@@ -3520,7 +3571,7 @@ async function boerseTest() {
     pruefe(alarmWert(`p:${did}:${ISIN}`)?.kennung === "ISIN:" + ISIN, "alarmWert-Kennung ISIN fehlt");
     const wi = wachterWerte().find((x) => x.isin === ISIN && !x.ticker);
     pruefe(wi && wi.oart === "STOCK" && wi.marken.length === 2 && wi.ton === 4, `ISIN-Alarm nicht im Hintergrund: ${JSON.stringify(wi)}`);
-    pruefe(wi && wi.marken.find((m) => m.id === "aT1")?.ton === 5 && wi.marken.find((m) => m.id === "aT2")?.ton == null, `Ton je Alarm: ${JSON.stringify(wi?.marken)}`);
+    pruefe(wi && wi.marken.find((m) => m.id === "aT1")?.ton === 5 && wi.marken.find((m) => m.id === "aT2")?.ton === 13 /* 0.139: Ziel = Take-Profit-Ton */, `Ton je Alarm: ${JSON.stringify(wi?.marken)}`);
     const html = alarmSeite();
     pruefe(html.includes(`data-alarm-ton="ISIN:${ISIN}"`), "Ton-Karte zeigt ISIN-Wert nicht");
     pruefe(!/ohne Ticker\/ISIN/.test(html), "ISIN-Alarm faelschlich als 'nur in der App' markiert");
@@ -4242,6 +4293,8 @@ async function seitePruefen(q) {
     } else if (q.get("modus") === "screenshot") {
       const f = await screenshotTest();
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
+    } else if (q.get("modus") === "neu0139") {
+      const f = await neu0139Test(); text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "neu0137") {
       const f = await neu0137Test(); text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "neu0136") {

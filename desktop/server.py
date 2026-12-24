@@ -344,6 +344,23 @@ def ca_abgleich() -> dict:
     return {"verbunden": True, "favoriten": sauber, "neueDienste": neu}
 
 
+def ca_alarme(d) -> dict:
+    """0.139: Alarme und Toene mit dem Chart Analyst abgleichen (lesen, mit d auch senden). Was gilt, entscheidet alarmgleich.js je Alarm; Schluessel und Adresse bleiben hier."""
+    e = einst()
+    adr, key = e.get("caAdresse", ""), e.get("caSchluessel", "")
+    if not (adr and key):
+        return {"verbunden": False}
+    if pin_aktiv() and haupt is None:
+        return {"gesperrt": True}
+    if d is not None and (not isinstance(d, dict) or set(d) - {"jetzt", "aendern", "toene"} or len(json.dumps(d)) > 300_000):
+        return {"error": "Anfrage ungültig"}
+    try:
+        a = ca_abruf("alarme?weg=1", adr, key, d, grenze=600_000, warte=12)
+    except ValueError as f:
+        return {"error": str(f)}
+    return {k: a.get(k) for k in ("rev", "alarme", "weg", "toene")} if isinstance(a, dict) else {"error": "Antwort ungültig"}
+
+
 def ca_abruf(was: str, adresse: str, schluessel: str, daten: dict | None = None, grenze: int = 200_000, warte: int = 6):
     if not lokale_adresse(adresse):
         raise ValueError("Adresse nur im eigenen Netz (z. B. http://IP-im-Heimnetz:8790)")
@@ -461,6 +478,8 @@ def handy_antwort(d: dict) -> dict:
             return {"error": "Speichern am Desktop fehlgeschlagen, nichts geändert"}
         einst_setzen(rev=e.get("rev", 0) + 1, handyZuletzt=int(time.time()))
         return {"rev": e.get("rev", 0) + 1}
+    if was == "alarme":                                    # 0.139: Handy und Chart Analyst, wir reichen nur weiter
+        return ca_alarme(d.get("daten"))
     if was in ("dokListe", "dokHolen", "dokGeben"):
         return handy_dokument(was, d)
     return {"error": "unbekannte Anfrage"}
@@ -1327,7 +1346,7 @@ class Anfrage(BaseHTTPRequestHandler):
         try:
             if pfad.startswith("/api/netz/"):
                 art = pfad[len("/api/netz/"):]
-                antwort = broker_abruf(str(a[0])) if art == "brokerAbruf" else daten_abruf(*map(str, a[:3])) if art == "datenAbruf" else ki_anfrage(*a) if art == "kiAnfrage" else ki_anfrage("openrouter", "", a[0]) if art == "ki" else netz_abruf(art, a)
+                antwort = broker_abruf(str(a[0])) if art == "brokerAbruf" else daten_abruf(*map(str, a[:3])) if art == "datenAbruf" else json.dumps(ca_alarme(json.loads(a[0]))) if art == "chartAlarme" else ki_anfrage(*a) if art == "kiAnfrage" else ki_anfrage("openrouter", "", a[0]) if art == "ki" else netz_abruf(art, a)
                 return self.senden(200, antwort.encode())
             if pfad.startswith("/api/"):
                 r = bruecke(name, a)

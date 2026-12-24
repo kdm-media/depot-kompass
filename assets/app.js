@@ -99,6 +99,7 @@ function designAnwenden() {
 function sichern() {
   if (ui.gesperrt) return;                 // gesperrt: nie den leeren Platzhalter speichern
   D.geaendert = new Date().toISOString();
+  if (typeof alarmeStempeln === "function") alarmeStempeln();   // 0.139: Zeitstempel je Alarm fuer den Abgleich
   const json = JSON.stringify(S);
   // Im Browser (nur Test) ist localStorage auf ~5 MB begrenzt - dann bleibt der Stand nur im Speicher.
   const ok = APP ? APP.sichern(json) : (() => { try { localStorage.setItem("dk-depot", json); } catch { /* zu gross */ } return true; })();

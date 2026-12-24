@@ -91,8 +91,10 @@ public class Wachter extends JobService {
         } catch (Exception ex) { Protokoll.fehler(this, "Wächter: nächste Prüfung planen", ex); }
     }
     static final String KANAL = "depotkompass-hinweise";
-    /** 0.80: eigene Alarm-Toene res/raw/ton_1..8 - je Ton ein eigener Kanal (unter Android haengt der Ton am Kanal). */
-    static final int TOENE = 8;
+    /** 0.80: eigene Alarm-Toene res/raw/ton_1..15 (0.139: ab 9 dieselben wie im Chart Analyst) - je Ton ein eigener Kanal (unter Android haengt der Ton am Kanal). */
+    static final int TOENE = 15;
+    /** 0.139: „kein Ton“ ausdruecklich gewaehlt - Benachrichtigung und Vibration bleiben. */
+    static final int TON_AUS = 99;
 
     /** 0.87 (Bugliste 12): Kurs fuer die Meldung - unter 1 € so viele Stellen, dass 4 gueltige Ziffern sichtbar sind (SHIB nicht 0,00 €). */
     /** 0.111: Dollar-Betrag wie kursText, mit $ */
@@ -363,7 +365,7 @@ public class Wachter extends JobService {
             b.addAction(c.getApplicationInfo().icon, klang.optString("ausText", "Alarm aus"), piAus);
         }
         nm.notify(nr, b.build());
-        if (klang != null) {
+        if (klang != null && ton != TON_AUS) {
             int t = tonGueltig(c, ton) ? ton : klang.optInt("standardTon", 0);
             abspielen(c, tonGueltig(c, t) ? t : 0, klang.optInt("lautstaerke", 80), true, schleife);
         }
@@ -648,7 +650,7 @@ public class Wachter extends JobService {
                                         melden("alarm", kanal, "🔔 " + name + (alarmName.isEmpty() ? "" : " – " + alarmName),
                                                 txt + " · " + t.optString("kursJetzt", "Kurs jetzt") + " " + jetztTxt, nr++,
                                                 mkTon(mk, ton), mkTonName(mk, ton, tonName, tonNamen),
-                                                aid.matches("[A-Za-z0-9_-]{1,40}") ? "alarm|" + aid : null);
+                                                aid.matches("[A-Za-z0-9_.-]{1,80}") ? "alarm|" + aid : null);
                                         stufeEinmal = false;
                                         gemeldet.edit().putInt(sk, n).apply();
                                     } else if (n == 0 && stAlt > 0 && ab > stl[0] + mk.optDouble("grob", 0)) {
@@ -674,7 +676,7 @@ public class Wachter extends JobService {
                                     melden("alarm", kanal, "🔔 " + name + (alarmName.isEmpty() ? "" : " – " + alarmName),
                                             mk.optString("text", art) + " · " + t.optString("kursJetzt", "Kurs jetzt") + " " + jetztTxt, nr++,
                                             mkTon(mk, ton), mkTonName(mk, ton, tonName, tonNamen),
-                                            aid.matches("[A-Za-z0-9_-]{1,40}") ? "alarm|" + aid : null);   // 0.102: Antippen -> Chart des Werts
+                                            aid.matches("[A-Za-z0-9_.-]{1,80}") ? "alarm|" + aid : null);   // 0.102: Antippen -> Chart des Werts
                                     gemeldet.edit().putBoolean(mschl, true).apply();
                                 } else if (!erreicht && gemeldet.getBoolean(mschl, false)) {
                                     gemeldet.edit().remove(mschl).apply();   // wieder scharf, sobald der Kurs Marke/Zone verlassen hat
@@ -797,7 +799,7 @@ public class Wachter extends JobService {
     }
 
     /** 0.91: eigener Ton je Alarm (1..TOENE) vor dem Ton des Werts. */
-    static int mkTon(JSONObject mk, int ton) { int x = mk.optInt("ton", 0); return (x >= 1 && x <= TOENE) || (x >= EIGEN_VON && x <= EIGEN_BIS) ? x : ton; }
+    static int mkTon(JSONObject mk, int ton) { int x = mk.optInt("ton", 0); return (x >= 1 && x <= TOENE) || x == TON_AUS || (x >= EIGEN_VON && x <= EIGEN_BIS) ? x : ton; }
     static String mkTonName(JSONObject mk, int ton, String tonName, JSONArray namen) {
         int x = mkTon(mk, ton);
         if (x == ton) return tonName;

@@ -780,7 +780,7 @@ public class MainActivity extends Activity {
             abrufen(u, id);
         }
 
-        /** 0.80: eigenen Alarm-Ton vorhoeren (res/raw/ton_1..8). */
+        /** 0.80: eigenen Alarm-Ton vorhoeren (res/raw/ton_1..15). */
         @JavascriptInterface
         public void tonVorhoeren(final int ton) {
             if (ton < 1 || ton > Wachter.TOENE) return;
