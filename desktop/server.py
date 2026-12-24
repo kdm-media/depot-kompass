@@ -394,6 +394,48 @@ def abgleich_sichern(grund: str) -> bool:
     return True
 
 
+DOK_ID = re.compile(r"[a-z0-9]{8,40}")        # 0.136: dieselbe Regel wie Ablage.gueltig in der Handy-App
+
+
+def dok_datei(oid) -> Path | None:
+    return DATEN / "originale" / f"{oid}.bin" if isinstance(oid, str) and DOK_ID.fullmatch(oid) else None
+
+
+def dok_liste() -> list:
+    try:
+        return [x for x in json.loads(datei_lesen("depot.bin") or b"{}").get("dokumente") or [] if isinstance(x, dict)]
+    except (ValueError, AttributeError):
+        return []
+
+
+def handy_dokument(was: str, d: dict) -> dict:
+    """0.136: nur Dateien, die in der Dokumentenliste stehen - Import-Originale gibt es hier nicht heraus."""
+    liste = dok_liste()
+    lebend = {x.get("id") for x in liste if not x.get("tot")}
+    if was == "dokListe":
+        for x in liste:
+            f = dok_datei(x.get("id"))
+            if x.get("tot") and f:
+                f.unlink(missing_ok=True)
+        return {"da": [i for i in lebend if (f := dok_datei(i)) and f.is_file()]}
+    oid = d.get("id")
+    f = dok_datei(oid)
+    if not f or oid not in lebend:
+        return {"error": "Dokument unbekannt"}
+    if was == "dokHolen":
+        roh = datei_lesen(f"originale/{oid}.bin")
+        return {"b64": b64(roh)} if roh else {"error": "Dokument fehlt am Desktop"}
+    try:
+        roh = base64.b64decode(d.get("b64") or "", validate=True)
+    except (ValueError, TypeError):
+        roh = b""
+    if not 0 < len(roh) <= 16_000_000:
+        return {"error": "Dokument leer oder zu groß"}
+    if not f.exists() and not datei_schreiben(f"originale/{oid}.bin", roh):
+        return {"error": "Speichern am Desktop fehlgeschlagen"}
+    return {"ok": True}
+
+
 def handy_antwort(d: dict) -> dict:
     was = d.get("was")
     if pin_aktiv() and haupt is None:
@@ -419,6 +461,8 @@ def handy_antwort(d: dict) -> dict:
             return {"error": "Speichern am Desktop fehlgeschlagen, nichts geändert"}
         einst_setzen(rev=e.get("rev", 0) + 1, handyZuletzt=int(time.time()))
         return {"rev": e.get("rev", 0) + 1}
+    if was in ("dokListe", "dokHolen", "dokGeben"):
+        return handy_dokument(was, d)
     return {"error": "unbekannte Anfrage"}
 
 
@@ -769,6 +813,13 @@ def broker_abruf(broker: str) -> str:
                 return senden(b + pfad, {"api-key": key, "nonce": nonce, "timestamp": zeit, "Content-Type": "application/json",
                                          "sign": bitunix_sign(nonce, zeit, key, parameter, secret)})
             t = {"konto": bx("account?marginCoin=USDT", "marginCoinUSDT"), "positionen": bx("position/get_pending_positions", "")}
+            for s in range(10):   # 0.136: geschlossene Positionen, 100 je Seite, hoechstens 1.000
+                h = t[f"historie{s}"] = bx(f"position/get_history_positions?limit=100&skip={s * 100}", f"limit100skip{s * 100}")
+                try:
+                    if len(json.loads(h["roh"])["data"]["positionList"]) < 100:
+                        break
+                except (ValueError, KeyError, TypeError):
+                    break
     except Exception as e:
         return fehler(re.sub(r"[^\w .:-]", "", type(e).__name__))
     return json.dumps({"broker": broker, "teile": t})
@@ -1087,6 +1138,14 @@ def bruecke(name: str, a: list):
             return ""
         roh = datei_lesen(f"originale/{oid}.bin")
         return b64(roh) if roh else ""
+    if name == "originalDa":
+        try:
+            return json.dumps([i for i in json.loads(a[0]) if (f := dok_datei(i)) and f.is_file()])
+        except (ValueError, TypeError):
+            return "[]"
+    if name == "originalSetzen":
+        roh = unb64(a[1])
+        return bool(roh and dok_datei(a[0]) and datei_schreiben(f"originale/{a[0]}.bin", roh))
     if name == "originalLoeschen":
         oid = str(a[0])
         if re.fullmatch(r"[A-Za-z0-9]{4,40}", oid):

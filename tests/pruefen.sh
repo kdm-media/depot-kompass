@@ -11,7 +11,7 @@ python3 -I sollwerte_099.py > /dev/null || { echo "Sollwerte 0.99 fehlgeschlagen
 python3 -I sollwerte_0100.py > /dev/null || { echo "Sollwerte 0.100 fehlgeschlagen"; exit 1; }
 python3 -I sollwerte_gegenpruefung.py || { echo "Sollwerte-Gegenprüfung fehlgeschlagen"; exit 1; }
 # Testseite aus der echten index.html bauen (gleiche Skripte, plus testlauf.js)
-sed -e 's#href="style.css"#href="../assets/style.css"#' -e 's#src="logo.svg"#src="../assets/logo.svg"#' -e 's#<script src="sprache.js"></script>#<script src="../assets/sprache.js"></script>#' -e 's#<script src="sprache_en.js"></script>#<script src="../assets/sprache_en.js"></script>#' -e 's#<script src="pdflesen.js"></script>#<script src="../assets/pdflesen.js"></script>#' -e 's#<script src="texterkennung.js"></script>#<script src="../assets/texterkennung.js"></script>#' -e 's#<script src="nachkauf.js"></script>#<script src="../assets/nachkauf.js"></script>#' -e 's#<script src="broker.js"></script>#<script src="../assets/broker.js"></script>#' -e 's#<script src="dienste.js"></script>#<script src="../assets/dienste.js"></script>#' -e 's#<script src="extras.js"></script>#<script src="attrappe.js"></script><script src="../assets/extras.js"></script>#' \
+sed -e 's#href="style.css"#href="../assets/style.css"#' -e 's#src="logo.svg"#src="../assets/logo.svg"#' -e 's#<script src="sprache.js"></script>#<script src="../assets/sprache.js"></script>#' -e 's#<script src="sprache_en.js"></script>#<script src="../assets/sprache_en.js"></script>#' -e 's#<script src="pdflesen.js"></script>#<script src="../assets/pdflesen.js"></script>#' -e 's#<script src="texterkennung.js"></script>#<script src="../assets/texterkennung.js"></script>#' -e 's#<script src="nachkauf.js"></script>#<script src="../assets/nachkauf.js"></script>#' -e 's#<script src="broker.js"></script>#<script src="../assets/broker.js"></script>#' -e 's#<script src="dokumente.js"></script>#<script src="../assets/dokumente.js"></script>#' -e 's#<script src="dienste.js"></script>#<script src="../assets/dienste.js"></script>#' -e 's#<script src="extras.js"></script>#<script src="attrappe.js"></script><script src="../assets/extras.js"></script>#' \
     -e 's#<script src="app.js"></script>#<script src="../assets/app.js"></script><script src="testlauf.js"></script>#' ../assets/index.html > testseite.html
 PORT=$((20000 + RANDOM % 20000))
 python3 -m http.server "$PORT" --bind 127.0.0.1 --directory .. > /dev/null 2>&1 &
@@ -53,6 +53,8 @@ R=$(python3 cdp_lauf.py "http://127.0.0.1:$PORT/tests/testseite.html?modus=scree
 echo "Screenshot-Import (Texterkennung, Export ersetzt Screenshots): ${R:-keine Antwort}"; [[ "$R" == "TEST OK" ]] || FEHLER=1
 R=$(titel "http://127.0.0.1:$PORT/tests/testseite.html?modus=neu090" 60000)
 echo "0.90 (Aktiensplit, Sparplan, Chartmarken, Fehler-Hinweis, Ad-hoc DE+EN): ${R:-keine Antwort}"; [[ "$R" == "TEST OK" ]] || FEHLER=1
+R=$(python3 cdp_lauf.py "http://127.0.0.1:$PORT/tests/testseite.html?modus=neu0136&attrappe=1" --zeit 120 | head -1)
+echo "0.136 (Futures-Konto: Import in einem Schritt, Verlauf, Einzahlung, Direktabruf): ${R:-keine Antwort}"; [[ "$R" == "TEST OK" ]] || FEHLER=1
 R=$(python3 cdp_lauf.py "http://127.0.0.1:$PORT/tests/testseite.html?modus=neu0134&attrappe=1" --zeit 120 | head -1)
 echo "0.135 (Handy und Desktop abgleichen, Krypto-ETP, Sperrzeit): ${R:-keine Antwort}"; [[ "$R" == "TEST OK" ]] || FEHLER=1
 R=$(python3 cdp_lauf.py "http://127.0.0.1:$PORT/tests/testseite.html?modus=neu0133&attrappe=1" --zeit 300 | head -1)

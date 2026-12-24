@@ -26,7 +26,7 @@ if (new URLSearchParams(location.search).get("attrappe")) {
     termine: (t, id) => { window.__aufrufe.push("termine:" + t); const e = window.__earnings;
       antwort(id, e ? { quoteSummary: { result: [{ calendarEvents: { earnings: { earningsDate: [{ raw: 4074000000 }] } }, earningsHistory: { history: e.quartale }, earnings: { financialsChart: { quarterly: [] } }, summaryDetail: {}, ...(e.mehr || {}) }] } } : null); },
     originalAblegen: (b64) => { const id = "o" + (++window.__ablageNr) + "abcdef12"; window.__ablage[id] = b64; return id; },
-    originalLesen: (id) => window.__ablage[id] || "", originalLoeschen: (id) => { delete window.__ablage[id]; },
+    originalLesen: (id) => window.__ablage[id] || "", originalLoeschen: (id) => { delete window.__ablage[id]; }, originalDa: (l) => JSON.stringify(JSON.parse(l).filter((i) => window.__ablage[i])), originalSetzen: (id, b) => { window.__ablage[id] = b; return true; },   // 0.136
     schluessel: () => "", zipExport: (index, name, liesmich) => { window.__zip = { index: JSON.parse(index), name, liesmich }; return "ok"; },
     zipLesen: (b64, pw) => pw !== "richtig" ? JSON.stringify({ fehler: "passwort" }) : JSON.stringify({ daten: window.__zipDaten, index: "[]", originale: 2 }),
     onvistaSuche: (b, id) => { window.__aufrufe.push("onvistaSuche:" + b); const S2 = window.__suche;

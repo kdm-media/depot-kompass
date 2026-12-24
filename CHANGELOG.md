@@ -2,6 +2,18 @@
 
 Alle Versionen sind **Alpha** (Testphase). Neueste oben.
 
+## 0.136 – 24.12.2026 – Futures-Konto, Dokumente, Bilder in Notizen
+- 📐 Knock-out bei Index-Produkten richtig: Bei Namen wie „Long 24.047,7378 Pt.“ nahm die App die 100 aus „Nasdaq 100“ als Schwelle und zeigte Hebel 1,00×. Jetzt stimmen Knock-out, Hebel und Break-even wieder.
+- 🧪 Übungs-Trades aus dem Chart Analyst: Den CSV-Export aus dem Übungskonto kannst du importieren. Er bekommt ein eigenes Depot mit Verlauf, Gebühren und Trefferquote und zählt nicht zum Vermögen.
+- 📓 Trading-Tagebuch: Bei Futures und bei jedem verbundenen Broker siehst du Trefferquote, Trades je Tag und zu jedem Trade Einstieg, Ausstieg und Uhrzeit. Die Trefferquote im Kalender zählt jetzt Trades statt Tage.
+- 📥 Bitunix-Import in einem Schritt: Ein Knopf rechnet in Euro um und übernimmt die Trades. Vorher stand dort „0 übernehmen“, wenn man das Umrechnen übersehen hat, und das Depot blieb leer.
+- 📈 Futures-Depot mit Verlauf: Die Übersicht zeigt jetzt eine Kurve nach jedem geschlossenen Trade, den größten Rückgang (Drawdown), Ø Gewinn und Ø Verlust, das Verhältnis von Gewinnen zu Verlusten und die längste Verlustserie.
+- 💶 Einzahlung nachtragen: Trag einmal ein, wie viel du eingezahlt hast – in Euro, USDT oder USDC. Dann siehst du auch Kontostand und Prozent.
+- 🔄 Direkt von Bitunix holen (nur lesen): Mit einem Lese-Schlüssel holt die App auf Knopfdruck offene Positionen und neue geschlossene Trades. Schon Gebuchtes zählt nicht doppelt, auch wenn es aus einer Datei kam.
+- 📅 Tageswerte im Kalender: Ein reines Futures-Depot öffnet den Kalender gleich mit Gewinn und Verlust je Tag.
+- 📁 Dokumente: Unter Mehr legst du Steuerbescheinigungen, Kontoauszüge und Verträge ab, geordnet nach Jahr und Art. Alles bleibt auf deinen Geräten, Handy und Desktop gleichen sich im eigenen WLAN ab. Gelöschtes liegt 30 Tage im Papierkorb.
+- 📝 Bilder in die Notizen: Nach „Als Bild teilen“ speicherst du das Bild mit einem Tipp auch als Notiz. Am Desktop fügst du Bilder mit Strg+V ein.
+
 ## 0.135 – 24.12.2026 – Handy und Desktop verbinden
 - 🔗 Handy und Desktop verbinden: Unter Mehr → „Mit Desktop verbinden“ haben Handy und Desktop-App dieselben Depots, Buchungen, Alarme, Notizen und dieselbe Watchlist. Das geht nur im eigenen WLAN, verschlüsselt und ohne Konto. Hast du auf beiden Geräten etwas geändert, fragt die App, welcher Stand gilt. Der andere wird vorher aufgehoben.
 - 💾 Eine Sicherung für App und Chart: Ist die Desktop-App mit dem Chart Analyst verbunden, enthält ihre Sicherung auch Zeichnungen, Indikatoren und Übungskonten aus dem Chart.

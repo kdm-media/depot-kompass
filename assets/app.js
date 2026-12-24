@@ -379,13 +379,15 @@ function kalenderEintraege(depotIds) {
 }
 
 function kalenderSeite() {
+  // 0.136: reines Futures-Depot -> gleich die Tageswerte zeigen, bis selbst umgeschaltet wird
+  const gv = ui.kalArt ? ui.kalArt === "gv" : !ui.earnings && D.buchungen.some((b) => b.ohneBezug) && !D.buchungen.some((b) => !b.ohneBezug && !KONTO_TYPEN.has(b.typ));
   const reiter = `<div class="reiter" style="margin:12px 0 0">
-    <button data-kalart="termine" class="${ui.kalArt !== "gv" ? "aktiv" : ""}">Kalender</button>
-    <button data-kalart="gv" class="${ui.kalArt === "gv" ? "aktiv" : ""}">Gewinn/Verlust je Tag</button></div>`;
+    <button data-kalart="termine" class="${gv ? "" : "aktiv"}">Kalender</button>
+    <button data-kalart="gv" class="${gv ? "aktiv" : ""}">Gewinn/Verlust je Tag</button></div>`;
   const wahl = sichtDepots().length > 1 ? `<span class="reiter" style="margin:0">
         <button data-kal="eins" class="${ui.kalenderAlle ? "" : "aktiv"}">${esc(D.name)}</button>
         <button data-kal="alle" class="${ui.kalenderAlle ? "aktiv" : ""}">${ui.person ? "Alle " + esc(ui.person) : "Alle Depots"}</button></span>` : "";
-  if (ui.kalArt === "gv") return `${sichtLeiste()}${reiter}<h2>Gewinn/Verlust je Tag${wahl}</h2>${gvKalender()}`;
+  if (gv) return `${sichtLeiste()}${reiter}<h2>Gewinn/Verlust je Tag${wahl}</h2>${gvKalender()}`;
   return `${sichtLeiste()}${reiter}<h2>Kalender${wahl}</h2>${ui.earnings ? earningsKarte() : ""}${monatsKalender()}`;
 }
 
@@ -679,7 +681,7 @@ function gvJeTag(depotIds) {
           if (b.typ === "verkauf" && b.datum) {
             const t = tage[b.datum] ??= { gv: 0, trades: 0, liste: [], ein: 0 };
             const gv = menge * (+b.kurs || 0) - geb - steu - abgang;
-            t.gv += gv; t.trades++; t.ein += abgang;   // 0.103: Einstand der verkauften Stuecke = Bezug fuer %
+            t.gv += gv; t.trades++; t.ein += b.ohneBezug ? 0 : abgang;   // 0.136: Hebelwert ist kein Einsatz; 0.103: Einstand der verkauften Stuecke = Bezug fuer %
             // 0.92: welcher Verkauf den Tag ausmacht (Tag antippen) - offene Kaeufe zaehlen nie
             t.liste.push({ name: (D.instrumente[b.instrument] || {}).name || b.name || b.instrument, stueck: menge, kurs: +b.kurs || 0,
                            einstand: abgang, kosten: geb + steu, gebuehren: geb + steu + p.geb * anteil, gv, depot: D.name, did: id, inst: b.instrument, nr: b.nr });   // 0.98: Bezug fuer den Trade-Chart
@@ -696,7 +698,7 @@ function gvJeTag(depotIds) {
 /** 0.126 (Meldung 16.12.): Am selben Tag gekauft? Dann klar sagen, dass dieser Kauf nicht im Tagesergebnis steckt. */
 function gvKaeufeAm(depotIds, tag) {
   const namen = new Set();
-  for (const id of depotIds) for (const b of S.depots[id]?.buchungen || []) if (b.typ === "kauf" && b.datum === tag) { const i = S.depots[id].instrumente[b.instrument]; namen.add((i && posName(i, b.instrument)) || b.name || b.instrument); }
+  for (const id of depotIds) for (const b of S.depots[id]?.buchungen || []) if (b.typ === "kauf" && !b.ohneBezug && b.datum === tag) { const i = S.depots[id].instrumente[b.instrument]; namen.add((i && posName(i, b.instrument)) || b.name || b.instrument); }
   return [...namen];
 }
 function gvKalender() {
@@ -716,7 +718,9 @@ function gvKalender() {
   // 0.92: Trefferquote ueber den ganzen Verlauf, nicht nur den Monat
   const alleTage = Object.values(tage), gPlus = alleTage.filter((x) => x.gv > 0).length, gMinus = alleTage.filter((x) => x.gv < 0).length;
   const gSumme = alleTage.reduce((s, x) => s + x.gv, 0), gEin = alleTage.reduce((s, x) => s + x.ein, 0), gTrades = alleTage.reduce((s, x) => s + x.trades, 0);
+  const buch = tagebuchTage(alle ? sichtDepots() : [S.aktiv]), tbAlle = Object.values(buch).flat(), tb = Object.entries(buch).filter(([d]) => d.startsWith(m)).flatMap(([, l]) => l);   // 0.136: Trefferquote zaehlt Trades, nicht Tage
   const gewaehlt = ui.gvTag && ui.gvTag.startsWith(m) && tage[ui.gvTag] ? ui.gvTag : null;
+  const gewHebel = (buch[gewaehlt] || []).filter((x) => x.hebel);
   const gvGekauft = gewaehlt ? gvKaeufeAm(alle ? sichtDepots() : [S.aktiv], gewaehlt) : [];
   const zellen = [];
   for (let k = 0; k < versatz; k++) zellen.push(`<div class="gvtag leer"></div>`);
@@ -740,10 +744,11 @@ function gvKalender() {
         <div><small>Verlusttage</small><b class="minus-t">${minus.length}</b></div>
         <div><small>Bester Tag</small><b class="plus-t">${bester && bester[1].gv > 0 ? kurzDatum(bester[0]) + " " + eurVz(bester[1].gv) : "–"}</b>${bester && bester[1].gv > 0 ? pzK(pctVon(bester[1].gv, bester[1].ein)) : ""}</div>
         <div><small>Schlechtester</small><b class="minus-t">${schlechtester && schlechtester[1].gv < 0 ? kurzDatum(schlechtester[0]) + " " + eurVz(schlechtester[1].gv) : "–"}</b>${schlechtester && schlechtester[1].gv < 0 ? pzK(pctVon(schlechtester[1].gv, schlechtester[1].ein)) : ""}</div>
-        <div><small>Trefferquote</small><b>${imMonat.length ? ant(plus.length / imMonat.length * 100) : "–"}</b></div>
+        <div><small>Trefferquote Trades</small><b>${tb.length ? ant(treffer(tb) / tb.length * 100) : "–"}</b>${tb.length ? `<small>${treffer(tb)} von ${tb.length}</small>` : ""}</div>
+        <div><small>Trefferquote Tage</small><b>${imMonat.length ? ant(plus.length / imMonat.length * 100) : "–"}</b></div>
       </div>
-      ${gewaehlt ? `<div class="gvdetail"><b>${datum(gewaehlt)}</b> – Verkäufe an diesem Tag:
-        <table class="tabelle">${tage[gewaehlt].liste.map((v) => `<tr><td>${esc(v.name)}${alle ? ` <small>${esc(v.depot || "")}</small>` : ""}<br><small>${ui.verdeckt ? "•••" : `${fZahl.format(v.stueck)} Stk. × ${fZahl.format(v.kurs)} € · Einstand ${eur(v.einstand)} · Kosten ${eur(v.kosten)}`}</small>${ui.verdeckt || !(v.gebuehren > 0) ? "" : `<br><small>Nur Kurs: ${eurVz(v.gv + v.gebuehren)} · Gebühren und Steuern (Kauf + Verkauf): ${eurVz(-v.gebuehren)}</small>`}</td>
+      ${gewaehlt ? `<div class="gvdetail"><b>${datum(gewaehlt)}</b> – ${gewHebel.length ? `<span>Trades an diesem Tag:</span> <b>${buch[gewaehlt].length}</b> · <span>${treffer(buch[gewaehlt])} von ${buch[gewaehlt].length}</span> <span>Treffer</span><div class="liste">${gewHebel.map((x) => tagebuchZeile(x, gewaehlt)).join("")}</div>` : "Verkäufe an diesem Tag:"}
+        <table class="tabelle">${tage[gewaehlt].liste.filter((v) => !gewHebel.some((x) => x.did === v.did && x.nr === v.nr)).map((v) => `<tr><td>${esc(v.name)}${alle ? ` <small>${esc(v.depot || "")}</small>` : ""}<br><small>${ui.verdeckt ? "•••" : `${fZahl.format(v.stueck)} Stk. × ${fZahl.format(v.kurs)} € · Einstand ${eur(v.einstand)} · Kosten ${eur(v.kosten)}`}</small>${ui.verdeckt || !(v.gebuehren > 0) ? "" : `<br><small>Nur Kurs: ${eurVz(v.gv + v.gebuehren)} · Gebühren und Steuern (Kauf + Verkauf): ${eurVz(-v.gebuehren)}</small>`}</td>
           <td class="${vz(v.gv)}-t">${eurVz(v.gv)}<br><small>${pctVon(v.gv, v.einstand)}</small><br><button class="knopf klein" type="button" data-gvchart="${esc(v.did + "|" + v.inst + "|" + v.nr)}" aria-label="Trade als Chart">📈 Chart</button></td></tr>`).join("")}</table>${gvGekauft.length ? `
         <p class="klein">🛒 <span>Am selben Tag gekauft:</span> <span data-kein-tr>${gvGekauft.map(esc).join(", ")}</span>. <span>Ein Kauf zählt hier nicht mit – erst sein Verkauf.</span></p>` : ""}</div>
         ${typeof gvTradeKarte === "function" ? gvTradeKarte(gewaehlt, tage[gewaehlt].liste) : ""}` : ""}
@@ -752,7 +757,7 @@ function gvKalender() {
         <div><small>Gewinntage ges.</small><b class="plus-t">${gPlus}</b></div>
         <div><small>Verlusttage ges.</small><b class="minus-t">${gMinus}</b></div>
         <div><small>Verkäufe ges.</small><b>${gTrades}</b></div>
-        <div><small>Trefferquote ges.</small><b>${alleTage.length ? ant(gPlus / alleTage.length * 100) : "–"}</b></div>
+        <div><small>Trefferquote ges.</small><b>${tbAlle.length ? ant(treffer(tbAlle) / tbAlle.length * 100) : "–"}</b>${tbAlle.length ? `<small>${treffer(tbAlle)} von ${tbAlle.length}</small>` : ""}</div>
       </div>
       <p class="klein">Gewinn/Verlust aus Verkäufen, nach Gebühren und Steuern. „T.“ = Verkäufe. Offene Käufe (z. B. ein laufendes Zertifikat) zählen erst, wenn sie verkauft sind. Tag antippen zeigt, welcher Verkauf ihn ausmacht – „📈 Chart“ zeigt den ganzen Trade mit Ein- und Ausstieg. „ges.“ = ganzer Verlauf.</p>
     </section>`;
@@ -1655,6 +1660,7 @@ function gesamtUebersicht() {
     <section class="karte liste">${bald.map((x) => `<div class="zeile" style="grid-template-columns:auto minmax(0,1fr) auto">
       <span class="mono">${KAL_SYMBOL[x.art] || "📌"}</span><span style="min-width:0"><span class="titel">${esc(x.titel)}</span><span class="unter">${esc(x.art)}${x.depot ? " · " + esc(x.depot) : ""}</span></span>
       <span class="rechts"><b>${kurzDatum(x.datum)}</b></span></div>`).join("")}</section>` : ""}
+    ${tagebuchKarte(g.ids.filter((id) => S.depots[id] && tagebuchHier(S.depots[id])))}
     ${hebelKarte(g.ids)}
     <h2>Kennzahlen je Depot</h2>
     ${verlaufChart(verlauf, true)}
@@ -1716,12 +1722,66 @@ function plusMenue() {
 }
 
 /** 0.133 (Wunsch 23.12.2026): geschlossene Hebel-Trades eines Depots als Paare (Kauf + Verkauf gleicher Kennung). Gebuehr enthaelt Funding. */
+/** 0.136 (Wunsch 24.12.2026): Einstieg und Ausstieg wie beim Broker. In der Notiz stehen die echten Kurse; ohne sie die gebuchten in Euro (Short dort gespiegelt). */
+function hebelEinAus(k, v, short) {
+  const a = /geöffnet (\d\d)\.(\d\d)\.(\d{4}) (\d\d:\d\d).*?Einstieg ([\d.,]+) (\w+)/.exec(k.notiz || ""), z = /geschlossen (\d\d:\d\d).*?Ausstieg ([\d.,]+) (\w+)/.exec(v.notiz || "");
+  const p = (x) => fKurs8.format(x) + " €", mitUhr = (t) => /T(?!00:00:00)/.test(t || "") ? new Date(t).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) : "";
+  return { ein: a ? a[5] + " " + a[6] : p(+k.kurs || 0), aus: z ? z[2] + " " + z[3] : p(short ? 2 * (+k.kurs || 0) - (+v.kurs || 0) : +v.kurs || 0),
+           aufTag: a ? `${a[3]}-${a[2]}-${a[1]}` : k.datum, aufUhr: a ? a[4] : mitUhr(k.zeit), zuUhr: z ? z[1] : mitUhr(v.zeit) };
+}
+const fKurs8 = { format: (x) => new Intl.NumberFormat(LOC_DATUM(), { maximumSignificantDigits: 8 }).format(x) };
+/** Alle abgeschlossenen Trades je Tag: Hebel-Trades und Verkaeufe. Ergebnis immer nach Gebuehren und Steuern, in Euro. */
+function tagebuchTage(ids = [S.aktiv]) {
+  const tage = {}, dazu = (tag, x) => (tage[tag] ??= []).push(x);
+  for (const id of ids) {
+    const d = S.depots[id]; if (!d) continue;
+    for (const x of hebelTrades(d)) dazu(x.datum, { ...x, did: id, hebel: true });
+    const ohne = new Set(d.buchungen.filter((b) => b.ohneBezug).map((b) => b.nr));
+    const jeNr = new Map(); for (const b of d.buchungen) if (!jeNr.has(b.nr)) jeNr.set(b.nr, b);
+    for (const [tag, t] of Object.entries(gvJeTag([id]))) for (const v of t.liste) {
+      if (ohne.has(v.nr) || !(v.stueck > 0)) continue;
+      const b = jeNr.get(v.nr) || {};   // Texte und Kauftag erst rechnen, wenn die Zeile gezeigt wird – sonst dauern 20.000 Buchungen mehrere Sekunden
+      dazu(tag, { name: posName(d.instrumente[v.inst] || {}, v.inst) || v.name, netto: v.gv, datum: tag, zeit: b.zeit || "", get ein() { return fKurs8.format(rund(v.einstand / v.stueck, 4)) + " €"; }, get aus() { return fKurs8.format(v.kurs) + " €"; }, get aufTag() { return (typeof gvRunde === "function" ? gvRunde(d, v.inst, v.nr) : []).find((y) => y.typ === "kauf" || y.typ === "einbuchung")?.datum || ""; }, aufUhr: "", zuUhr: "", did: id, inst: v.inst, nr: v.nr });
+    }
+  }
+  for (const l of Object.values(tage)) l.sort((a, b) => (b.zuUhr || b.zeit || "").localeCompare(a.zuUhr || a.zeit || "") || b.nr - a.nr);
+  return tage;
+}
+document.addEventListener("toggle", (ev) => { const x = ev.target.dataset?.tbtag; if (x) (ui.tagebuchAuf ||= new Set())[ev.target.open ? "add" : "delete"](x); }, true);
+const treffer = (l) => l.filter((x) => x.netto > 0).length;
+/** Eine Zeile: Wert, Einstieg → Ausstieg, Uhrzeiten, Ergebnis. */
+function tagebuchZeile(x, tag) {
+  const zu = verstecktAuch("kurse"), am = x.aufTag && x.aufTag !== tag ? kurzDatum(x.aufTag) + " " : "";
+  return `<div class="zeile" style="grid-template-columns:auto minmax(0,1fr) auto"><span class="mono">${x.netto > 0 ? "✅" : "❌"}</span><span style="min-width:0"><span class="titel" data-kein-tr>${esc(x.name)}</span>
+    <span class="unter"><span>Einstieg</span> <span data-kein-tr>${zu ? "•••" : esc(x.ein)}</span> → <span>Ausstieg</span> <span data-kein-tr>${zu ? "•••" : esc(x.aus)}</span></span>
+    ${x.aufUhr || x.zuUhr || am ? `<span class="unter" data-kein-tr>🕒 ${esc(am + (x.aufUhr || ""))}${x.aufUhr || am ? " → " : ""}${esc(x.zuUhr || kurzDatum(tag))}</span>` : ""}</span>
+    <span class="rechts"><b class="${vz(x.netto)}-t">${eurVz(x.netto)}</b></span></div>`;
+}
+/** Kleines Fenster: Trefferquote, Trades je Tag, letzte Handelstage zum Aufklappen. Erscheint bei Futures und bei jedem verbundenen Broker. */
+function tagebuchKarte(ids = [S.aktiv]) {
+  const tage = tagebuchTage(ids), l = Object.values(tage).flat(); if (!l.length) return "";
+  const t = Object.keys(tage).sort().reverse(), n = ui.tagebuchAlle ? t.length : 7, h = tage[heute()] || [], sum = (a) => a.reduce((s, x) => s + x.netto, 0), monat = t.filter((x) => x.slice(0, 7) === heute().slice(0, 7)).flatMap((x) => tage[x]);
+  const feld = (name, a) => `<div><small>${name}</small><b>${a.length ? ant(treffer(a) / a.length * 100) : "–"}</b><small>${a.length ? `${treffer(a)} von ${a.length}` : "kein Trade"}</small></div>`;
+  return `<h2>Trading-Tagebuch <span>${anzahl(l.length, "Trade", "Trades")}</span></h2>
+    <section class="karte" id="tagebuch"><div class="kennzahlen" style="margin-top:0">
+      ${feld("Treffer heute", h)}${feld("Treffer dieser Monat", monat)}${feld("Treffer gesamt", l)}
+      <div><small>Ergebnis heute</small><b class="${vz(sum(h))}-t">${eurVz(sum(h))}</b></div>
+      <div><small>Ø Trades je Handelstag</small><b data-kein-tr>${fZahl.format(rund(l.length / t.length, 1))}</b></div>
+      <div><small>Handelstage</small><b>${t.length}</b></div></div>
+      ${t.slice(0, n).map((x) => `<details class="tbtag" data-tbtag="${x}"${ui.tagebuchAuf?.has(x) ? " open" : ""}><summary><b data-kein-tr>${datum(x)}</b><span><span>${anzahl(tage[x].length, "Trade", "Trades")}</span> · <span>${treffer(tage[x])} von ${tage[x].length}</span> <span>Treffer</span></span><b class="${vz(sum(tage[x]))}-t">${eurVz(sum(tage[x]))}</b></summary>
+        <div class="liste">${tage[x].map((y) => tagebuchZeile(y, x)).join("")}</div></details>`).join("")}
+      ${t.length > n ? `<button class="knopf klein" type="button" data-tagebuch-alle="1">Alle ${t.length} Handelstage zeigen</button>` : ""}
+      <button class="knopf" type="button" data-bx-tage="1" style="width:100%;margin-top:8px">📅 Im Kalender ansehen</button>
+      <p class="klein" style="margin-bottom:0">Ein Treffer ist ein Trade mit Gewinn nach Gebühren. Offene Positionen zählen erst nach dem Schließen.</p></section>`;
+}
+/** Depot, das zu einem verbundenen Broker gehoert (oder Hebel-Trades hat): nur dort erscheint das Tagebuch von selbst. */
+const tagebuchHier = (d = D) => d.buchungen.some((b) => b.ohneBezug) || Object.keys(BROKER).some((b) => brokerEnde(b) && BROKER[b].konto?.test(d.name || ""));
 function hebelTrades(d = D) {
   const paar = {};
   for (const b of d.buchungen) if (b.ohneBezug && (b.typ === "kauf" || b.typ === "verkauf")) (paar[String(b.ref || b.nr).replace(/:[kv]$/, "")] ??= {})[b.typ] = b;
   return Object.values(paar).filter((p) => p.kauf && p.verkauf).map(({ kauf: k, verkauf: v }) => {
     const brutto = (+v.stueck || 0) * ((+v.kurs || 0) - (+k.kurs || 0)), gebuehr = (+k.gebuehr || 0) + (+v.gebuehr || 0), i = d.instrumente[v.instrument] || {};
-    return { name: i.name || v.instrument, short: i.richtung === "short", datum: v.datum, zeit: v.zeit || "", brutto, gebuehr, netto: brutto - gebuehr, wert: (+k.stueck || 0) * (+k.kurs || 0), notiz: v.notiz || "" };
+    return { name: i.name || v.instrument, short: i.richtung === "short", datum: v.datum, zeit: v.zeit || "", brutto, gebuehr, netto: brutto - gebuehr, wert: (+k.stueck || 0) * (+k.kurs || 0), notiz: v.notiz || "", ...hebelEinAus(k, v, i.richtung === "short"), nr: v.nr, inst: v.instrument };
   }).sort((a, b) => (b.zeit || b.datum).localeCompare(a.zeit || a.datum));
 }
 function hebelKarte(ids = [S.aktiv]) {
@@ -1759,7 +1819,8 @@ function uebersicht() {
   const neu = (typeof wasNeuKarte === "function" ? wasNeuKarte() : "") + (typeof startHinweise === "function" ? startHinweise() : "") + zahlenWarnung();
   if (gesamtAnsicht()) return plus + neu + sichtLeiste() + gesamtUebersicht();
   const { liste, summe } = positionen();
-  if (!D.buchungen.length) return plus + (sichtLeiste() || depotReiter()) + `
+  if (!D.buchungen.length && D.perp) return plus + neu + (sichtLeiste() || depotReiter()) + futuresKonto();   // 0.136: Bitunix verbunden, noch nichts geschlossen
+  if (!D.buchungen.length) return plus + (sichtLeiste() || depotReiter()) + (BROKER.bitunix.konto.test(D.name || "") ? bitunixHolenKarte() : "") + `
     <section class="karte leer">
       <h1 style="margin:0;font-size:22px">Noch leer</h1>
       <p>Wähle die CSV- oder PDF-Exporte deiner Broker und Banken – gern <b>alle auf einmal</b>. Jeder Broker bekommt sein eigenes Depot, die Übersicht zeigt danach alles zusammen.</p>
@@ -1784,7 +1845,7 @@ function uebersicht() {
       <div class="label">${nurHebel ? v.cash ? "Kontostand Hebel-Konto" : "Ergebnis der Hebel-Trades" : v.cash ? "Gesamtvermögen (Depot + Cash)" : "Depotwert"}</div>
       <div class="zahl">${nurHebel && !v.cash ? eurVz(htNetto) : eur(v.gesamt)}</div>
       ${nurHebel ? v.cash ? `<span class="chip ${vz(htNetto)}">Hebel-Trades ${eurVz(htNetto)}</span>` : "" : `<span class="chip ${vz(gv)}">Depot ${eurVz(gv)} · ${pct(einstand ? (summe / einstand - 1) * 100 : null)}</span>`}
-      ${wertChart(wertverlauf([S.aktiv]), [S.aktiv])}
+      ${nurHebel ? hebelVerlaufChart(D) : wertChart(wertverlauf([S.aktiv]), [S.aktiv])}
       ${nurHebel ? "" : `<div class="kennzahlen">
         <div><small>Depotwert</small><b>${eur(summe, true)}</b>${pzK(antVon(summe, v.gesamt))}</div>
         <div><small>Cash${v.cash && v.gesamt ? " · " + ant(v.cash.betrag / v.gesamt * 100) : ""}</small><b>${v.cash ? eur(v.cash.betrag, true) : "–"}</b></div>
@@ -1798,6 +1859,8 @@ function uebersicht() {
       ${ueber.length ? `<div class="klein warn-t">⚠ ${ueber.map((p) => esc((D.instrumente[p.instrument] || {}).name || p.instrument) + " (" + p.ueber.map((u) => datum(u.datum)).join(", ") + ")").join(" · ")}: Verkauf über dem Bestand – fehlt ein Kauf in der Datei? Gewinn zählt nur auf den vorhandenen Bestand.</div>` : ""}
       <div class="klein">${v.cash ? `Cash ${esc(v.cash.quelle)}` : nurHebel ? "Noch keine Einzahlung gebucht – mit ihr zeigt die App auch Kontostand und Prozent." : `Kein Cash hinterlegt – über ✏️ Depot bearbeiten eintragen oder Kontobewegungen importieren.`}${ohneKurs ? ` · <span class="warn-t">${ohneKurs} ohne Kurs (Wert = Einstand)</span>` : ""}</div>
     </section>
+    ${nurHebel ? futuresKonto() : ""}
+    ${tagebuchHier() ? tagebuchKarte() : ""}
     ${hebelKarte()}
     ${nurHebel ? "" : `<h2>Wo das Geld steckt</h2>
     <section class="karte">
@@ -1807,7 +1870,7 @@ function uebersicht() {
           <b>${eur(t.wert)}</b><span style="min-width:62px;text-align:right">${ant(t.anteil)}</span></div>
         <div class="balken"><i style="width:${t.anteil}%;background:${FARBEN[i % FARBEN.length]}"></i></div>`).join("")}
     </section>`}
-    ${nurHebel && !v.cash ? "" : `<h2>Wertentwicklung</h2>
+    ${nurHebel ? "" : `<h2>Wertentwicklung</h2>
     ${verlaufChart(wertverlauf([S.aktiv]))}`}
     ${nurHebel ? hebelListe() : `<h2>Gewichtung im Depot</h2>
     <section class="karte">
@@ -2311,6 +2374,7 @@ function depotsSeite() {
 function vorschauSeite() {
   const v = ui.vorschau;
   const neu = v.buchungen.filter((b) => !b.ueberspringen).length;
+  const wartet = (b) => !!(b.fx && !b.fx.umgerechnet), fx = v.buchungen.filter(wartet).length;   // 0.136: noch umzurechnen ist nicht "schon vorhanden"
   return `
     <h2><button class="knopf klein" data-los="vorschau-weg">${ui.importSchlange ? "Überspringen" : "‹ Abbrechen"}</button><span>${esc(v.format)}</span></h2>
     ${ui.importSchlange ? `<p class="klein" style="margin:0 2px 8px">Datei ${ui.importSchlange.nr} von ${ui.importSchlange.von}: ${esc(v.datei || "")}</p>` : ""}
@@ -2337,15 +2401,18 @@ function vorschauSeite() {
         (Ein-/Auszahlungen, Karte, Zinsen). „Alles“ zeigt zusätzlich Kontostand und Kartenausgaben.</p>` : ""}
       ${v.hinweis ? `<p class="klein" style="margin:0"><b>${esc(v.hinweis)}</b></p>` : ""}
       ${vorschauVerdacht(v).map((b) => `<p class="klein warn-t" style="margin:0"><b data-kein-tr>${esc(b.name)}</b>: <span>Stückzahl oder Kurs weicht etwa um das Tausendfache vom bekannten Kurs ab – bitte vor dem Übernehmen prüfen.</span></p>`).join("")}
-      ${v.buchungen.some((b) => b.fx && !b.fx.umgerechnet) ? `<p class="klein" style="margin:0">${v.buchungen.filter((b) => b.fx && !b.fx.umgerechnet).length} Buchungen gegen USDT/USDC. Umrechnen lädt den Tageskurs vom Handelstag (Yahoo) – nur auf Knopfdruck.</p>
-      <button class="knopf" data-los="binance-fx">💱 In Euro umrechnen</button>` : ""}
+      ${fx ? `<p class="klein" style="margin:0">${fx} Buchungen sind in USDT oder USDC. Beim Übernehmen rechnet die App sie in Euro um, mit dem Tageskurs vom Handelstag (Yahoo).</p>
+      <div class="knoepfe"><button class="knopf haupt" data-los="binance-fx-ok">💱 ${neu + fx} umrechnen und übernehmen</button>
+        <button class="knopf" data-los="binance-fx">Nur umrechnen und erst ansehen</button></div>` : neu ? `
       <p class="klein" style="margin:0">${neu} von ${v.buchungen.length} Buchungen werden übernommen.
         Durchgestrichen: schon vorhanden, storniert, vor dem Startbestand oder Kontobewegung bei „Nur Broker“.</p>
-      <div class="knoepfe"><button class="knopf haupt" data-los="vorschau-ok">${neu} übernehmen</button></div>
+      <div class="knoepfe"><button class="knopf haupt" data-los="vorschau-ok">${neu} übernehmen</button></div>` : `
+      <p class="ampel unklar" style="margin:0"><span>🟡</span> <span>Aus dieser Datei kommt nichts Neues dazu. Den Grund siehst du unten bei jeder Zeile.</span></p>
+      <div class="knoepfe"><button class="knopf" data-los="vorschau-weg">Schließen</button></div>`}
     </section>
     <section class="karte"><table class="tabelle">${v.buchungen.map((b) => `
-      <tr class="${b.ueberspringen ? "ueberspringen" : ""}"><td>${datum(b.datum)}<br><span class="klein">${esc(TYPEN[b.typ])}${b.grund ? " · " + esc(b.grund) : ""}</span></td>
-      <td>${esc(b.kontobewegung ? b.notiz || b.name : b.name)}<br><span class="klein">${b.kontobewegung ? eurVz(b.betrag) : b.typ === "dividende" ? eur(b.betrag) : stk(b.stueck) + " × " + kursE(b.kurs)}</span></td></tr>`).join("")}</table></section>`;
+      <tr class="${b.ueberspringen && !wartet(b) ? "ueberspringen" : ""}"><td>${datum(b.datum)}<br><span class="klein">${esc(TYPEN[b.typ])}${b.grund ? " · " + esc(b.grund) : ""}</span></td>
+      <td>${esc(b.kontobewegung ? b.notiz || b.name : b.name)}<br><span class="klein">${b.kontobewegung ? eurVz(b.betrag) : b.typ === "dividende" ? eur(b.betrag) : stk(b.stueck) + " × " + (wartet(b) ? `<span data-kein-tr>${fxKursText(b)}</span>` : kursE(b.kurs))}</span></td></tr>`).join("")}</table></section>`;
 }
 
 // ------------------------------------------------------------ 0.89: Binance USDT/USDC-Paare in Euro (Tageskurs vom Handelstag)
@@ -2391,6 +2458,20 @@ async function binanceUmrechnen() {
   meldung(n ? `${n} Buchungen in Euro umgerechnet${offen ? `, ${offen} ohne Tageskurs` : ""}.` : "Keine Tageskurse geladen – bitte Verbindung prüfen.");
 }
 
+/** Kurs vor dem Umrechnen. Bei Shorts rechnet die App mit einem gespiegelten Ausstieg - gezeigt wird der echte aus der Notiz. */
+function fxKursText(b) {
+  const echt = b.richtung === "short" && b.typ === "verkauf" && /Ausstieg ([\d.,]+) /.exec(b.notiz || "");
+  return `${echt ? echt[1] : new Intl.NumberFormat(LOC_DATUM(), { maximumSignificantDigits: 8 }).format(b.fx.kursQ)} ${b.fx.w}`;
+}
+/** 0.136 (Meldung 24.12.2026): ein Knopf statt zwei. Fehlt ein Tageskurs, wird nichts halb gebucht - die Vorschau bleibt stehen. */
+async function umrechnenUndUebernehmen() {
+  const v = ui.vorschau; if (!v || v.laeuft) return;
+  const feld = document.getElementById("vorschau-konto"); if (feld) v.konto = feld.value.trim();
+  v.laeuft = true; try { await binanceUmrechnen(); } finally { v.laeuft = false; }
+  if (ui.vorschau !== v || v.buchungen.some((b) => b.fx && !b.fx.umgerechnet)) return;
+  if (v.buchungen.some((b) => !b.ueberspringen)) vorschauUebernehmen();
+}
+
 // ------------------------------------------------------------ Import
 function csvZeilen(text, trenner) {
   const zeilen = [];
@@ -2421,6 +2502,7 @@ function csvZeilen(text, trenner) {
  *  das Ergebnis zaehlt erst beim Schliessen, und Hebelpositionen blaehen so weder Depotwert noch Verlauf auf (Wechselkurs trifft nur das Ergebnis).
  *  Verkaufskurs = Einstieg + Ergebnis je Stueck - bei Long der Ausstieg, bei Short gespiegelt. Gebuehr = Ergebnis brutto - netto (mit Funding).
  *  Bitunix schreibt manche Zeilen mehrfach in die Datei: voellig gleiche Zeilen zaehlen einmal. */
+const kursDe = (x) => new Intl.NumberFormat("de-DE", { maximumSignificantDigits: 9 }).format(x);   // Coins wie PEPE brauchen mehr als 6 Nachkommastellen
 function bitunixPositionen(daten, B, boerse = "Bitunix") {
   const gesehen = new Set(), tagVon = (d) => isoLokal(d), uhr = (d) => d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
   let doppelt = 0, n = 0, unlesbar = 0;
@@ -2439,9 +2521,9 @@ function bitunixPositionen(daten, B, boerse = "Bitunix") {
     const gleich = { datum: tag, name: `${m[1].toUpperCase()} ${short ? "Short" : "Long"} · ${boerse} Perp`, isin: "", art: "Perp", richtung: short ? "short" : "long", stueck: q, storno: true, grund, ohneBezug: true };   // ohneBezug: Kontraktwert mit Hebel ist kein Einstand (Realisiert %)
     const fx = (kursQ, gebQ) => fxGeht ? { w, kursQ, gebQ, genau: true } : null;
     B.push({ ...gleich, typ: "kauf", kurs: ein, gebuehr: 0, fx: fx(ein, 0), zeit: (tagVon(auf) === tag ? auf : zu).toISOString(), ref: ref + ":k",
-             notiz: `geöffnet ${datum(tagVon(auf))} ${uhr(auf)}, Einstieg ${fZahl.format(ein)} ${w}` });
+             notiz: `geöffnet ${datum(tagVon(auf))} ${uhr(auf)}, Einstieg ${kursDe(ein)} ${w}` });
     B.push({ ...gleich, typ: "verkauf", kurs: kursZu, gebuehr: brutto - netto, fx: fx(kursZu, brutto - netto), zeit: zu.toISOString(), ref: ref + ":v",
-             notiz: `geschlossen ${uhr(zu)}, Ausstieg ${fZahl.format(aus ?? kursZu)} ${w}, Ergebnis ${fZahl.format(rund(netto, 4))} ${w} nach Gebühren${short ? " (Short: Verkaufskurs gespiegelt)" : ""}` });
+             notiz: `geschlossen ${uhr(zu)}, Ausstieg ${kursDe(aus ?? kursZu)} ${w}, Ergebnis ${fZahl.format(rund(netto, 4))} ${w} nach Gebühren${short ? " (Short: Verkaufskurs gespiegelt)" : ""}` });
     summe[w] = (summe[w] || 0) + netto; n++;
   }
   if (!n) throw new Error("In der Bitunix-Datei steht keine geschlossene Position.");
@@ -2465,6 +2547,7 @@ function erkennen(text, dateiname) {
   const hat = (...k) => k.every((x) => kopf.includes(x));
   const B = [];
   let format, konto = "", hinweis = "";
+  let uebung = null;
 
   if (hat("datetime", "category", "type", "symbol", "shares", "price", "transaction_id")) {
     // 0.98: Uhrzeit des Trades (UTC) fuer den Trade-Chart im Gewinn-Kalender - nur wenn sie wirklich zum Datum passt
@@ -2733,6 +2816,15 @@ function erkennen(text, dateiname) {
     // 0.129: Bitunix Futures - geschlossene Positionen (Export "Futures Positions History")
     format = "Bitunix – Futures-Positionen"; konto = "Bitunix";
     hinweis = bitunixPositionen(daten, B);
+  } else if (hat("Strategie", "Geschlossen", "Symbol", "Seite", "Menge", "Einstieg", "Ausstieg", "Vor Gebühren", "Nach Gebühren", "Kontostand danach")) {
+    // 0.136 (Wunsch 24.12.2026): Übungs-Trades aus dem Chart Analyst (Paper → CSV-Export). Eigenes Depot, zählt nie zum Vermögen.
+    format = "Chart Analyst – Übungs-Trades"; konto = "Übungskonto";
+    const iso = (t) => { const p = /^(\d\d)\.(\d\d)\.(\d{4}) (\d\d:\d\d:\d\d)$/.exec(String(t || "").trim()); return p ? `${p[3]}-${p[2]}-${p[1]}T${p[4]}` : ""; }, de = (t) => { const w = zahl(t); return w == null ? "" : String(w); };
+    const gut = daten.filter((z) => iso(z.Geschlossen));
+    hinweis = bitunixPositionen(gut.map((z) => ({ futures: `${String(z.Symbol || "").toUpperCase().replace(/^XYZ:/, "").replace(/[^A-Z0-9]/g, "").replace(/USD[TC]?$/, "")}USDT ${z.Seite}`, "opening time": iso(z["Gefüllt"] || z["Eröffnet"] || z.Angelegt), "closed time": iso(z.Geschlossen),
+      "closed amount": de(z.Menge), "average entry price": de(z.Einstieg), "average closing price": de(z.Ausstieg), "position pnl": de(z["Vor Gebühren"]), "realized pnl": de(z["Nach Gebühren"]) })), B, "Übung");
+    const erste = {}; for (const z of gut) { const n = z.Strategie || "", a = iso(z.Geschlossen); if (!erste[n] || a < erste[n].a) erste[n] = { a, geld: (zahl(z["Kontostand danach"]) || 0) - (zahl(z["Nach Gebühren"]) || 0) }; }
+    const geld = rund(Object.values(erste).reduce((s, y) => s + y.geld, 0), 2); uebung = { betrag: geld, w: "USDT", datum: gut.map((z) => iso(z["Gefüllt"] || z["Eröffnet"] || z.Geschlossen).slice(0, 10)).sort()[0] };
   } else if (hat("date", "side", "futures", "average price", "realized p/l", "fee")) {
     throw new Error("Das ist die Order- oder Trade-Liste von Bitunix. Bitte beim Export „Futures Positions History“ wählen – dort stehen Gewinn, Gebühren und Funding je Position.");
   } else if (hat("date", "type", "isin", "shares", "price", "amount")) {
@@ -2808,7 +2900,7 @@ function erkennen(text, dateiname) {
 
   if (!B.length) throw new Error(`${format}: keine Buchungen in der Datei gefunden (nur Kopfzeile oder falscher Zeitraum?).`);
   for (const b of B) if (b.ueberspringen) b.storno = true;
-  const v = { format, konto: konto || B.find((b) => b.konto)?.konto || dateiname.replace(/\.[^.]+$/, "").slice(0, 30), buchungen: B, mitKonto: true, ...(hinweis ? { hinweis } : {}) };
+  const v = { format, konto: konto || B.find((b) => b.konto)?.konto || dateiname.replace(/\.[^.]+$/, "").slice(0, 30), buchungen: B, mitKonto: true, ...(hinweis ? { hinweis } : {}), ...(uebung ? { uebung } : {}) };
   vorschauPruefen(v);
   return v;
 }
@@ -2841,12 +2933,13 @@ function originaleLoeschen(importIds) {
 /** Dateiname im ZIP: originale/<Depot>/<Datum>_<Name> (doppelte Namen bekommen eine Nummer). */
 function zipIndex() {
   const belegt = new Set();
-  return (S.originale || []).map((x) => {
+  const dok = typeof dokLebend === "function" ? dokLebend().map((x) => ({ ...x, dok: true })) : [];   // 0.136: Dokumente mit in die ZIP
+  return [...(S.originale || []), ...dok].map((x) => {
     const sauber = (s) => String(s || "").replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "_").trim().slice(0, 80) || "Datei";
     const depot = sauber(S.depots[x.depot]?.name || "ohne Depot");
     // 0.69: beobachtete Depots getrennt von den eigenen (Vorgabe 21.11.: Ordnung bei mehreren beobachteten Portfolios)
     const gruppe = S.depots[x.depot]?.rolle === "beobachtet" ? "beobachtet/" : "";
-    let pfad = `originale/${gruppe}${depot}/${String(x.zeit || "").slice(0, 10)}_${sauber(x.name)}`, k = 2;
+    let pfad = x.dok ? `originale/Dokumente/${x.weg ? "Papierkorb/" : ""}${sauber(x.jahr)}/${sauber(x.name)}` : `originale/${gruppe}${depot}/${String(x.zeit || "").slice(0, 10)}_${sauber(x.name)}`, k = 2;
     while (belegt.has(pfad)) pfad = pfad.replace(/(\.[^./]+)?$/, (e) => ` (${k++})` + (e || ""));
     belegt.add(pfad);
     return { ...x, pfad, depotName: S.depots[x.depot]?.name || "" };
@@ -3919,6 +4012,7 @@ function vorschauPruefen(v) {
   if (v.ziel === undefined) v.ziel = zielVorschlag(v);
   const ziel = v.ziel === "neu" ? neuesDepot("", "") : S.depots[v.ziel] || D;
   const refs = new Set(ziel.buchungen.map((b) => b.ref).filter(Boolean));
+  if (v.buchungen.some((b) => /^bx:/.test(b.ref || "") && !refs.has(b.ref))) bitunixRefsAngleichen(v.buchungen, ziel);
   const imDatei = new Set();
   const startKonto = {};
   const startInst = {};
@@ -4077,6 +4171,7 @@ function vorschauUebernehmen() {
   }
   oeffnen(v.ziel);
   if (!D.buchungen.length && D.name === "Mein Depot" && konto) { D.name = konto; oeffnen(v.ziel); }
+  if (v.uebung) { if (!D.buchungen.length) D.rolle = "beobachtet"; D.startgeld = v.uebung; }   // 0.136: Übungsgeld zählt nie zum Vermögen
   let nr = D.buchungen.reduce((m, b) => Math.max(m, b.nr || 0), 0);
   let n = 0;
   // Jeder Import bekommt eine Kennung: so laesst er sich spaeter als Ganzes zuruecknehmen oder verschieben (Vorgabe 13.11.)
@@ -4580,7 +4675,7 @@ function zeichnen() {
     : ui.alarm ? alarmFormular()
     : ui.watch ? watchFormular()
     : ui.detail ? detailSeite(ui.detail)
-    : { uebersicht, positionen: positionenSeite, buchungen: buchungenSeite, daten: datenSeite, depots: depotsSeite,
+    : { uebersicht, positionen: positionenSeite, buchungen: buchungenSeite, daten: datenSeite, dokumente: dokumenteSeite, depots: depotsSeite,
         kalender: kalenderSeite, watchlist: watchlistSeite, mehr: mehrSeite, notizen: notizenSeite, ki: kiSeite,
         schluessel: schluesselSeite, datenschutz: datenschutzSeite, news: newsSeite, sicherheit: sicherheitSeite,
         sachwerte: sachwerteSeite, einstellungen: einstellungenSeite, steuer: steuerSeite, feedback: feedbackSeite, hinweise: hinweiseSeite, alarmeinst: alarmEinstellungenSeite, unterstuetzen: unterstuetzenSeite, webseiten: webseitenSeite, fehlerprotokoll: fehlerprotokollSeite, broker: brokerSeite, handy: handySeite }[ui.seite]());
@@ -4625,6 +4720,7 @@ document.addEventListener("click", async (e) => {
   if (t(".marke")) return zeige("depots");
   if ((x = t("[data-depot]"))) { ui.alle = false; oeffnen(x.dataset.depot); sichern(); meldung(D.name + " geöffnet."); return zeige("uebersicht"); }
   if ((x = t("[data-aufteilung]"))) { ui.aufteilung = x.dataset.aufteilung; return zeichnen(); }
+  if (t("[data-tagebuch-alle]")) { ui.tagebuchAlle = true; return zeichnen(); }
   if (t("[data-hebel-alle]")) { ui.hebelAlle = true; return zeichnen(); }
   if ((x = t("[data-posansicht]"))) { ui.posAnsicht = x.dataset.posansicht; return zeichnen(); }
   if ((x = t("[data-termin]"))) { ui.termin = x.dataset.termin; zeichnen(); return scrollTo(0, 0); }
@@ -4771,6 +4867,7 @@ document.addEventListener("click", async (e) => {
       } catch (err) { return meldung(err.message); }
     }
     case "binance-fx": return binanceUmrechnen();
+    case "binance-fx-ok": return umrechnenUndUebernehmen();
     case "vorschau-weg": ui.vorschau = null; if (ui.importSchlange) return naechsteDatei(); return zeichnen();
     // Unverschluesselter Gesamt-Export (.json) ist seit 0.16 entfernt - nur noch .dksafe.
     case "export-csv": {

@@ -319,3 +319,6 @@ input[type="range"] { accent-color: var(--akzent); }
 /* 0.115: Wertchart-Kacheln (Eingesetzt, Gewinn gesamt, Im Zeitraum, Max. Rückgang) als 2 × 2 */
 .kennzahlen.vier { grid-template-columns: repeat(2, 1fr); }
 @media (min-width: 700px) { .kennzahlen.vier { grid-template-columns: repeat(4, 1fr); } }
+
+/* 0.136: Trading-Tagebuch */
+.tbtag{border-top:1px solid var(--linie)} .tbtag summary{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 10px;align-items:center;min-height:44px;cursor:pointer;list-style:none} .tbtag summary::-webkit-details-marker{display:none} .tbtag summary>span{color:var(--leise);font-size:13px} .tbtag summary b{white-space:nowrap} .tbtag[open] summary{font-weight:600}

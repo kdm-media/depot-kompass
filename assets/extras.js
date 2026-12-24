@@ -1286,7 +1286,7 @@ function sicherungHinzufuegen(neu) {
   const nN = dazu("notizen") + dazu("eigeneTermine");
   const nS = dazu("sachwerte");
   dazu("originale", (o) => o.depot && !idMap[o.depot] ? null : Object.assign({}, o, o.depot ? { depot: idMap[o.depot] } : {}));
-  dazu("kiChats");
+  dazu("dokumente"); dazu("kiChats");
   return { nDep, nBu, nW, nA, nN, nS };
 }
 
@@ -1438,6 +1438,7 @@ function mehrSeite() {
       ${k("hinweise", "🔔", "Benachrichtigungen", EIN().hinweise?.an ? "an · Kurse, Earnings, Schlagzeilen" : "aus · nur mit Internet")}
       ${k("schluessel", "🔑", "API-Schlüssel", "Kurse und Daten (Finnhub, Twelve Data …), KI freiwillig")}
       ${k("broker", "🔌", "Broker-Verbindungen", "Bestand beim Broker mit der App abgleichen – nur lesen")}
+      ${k("dokumente", "📁", "Dokumente", "Steuer, Kontoauszüge, Verträge – nur auf deinen Geräten")}
       ${APP?.handyAbruf ? k("handy", "🔗", "Mit Desktop verbinden", "Depots, Alarme und Watchlist im eigenen WLAN abgleichen") : ""}
       ${k("daten", "⬆️", "Import, Kurse &amp; Sichern", "Dateien einlesen, Daten aus dem Internet, Sicherung")}
       ${k("einstellungen", "⚙️", "Einstellungen", "Alarme, Sprache, Design hell/dunkel, Verstecken, Kalender, Startseite")}
@@ -2860,6 +2861,7 @@ async function hebelBildTeilen(r, titel, text) {
     g.fillStyle = leise; g.font = "20px sans-serif"; g.fillText(tr("Depot-Kompass · vereinfachte Rechnung · keine Anlageberatung"), P, c.height - 36);
     const b64 = c.toDataURL("image/png").split(",")[1];
     const name = `depot-kompass-${String(titel || "analyse").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "analyse"}-${heute()}.png`;
+    bildNotizAnbieten(name, b64, titel || tr("Hebel-Rechner"));
     if (APP && APP.teilen) {
       // 0.70: Bild zusaetzlich in „Bilder/Depot-Kompass“ speichern (manche Android-Systeme haben kein „In Dateien speichern“ im Teilen-Menue)
       const gespeichert = APP.bildSpeichern ? APP.bildSpeichern(name, b64) : false;
@@ -4518,6 +4520,7 @@ const WAS_NEU = {
            "🕯️ Chart mit Kerzen und Volumen, neue Wochenansicht 1W, 5J zeigt Jahre, 1J Monate. Preisskala links, Einstieg lässt sich wie SL und TP mit dem Finger ziehen.",
            "💱 Neu in den Einstellungen: „Währung der Rechner“ (EUR, USD, CAD, CHF, GBP, USDT) – damit starten alle Rechner. Bei „Beträge aus + Kurse“ verbirgt der Hebel-Chart auch die Kurse."],
   "0.112": ["🎯 Hyperliquid je Coin: Der Hebel-Rechner nimmt die Wartungsmarge des Coins (halbe Anfangsmarge beim höchsten Hebel) – BTC bis 40× (1,25 %), ETH 25× (2 %), SOL und XRP 20× (2,5 %), HYPE und viele andere 10× (5 %), Stand 13.12.2026. Bisher galten für alle 2,5 %. Mit Hinweis, wenn der Hebel über dem Erlaubten liegt.", "🕯️ Charts: Kerzen oder Linie frei wählbar – die Wahl gilt für alle Kurs-Charts und bleibt gemerkt. Die Linie gibt es jetzt in jedem Takt (15m, 1h, 4h, 1D), und auch 1J und 5J zeigen Kerzen (gebündelt zu Wochen bzw. 4 Wochen). Geladene Kurse frischen sich beim Anzeigen selbst auf (Intraday nach 2 Minuten, Tageskurse nach 15 Minuten) – mit „Stand hh:mm“ unter dem Chart.", "💵 Alarme wahlweise in Euro oder US-Dollar: Bei „Kurs unter/über“, Zone und Stufen-Alarm wählst du die Währung der Marken. Ein Dollar-Alarm wird am Dollar-Kurs geprüft (Euro-Kurs × EUR/USD vom letzten Aktualisieren) – angezeigt werden $, der Euro-Betrag und der Abstand in %. Gilt auch für die Benachrichtigung im Hintergrund.", "📅 Wochenend-Korrektur: Die Meldung „±x % seit dem letzten Schlusskurs“ kommt nur noch einmal je Handelstag – nicht mehr am Samstag und Sonntag erneut mit derselben Freitags-Bewegung.", "🖼️ Bild als Notiz: Ein Chart-Bild (z. B. mit eingezeichnetem Doppeltop, Einstieg, Take-Profit und Knock-out) über „Teilen“ → Depot-Kompass schicken und „Als Notiz speichern“ wählen – oder in einer Notiz „Bild anhängen“. Das Bild wird verkleinert gespeichert, kommt mit in die Sicherung und lässt sich wieder teilen. Order-Screenshots lassen sich wie bisher auslesen.", "📤 Dollar-Alarme lassen sich als Text teilen und einfügen („unter 54 $“)."],
+  "0.136": ["📐 Knock-out bei Index-Produkten richtig: Bei Namen wie „Long 24.047,7378 Pt.“ nahm die App die 100 aus „Nasdaq 100“ als Schwelle und zeigte Hebel 1,00×. Jetzt stimmen Knock-out, Hebel und Break-even wieder.", "🧪 Übungs-Trades aus dem Chart Analyst: Den CSV-Export aus dem Übungskonto kannst du importieren. Er bekommt ein eigenes Depot mit Verlauf, Gebühren und Trefferquote und zählt nicht zum Vermögen.", "📓 Trading-Tagebuch: Bei Futures und bei jedem verbundenen Broker siehst du Trefferquote, Trades je Tag und zu jedem Trade Einstieg, Ausstieg und Uhrzeit. Die Trefferquote im Kalender zählt jetzt Trades statt Tage.", "📥 Bitunix-Import in einem Schritt: Ein Knopf rechnet in Euro um und übernimmt die Trades. Vorher stand dort „0 übernehmen“, wenn man das Umrechnen übersehen hat, und das Depot blieb leer.", "📈 Futures-Depot mit Verlauf: Die Übersicht zeigt jetzt eine Kurve nach jedem geschlossenen Trade, den größten Rückgang (Drawdown), Ø Gewinn und Ø Verlust, das Verhältnis von Gewinnen zu Verlusten und die längste Verlustserie.", "💶 Einzahlung nachtragen: Trag einmal ein, wie viel du eingezahlt hast – in Euro, USDT oder USDC. Dann siehst du auch Kontostand und Prozent.", "🔄 Direkt von Bitunix holen (nur lesen): Mit einem Lese-Schlüssel holt die App auf Knopfdruck offene Positionen und neue geschlossene Trades. Schon Gebuchtes zählt nicht doppelt, auch wenn es aus einer Datei kam.", "📅 Tageswerte im Kalender: Ein reines Futures-Depot öffnet den Kalender gleich mit Gewinn und Verlust je Tag.", "📁 Dokumente: Unter Mehr legst du Steuerbescheinigungen, Kontoauszüge und Verträge ab, geordnet nach Jahr und Art. Alles bleibt auf deinen Geräten, Handy und Desktop gleichen sich im eigenen WLAN ab. Gelöschtes liegt 30 Tage im Papierkorb.", "📝 Bilder in die Notizen: Nach „Als Bild teilen“ speicherst du das Bild mit einem Tipp auch als Notiz. Am Desktop fügst du Bilder mit Strg+V ein."],
   "0.135": ["🔗 Handy und Desktop verbinden: Unter Mehr → „Mit Desktop verbinden“ haben Handy und Desktop-App dieselben Depots, Buchungen, Alarme, Notizen und dieselbe Watchlist. Das geht nur im eigenen WLAN, verschlüsselt und ohne Konto. Hast du auf beiden Geräten etwas geändert, fragt die App, welcher Stand gilt. Der andere wird vorher aufgehoben.", "💾 Eine Sicherung für App und Chart: Ist die Desktop-App mit dem Chart Analyst verbunden, enthält ihre Sicherung auch Zeichnungen, Indikatoren und Übungskonten aus dem Chart.", "⏱️ App-Sperre nach deiner Wahl: Die PIN kann jetzt auch erst nach 30 Minuten, 1 Stunde oder 4 Stunden wieder abgefragt werden.", "🪙 Krypto-ETPs in der Watchlist: Börsengehandelte Krypto-Produkte werden nicht mehr mit dem Coin selbst verwechselt. Vorhandene Einträge korrigiert die App von allein.", "📈 Offene Bitunix-Positionen im Chart (nur am Desktop, ab Werk aus): Unter Mehr → Verbindungen schaltest du ein, dass der verbundene Chart Analyst Einstieg, Menge, Hebel und Liquidation deiner offenen Futures zeigt. Nur lesen, der Schlüssel bleibt in der App."],
   "0.133": ["⚖️ Futures-Depot richtig dargestellt: Ein Depot nur mit Hebel-Trades zeigt jetzt das Ergebnis nach Gebühren, das Ergebnis davor, die Gebühren mit Funding und die Trefferquote. Darunter stehen alle geschlossenen Trades einzeln. Kacheln, die dort immer 0 waren, sind weg.", "🖼️ Futures-Bilder einlesen: Aus einem Bild geschlossener Positionen liest die App Menge, Einstieg, Ausstieg, Gebühren und Funding. Gebucht wird nur, wenn die Zahlen zusammenpassen – sonst sagt sie dir, was fehlt. Kommt später die vollständige Datei, ersetzt sie die Bilder.", "🧾 Steuer-Übersicht und Prozente: Hebel-Trades haben jetzt eine eigene Zeile und zählen nicht mehr zu „ETF, ETC, Fonds“. Prozentwerte ohne sinnvollen Bezug zeigt die App bei Hebel-Trades nicht mehr an.", "🎤 Kalender: Für eigene Termine gibt es jetzt auch „Investorentag“ und „Analystentag“."],
   "0.132": ["🧮 Hebel-Trades richtig dargestellt: Im Konto steht jetzt das Ergebnis deiner Hebel-Trades. Die kumulierte Summe aller Trades zählt nicht mehr als „Gekauft“ und „Verkauft“, denn das ist kein eingezahltes Geld.", "📈 Wertentwicklung bei neuen Konten mit Hebel-Trades: Gewinne und Verluste aus der ersten Woche nach der Einzahlung zählen jetzt mit. Vorher konnte dort trotz Verlust ein Plus stehen.", "🛡️ Unbekannte Dateien: Stückzahlen wie „0.005 XAUT“ schlägt die App beim Zuordnen nicht mehr als Geldbetrag vor. Wählst du so eine Spalte trotzdem, sagt sie dir das."],
@@ -4579,6 +4582,7 @@ const versionZahl = (v) => String(v).split(".").map((x) => +x || 0).reduce((a, x
 // 0.113 (Wunsch Team 13.12.2026): nur die großen Punkte der AKTUELLEN Version, alle Details auf der Webseite.
 // Kurzfassung je Version in WAS_NEU_KURZ (ohne Eintrag: die Punkte aus WAS_NEU). Ältere Versionen werden nicht mehr gestapelt.
 const WAS_NEU_KURZ = {
+  "0.136": ["📓 Trading-Tagebuch mit Trefferquote", "📥 Bitunix-Import mit einem Knopf", "📈 Futures-Depot mit Verlauf und Drawdown", "🔄 Positionen direkt von Bitunix holen", "📁 Dokumente ablegen, nur auf deinen Geräten", "📝 Bilder mit einem Tipp in die Notizen"],
   "0.135": ["🔗 Handy und Desktop-App abgleichen", "💾 Eine Sicherung für App und Chart", "⏱️ PIN-Abfrage bis 4 Stunden wählbar", "🪙 Krypto-ETPs richtig erkannt", "📈 Desktop: offene Bitunix-Positionen im Chart"],
   "0.133": ["⚖️ Futures-Depot: Ergebnis, Gebühren und Trefferquote", "🖼️ Bilder geschlossener Futures-Trades einlesen", "🧾 Steuer: Hebel-Trades in eigener Zeile"],
   "0.132": ["🧮 Hebel-Trades: Ergebnis statt Summe aller Trades", "📈 Wertentwicklung neuer Hebel-Konten stimmt"],
@@ -5139,13 +5143,16 @@ function derivatZahl(s) {
   const n = /,/.test(t) ? +t.replace(/\./g, "").replace(",", ".") : +t;
   return isFinite(n) && n > 0 ? n : null;
 }
+// 0.136 (Meldung 24.12.2026): „… AUF NASDAQ 100“ nennt den Index, nicht den Basispreis - sonst stand dort Knock-out 100 und Hebel 1,00×
+const INDEX_ZAHL = /(?:nasdaq|ndx|s\s?&\s?p|sp|dax|stoxx(?:\s?europe)?|nikkei|ftse|cac|dow(?:\s?jones)?|industrial(?:\s?average)?|russell|ibex|hang\s?seng|aex|asx|us\s?tech|ustec|index)[\s-]*(?:20|25|30|33|35|40|50|100|200|225|250|500|600|1000|2000)$/i;
 /** Aus dem Produktnamen: „VONTOBEL … TURBOP O.END NVIDIA 224,76“ -> short, Basispreis 224,76, Basiswert „NVIDIA“. */
 function derivatAusName(name) {
-  const n = String(name || "").replace(/\s+/g, " ").trim().replace(/\s*(\$|€|USD|EUR)$/i, "");     // 0.94: TR „Long 105,5 $“
-  const m = n.match(/\s(\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?)$/);
+  const punkte = /(?:Pt|Pkt|Pts|Punkte)\.?\s*$/i.test(String(name || ""));
+  const n = String(name || "").replace(/\s+/g, " ").trim().replace(/\s*(\$|€|USD|EUR)$/i, "").replace(/(\d)\s*(?:Pt|Pkt|Pts|Punkte)\.?$/i, "$1");     // 0.94: TR „Long 105,5 $“, 0.136: Indizes „Long 24.047,7378 Pt.“
+  const m = INDEX_ZAHL.test(n) ? null : n.match(/\s(\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?)$/);
   const vor = (m ? n.slice(0, m.index) : n).split(" "), basis = [];
   for (let k = vor.length - 1; k >= 0 && basis.length < 4; k--) { if (DERIVAT_WORT.test(vor[k])) break; basis.unshift(vor[k]); }
-  return { richtung: richtungAusName(n), basispreis: m ? derivatZahl(m[1]) : null, basisName: m && basis.length ? basis.join(" ") : "" };
+  return { richtung: richtungAusName(n), basispreis: m ? derivatZahl(punkte && /^\d{1,3}(\.\d{3})+$/.test(m[1]) ? m[1].replace(/\./g, "") : m[1]) : null, basisName: m && basis.length ? basis.join(" ") : "" };
 }
 function bvRunden(x) { for (const v of [0.001, 0.01, 0.1, 1, 10, 100]) if (Math.abs(x / v - 1) < 0.15) return v; return rund(x, 4); }
 function derivatFx(w) {
@@ -5232,6 +5239,7 @@ async function derivatAktualisieren(i) {
     const ro = richtungAusName(i.onvistaName);
     if (ro && (!d.richtung || d.richtungAus === "name")) { d.richtung = ro; delete d.richtungAus; }
     else if (!d.richtung && n.richtung) { d.richtung = n.richtung; d.richtungAus = "name"; }
+    if (d.basispreis > 0 && INDEX_ZAHL.test(String(i.onvistaName || "").trim()) && String(i.onvistaName).trim().endsWith(String(d.basispreis))) { d.basispreis = null; d.kaufHebel = null; }   // 0.136: vor dem Fix gespeicherte Indexzahl
     d.basispreis ??= n.basispreis ?? derivatAusName(i.name).basispreis;   // 0.95: Onvista-Name ohne Basispreis -> TR-Name
     // 0.95: Onvista kennt manche Turbos nur mit Namen („… AUF SPACE EXPLORATION TECHNOLOGIES A“, ohne Basispreis am Ende)
     d.basisName ||= i.basisName || n.basisName || basisAusText(i.onvistaName, true) || "";
@@ -6231,6 +6239,7 @@ async function tradeBild(id) {
     if (plan.length) { kopf(tr("Mein Ausstiegsplan")); g.font = FZ; for (const z of plan) { yy += 36; g.fillStyle = tx; g.fillText(z, P, yy - 6); } }
     yy += 30; g.fillStyle = leise; g.font = FF; for (const z of fuss) { yy += 28; g.fillText(z, P, yy - 6); }
     const b64 = c.toDataURL("image/png").split(",")[1], name = `depot-kompass-trade-${heute()}.png`;
+    bildNotizAnbieten(name, b64, d.titel);
     if (APP && APP.teilen) { const gesp = APP.bildSpeichern ? APP.bildSpeichern(name, b64) : false;
       if (!APP.teilen(name, "image/png", b64, true)) meldung(gesp ? "Teilen ging nicht – Bild liegt in Bilder › Depot-Kompass." : "Teilen ging nicht."); else if (gesp) meldung("Bild gespeichert: Bilder › Depot-Kompass"); return; }
     const a = document.createElement("a"); a.href = "data:image/png;base64," + b64; a.download = name; document.body.appendChild(a); a.click(); a.remove();
@@ -6576,9 +6585,9 @@ document.addEventListener("click", (ev) => {
 
 // ------------------------------------------------------------ 0.134: Handy und Desktop-App abgleichen (nur Handy, Gegenstück: server.py /api/extern/handy)
 // Verglichen wird nur, was du selbst eingetragen hast. Kurse, News und Geräte-Einstellungen zählen nicht als Änderung.
-const ABGL_OBEN = new Set(["aktiv", "version", "news", "nachtKerzen", "kiChats", "stimmung", "kryptoMarkt", "optionsMarkt", "originale", "einstellungen"]);
+const ABGL_OBEN = new Set(["aktiv", "version", "news", "nachtKerzen", "kiChats", "stimmung", "kryptoMarkt", "optionsMarkt", "originale", "dokumente", "einstellungen"]);
 const ABGL_GERAET = ["design", "startseite", "sprache", "alarmKlang", "alarmToene", "eigeneToene", "letzterAbruf", "schluesselStatus", "hinweise", "ki", "kiAnbieter", "einfuehrung", "chartModell"];
-const ABGL_KURS = /^(kurs(?!Hand$|Boerse$|Start$).*|verlauf|termine|geaendert|kryptoGeprueft|usTickerStand|gemeldet|zuletztGemeldet)$/;
+const ABGL_KURS = /^(kurs(?!Hand$|Boerse$|Start$).*|verlauf|termine|geaendert|kryptoGeprueft|usTickerStand|gemeldet|zuletztGemeldet|perp)$/;
 /** Eindeutiger Text aus den eigenen Eingaben (Schlüssel sortiert, Leeres weggelassen). */
 function abglText(x, tiefe = 0, hand = false) {
   if (Array.isArray(x)) return "[" + x.map((y) => abglText(y, tiefe + 1)).join(",") + "]";
@@ -6614,9 +6623,10 @@ function abglEntscheid(hier, dort, gemerkt) {
 /** Fremden Stand übernehmen, Eigenes dieses Geräts behalten (Klang, Design, Originaldateien, KI-Chats). */
 function abglMischen(dort, hier) {
   const s = JSON.parse(JSON.stringify(dort));
-  for (const k of ["originale", "kiChats", "news", "nachtKerzen", "stimmung", "kryptoMarkt", "optionsMarkt"]) { if (hier[k] !== undefined) s[k] = hier[k]; else delete s[k]; }
+  for (const k of ["originale", "dokumente", "kiChats", "news", "nachtKerzen", "stimmung", "kryptoMarkt", "optionsMarkt"]) { if (hier[k] !== undefined) s[k] = hier[k]; else delete s[k]; }
   s.einstellungen = { ...(s.einstellungen || {}) };
   for (const k of ABGL_GERAET) { const w = (hier.einstellungen || {})[k]; if (w !== undefined) s.einstellungen[k] = w; else delete s.einstellungen[k]; }
+  for (const [i, d] of Object.entries(s.depots || {})) { const p = hier.depots?.[i]?.perp; if (p && !(d.perp?.zeit > p.zeit)) d.perp = p; }   // 0.136: offene Futures sind wie Kurse, der neuere Abruf zaehlt
   if (s.depots[hier.aktiv]) s.aktiv = hier.aktiv;
   if (!s.depots[s.aktiv]) s.aktiv = Object.keys(s.depots)[0];
   return s;
@@ -6651,7 +6661,7 @@ async function abgleichen(richtung = "", leise = false) {
     if (ui.gesperrt) return;
     let tun = abglEntscheid(S, dort, m.kern);
     if (tun !== "gleich" && richtung) tun = richtung;
-    if (tun === "gleich") { abglMerken({ kern: abglKern(S), zeit: Date.now() }); ui.abglWahl = null; return zeig("ok", "Handy und Desktop sind auf demselben Stand."); }
+    if (tun === "gleich") { abglMerken({ kern: abglKern(S), zeit: Date.now() }); ui.abglWahl = null; const f = await dokAbgleich(dort, r.rev); return f ? zeig("fehler", f) : zeig("ok", "Handy und Desktop sind auf demselben Stand."); }
     if (tun === "wahl") { ui.abglWahl = { hier: abglZahlen(S), dort: abglZahlen(dort) }; return zeig("wahl", "Auf beiden Geräten wurde etwas geändert. Bitte wähle, welcher Stand gelten soll."); }
     if (leise && tun === "holen" && (ui.formular || ui.detail || ui.notiz || ui.watch || ui.alarm || ui.termin || ui.vorschau || ui.vollsicherung || ui.wiederherstellen || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || ""))) return;   // beim Tippen nichts austauschen
     if (tun === "holen") {
@@ -6660,14 +6670,16 @@ async function abgleichen(richtung = "", leise = false) {
       S = abglMischen(dort, S); oeffnen(S.aktiv); sichern();
       abglMerken({ kern: abglKern(S), zeit: Date.now(), vorher: Date.now(), davor: vorher }); ui.abglWahl = null;
       zeig("ok", "Stand vom Desktop übernommen."); meldung("Stand vom Desktop übernommen.");
+      const f = await dokAbgleich(dort, r.rev); if (f) zeig("fehler", f);
       return ui.seite === "handy" ? undefined : zeichnen();
     }
-    const kern = abglKern(S), g = await handyRuf({ was: "geben", rev: r.rev, stand: JSON.stringify(abglMischen(S, dort)) });
+    const kern = abglKern(S), weg = abglMischen(S, dort), g = await handyRuf({ was: "geben", rev: r.rev, stand: JSON.stringify(weg) });
     if (g.error) return zeig("fehler", g.error);
     if (g.gesperrt) return zeig("fehler", "Die Desktop-App ist gesperrt. Bitte dort die PIN eingeben, dann noch einmal abgleichen.");
     if (g.veraltet) return zeig("fehler", "Am Desktop wurde gerade etwas gespeichert. Bitte noch einmal abgleichen.");
     abglMerken({ kern, zeit: Date.now() }); ui.abglWahl = null;
     zeig("ok", "Stand vom Handy an den Desktop gegeben.");
+    const f = await dokAbgleich(weg, g.rev); if (f) zeig("fehler", f);
   } catch (e) { zeig("fehler", "Abgleich abgebrochen, nichts geändert."); protokoll("Abgleich", String(e?.message || e)); } finally { abglLaeuft = false; if (ui.seite === "handy" && !handyTippt()) zeichnen(); }   // Knopf wieder frei
 }
 const handyTippt = () => !!document.activeElement?.closest?.("#handy-form");
@@ -6686,7 +6698,7 @@ function handySeite() {
   return `
     <h2><button class="knopf klein" data-ziel="mehr">‹ Mehr</button><span>Mit Desktop verbinden</span></h2>
     <section class="karte">
-      <p style="margin-top:0">Damit haben Handy und Desktop-App dieselben Depots, Buchungen, Alarme, Notizen und dieselbe Watchlist. Das geht nur im eigenen WLAN, ohne Konto und ohne fremden Server. Alles wird verschlüsselt übertragen.</p>
+      <p style="margin-top:0">Damit haben Handy und Desktop-App dieselben Depots, Buchungen, Alarme, Notizen, Dokumente und dieselbe Watchlist. Das geht nur im eigenen WLAN, ohne Konto und ohne fremden Server. Alles wird verschlüsselt übertragen.</p>
       ${da ? `<p class="klein" style="margin-bottom:0">Verbunden mit <b style="overflow-wrap:anywhere">${esc(st.adresse)}</b>${m.zeit ? `<br>Letzter Abgleich: ${esc(new Date(m.zeit).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }))}` : ""}</p>` : `
       <ol class="klein" style="margin:0;padding-left:20px"><li>Am Desktop: Mehr → 🔗 Verbindungen → <b>Für das Handy kopieren</b>.</li><li>Den Text aufs Handy bringen, zum Beispiel die Desktop-App kurz im Handy-Browser öffnen und dort kopieren.</li><li>Hier einfügen und auf „Verbinden“ tippen.</li></ol>`}
     </section>
@@ -6706,7 +6718,7 @@ function handySeite() {
         <label>Adresse<input name="adresse" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(st.adresse || "")}" placeholder="http://IP-im-Heimnetz:8099"></label>
         <label>Handy-Schlüssel<input name="schluessel" type="password" autocomplete="off" placeholder="${st.schluessel ? "gespeichert (leer lassen = unverändert)" : "32 Zeichen"}"></label>
         <button class="knopf haupt" type="submit" style="width:100%">Verbinden</button></form></details></section>
-    <section class="karte"><p class="klein" style="margin:0"><b>Nicht übertragen werden:</b> PIN, API-Schlüssel, Klang- und Design-Einstellungen, KI-Chats und die eingelesenen Originaldateien. Sie bleiben auf dem jeweiligen Gerät.</p></section>`;
+    <section class="karte"><p class="klein" style="margin:0"><b>Nicht übertragen werden:</b> PIN, API-Schlüssel, Klang- und Design-Einstellungen, KI-Chats und die eingelesenen Import-Dateien. Sie bleiben auf dem jeweiligen Gerät.</p></section>`;
 }
 document.addEventListener("submit", async (ev) => {
   if (ev.target.id !== "handy-form") return;

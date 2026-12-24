@@ -18,7 +18,7 @@ const BROKER = {
     liefert: "Krypto, Aktien, ETFs, Metalle (Stück), Euro-Guthaben", recht: "nur Leserechte (Guthaben/Wallets)" },
   // 0.131: Bitunix Futures – offene Positionen und Guthaben, nur Anzeige (kein Abgleich: die App bucht Perps erst nach dem Schliessen)
   bitunix: { name: "Bitunix", dienst: "brokerbitunix", konto: /bitunix/i, felder: ["API Key", "Secret Key"],
-    liefert: "Futures: offene Positionen und Guthaben in USDT", recht: "nur Lesen – Handel und Auszahlung aus" },
+    liefert: "Futures: offene und geschlossene Positionen, Guthaben in USDT", recht: "nur Lesen – Handel und Auszahlung aus" },
   alpaca: { name: "Alpaca", dienst: "brokeralpaca", konto: /alpaca/i, felder: ["Key ID", "Secret Key"],
     liefert: "US-Aktien und ETFs (Stück, Ø Kaufkurs), Guthaben in Dollar", recht: "Schlüssel aus dem Dashboard (Paper-Schlüssel beginnen mit PK)" },
 };
@@ -121,8 +121,14 @@ function brokerAuswerten(broker, j) {
       if (zahlP(x.frozen) > 0) aus.cash.push({ waehrung: w, betrag: zahlP(x.frozen), name: "In offenen Orders" }); }
     if (Array.isArray(p)) { aus.perps = [];
       for (const x of p) { const st = zahlP(x.qty); if (!(st > 0)) continue;
-        aus.perps.push({ symbol: String(x.symbol || "").toUpperCase(), short: /^(SHORT|SELL)$/i.test(x.side), stueck: st, hebel: zahlP(x.leverage) || null,
+        aus.perps.push({ id: String(x.positionId || ""), symbol: String(x.symbol || "").toUpperCase(), short: /^(SHORT|SELL)$/i.test(x.side), stueck: st, hebel: zahlP(x.leverage) || null,
           einstieg: zahlP(x.avgOpenPrice) || null, liq: zahlP(x.liqPrice) > 0 ? zahlP(x.liqPrice) : null, offen: x.unrealizedPNL == null || x.unrealizedPNL === "" ? null : zahlP(x.unrealizedPNL) }); } }
+    // 0.136: geschlossene Positionen (bis 1.000, 100 je Seite). Fehlt das Recht dafuer, bleibt der Rest trotzdem gueltig.
+    if (j.teile?.historie0) { const alt = aus.fehler, l = []; let ok = true;
+      for (let n = 0; n < 10 && j.teile["historie" + n]; n++) { const h = daten("historie" + n); if (!h) { ok = false; break; } l.push(...(Array.isArray(h) ? h : h.positionList || [])); }
+      if (!ok) aus.historieFehler = aus.fehler; aus.fehler = alt;
+      const offen = new Set((aus.perps || []).map((p) => p.id).filter(Boolean)), da = new Set();
+      aus.historie = bitunixHistorie(l.filter((x) => { const id = String(x?.positionId || ""); if (offen.has(id) || (id && da.has(id))) return false; da.add(id); return true; })); }
     return aus;
   } else if (broker === "alpaca") {
     for (const x of teil("bestand") || []) {
@@ -186,6 +192,7 @@ async function brokerAbgleichen(broker) {
   const aus = brokerAuswerten(broker, j);
   const depot = (ui.brokerDepot ||= {})[broker] || brokerDepotVorschlag(broker);
   ui.brokerDepot[broker] = depot;
+  if (broker === "bitunix" && S.depots[depot] && !aus.fehler) { S.depots[depot].perp = { zeit: new Date().toISOString(), cash: aus.cash, perps: aus.perps || [] }; sichern(); }   // 0.136: offene Positionen in der Uebersicht
   (ui.brokerErgebnis ||= {})[broker] = { aus, zeit: new Date().toLocaleTimeString(LOC_DATUM(), { hour: "2-digit", minute: "2-digit" }) };
   delete ui.brokerLaeuft[broker]; zeichnen();
 }
@@ -207,7 +214,8 @@ function bitunixKarte(e) {
        <span class="unter"><span>Liquidation</span> <span data-kein-tr>${kurs(p.liq)}</span></span>`,
       `<span>Offenes Ergebnis</span><b data-kein-tr>${brokerGeld(p.offen, "USDT")}</b>`)).join("")}</div>
     ${e.aus.perps && !e.aus.perps.length ? `<p class="klein">Keine offene Futures-Position.</p>` : ""}
-    <p class="klein">Nur Anzeige – die App bucht daraus nichts. Offenes Ergebnis so, wie Bitunix es meldet, ohne Kosten für das Schließen. Geschlossene Positionen kommen über den Import (Futures Positions History).</p>`;
+    ${bitunixNeuHinweis(e)}
+    <p class="klein">Offenes Ergebnis so, wie Bitunix es meldet, ohne Kosten für das Schließen. Geschlossene Positionen bucht die App erst, wenn du sie in der Vorschau übernimmst.</p>`;
 }
 
 function brokerErgebnisKarte(broker) {
@@ -250,7 +258,7 @@ function brokerSeite() {
         <div class="knoepfe" style="margin-top:0">
           <button class="knopf haupt" type="button" data-broker-abgleich="${id}" ${(ui.brokerLaeuft || {})[id] ? "disabled" : ""}>${(ui.brokerLaeuft || {})[id] ? "⏳ wird geholt …" : "🔄 Abgleichen"}</button>
           <button class="knopf gefahr" type="button" data-broker-weg="${id}">Trennen</button></div>
-        ${brokerErgebnisKarte(id)}
+        ${brokerErgebnisKarte(id)}${S.depots[ui.brokerDepot?.[id]] && !ui.brokerErgebnis?.[id]?.aus?.fehler ? tagebuchKarte([ui.brokerDepot[id]]) : ""}
       </section>`).join("")}
     <h2>Broker verbinden</h2>
     <form class="karte formular" id="broker-form">
@@ -307,3 +315,143 @@ document.addEventListener("submit", (ev) => {
   if (!id) { const t = brokerErkennen(key, secret); if (t.length !== 1) { ui.brokerErkannt = { treffer: t, wahl: t[0] || "" }; zeichnen(); return meldung(t.length ? "Bitte den Broker bestätigen." : "Nicht erkannt – bitte den Broker wählen."); } id = t[0]; }
   brokerSpeichern(id, key, secret);
 });
+
+// ------------------------------------------------------------ 0.136 (Meldung 24.12.2026): Futures-Konto - Verlauf, Einzahlung, offene Positionen, Direktabruf
+/** Antwort "get_history_positions" in die Zeilen der Bitunix-Datei uebersetzen, damit beide Wege dieselbe Rechnung nehmen.
+ *  Ob realizedPNL Gebuehr und Funding schon enthaelt, wird an allen Positionen zusammen gegen Kurs x Menge geprueft. */
+function bitunixHistorie(liste) {
+  const n = (x) => { const z = parseFloat(x); return isFinite(z) ? z : 0; }, iso = (ms) => new Date(ms).toISOString().replace(/\.\d+Z$/, "Z");
+  const l = liste.filter((x) => x && /^[A-Z0-9]+?(USDT|USDC|USD)$/i.test(x.symbol || "") && n(x.entryPrice) > 0 && n(x.closePrice) > 0 && n(x.maxQty) > 0 && +x.ctime > 0 && +x.mtime > 0).map((x) => {
+    const short = /^(SHORT|SELL)$/i.test(x.side), kurs = (short ? -1 : 1) * (n(x.closePrice) - n(x.entryPrice)) * n(x.maxQty);
+    return { x, short, kurs, kosten: n(x.funding) - Math.abs(n(x.fee)), real: n(x.realizedPNL) };
+  });
+  const ab = (f) => l.reduce((a, p) => a + Math.abs(p.real - f(p)), 0), ohneKosten = ab((p) => p.kurs) < ab((p) => p.kurs + p.kosten);
+  return l.map(({ x, short, kosten, real }) => { const netto = ohneKosten ? real + kosten : real, sym = x.symbol.toUpperCase();
+    return { futures: `${sym} ${short ? "Short" : "Long"}·${String(x.marginMode || "").toUpperCase()}`, "opening time": iso(+x.ctime), "average entry price": String(x.entryPrice), "average closing price": String(x.closePrice),
+      "closed amount": `${x.maxQty} ${sym.replace(/(USDT|USDC|USD)$/, "")}`, "position pnl": (netto - kosten).toFixed(10), "realized pnl": netto.toFixed(10), "funding fees": String(x.funding || 0), "position fee": String(Math.abs(n(x.fee))), "closed time": iso(+x.mtime) }; });
+}
+const BX_REF = /^bx:([^:·]+)[^:]*:(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ):(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ):.*:([kv])$/;
+/** Dieselbe Position aus Datei und Direktabruf: Coin, Richtung, Oeffnen und Schliessen gleich (2 Sekunden Spielraum; auch bei ganz verschobener Zeitzone). */
+function bitunixRefsAngleichen(neu, depot) {
+  const teil = (r) => { const m = String(r || "").match(BX_REF); return m && { was: m[1].trim(), auf: Date.parse(m[2]), zu: Date.parse(m[3]), art: m[4] }; };
+  const da = depot.buchungen.map((b) => ({ ref: b.ref, t: teil(b.ref) })).filter((x) => x.t); if (!da.length) return;
+  for (const b of neu) { const t = teil(b.ref); if (!t) continue;
+    const g = da.find(({ t: a }) => { if (a.was !== t.was || a.art !== t.art) return false; const o = a.auf - t.auf, c = a.zu - t.zu, q = Math.round(o / 9e5) * 9e5;
+      return Math.abs(o - c) <= 2500 && Math.abs(o - q) <= 2000 && Math.abs(q) <= 14 * 36e5; });
+    if (g) b.ref = g.ref; }
+}
+/** Neue geschlossene Positionen gegenueber dem Depot: Zahl fuer den Hinweis und fertige Vorschau. */
+function bitunixVorschau(historie, depotId) {
+  if (!historie?.length) return null;
+  const d = S.depots[depotId], buchungen = [], hinweis = bitunixPositionen(historie, buchungen);
+  const konto = d?.buchungen.find((b) => b.ohneBezug && b.konto)?.konto || "Bitunix";
+  const v = { format: "Bitunix – Futures-Positionen", konto, buchungen, hinweis, ziel: depotId, zielGewaehlt: true, datei: "" };
+  vorschauPruefen(v); v.neu = v.buchungen.filter((b) => !b.ueberspringen || (b.fx && !b.fx.umgerechnet)).length / 2;
+  return v;
+}
+function bitunixNeuHinweis(e) {
+  if (e.aus.historieFehler) return `<p class="ampel unklar"><span>🟡</span> <span>Geschlossene Positionen konnte die App nicht holen:</span> <span>${esc(e.aus.historieFehler)}</span></p>`;
+  if (!e.aus.historie) return "";
+  const v = bitunixVorschau(e.aus.historie, ui.brokerDepot?.bitunix), n = v?.neu || 0;
+  return n ? `<button class="knopf haupt" type="button" data-bx-neu="1" style="width:100%;margin-top:10px">📥 ${anzahl(n, "neue geschlossene Position", "neue geschlossene Positionen")} ansehen</button>`
+           : `<p class="klein">Alle geschlossenen Positionen sind schon im Depot.</p>`;
+}
+const bitunixHolenKnopf = () => `<button class="knopf${D.perp || D.buchungen.length ? "" : " haupt"}" type="button" data-bx-holen="1" style="width:100%"${ui.brokerLaeuft?.bitunix ? " disabled" : ""}>${ui.brokerLaeuft?.bitunix ? "⏳ wird geholt …" : brokerEnde("bitunix") ? "🔄 Von Bitunix holen (nur lesen)" : "🔌 Mit Bitunix verbinden (nur lesen)"}</button>`;
+const bitunixHolenKarte = () => `<section class="karte"><p style="margin-top:0">Ohne Datei geht es auch: Die App holt offene und geschlossene Positionen direkt bei Bitunix. Dafür reicht ein Schlüssel, der nur lesen darf.</p>${bitunixHolenKnopf()}</section>`;
+
+/** Kontoverlauf Trade fuer Trade. Ein- und Auszahlungen sind kein Gewinn; Prozent nur, wenn vorher Geld auf dem Konto war. */
+function hebelVerlauf(d) {
+  const ms = (tag, uhr) => new Date(`${tag}T${uhr}`).getTime(), konten = new Set(d.buchungen.filter((b) => b.ohneBezug).map((b) => b.konto || ""));
+  const ev = hebelTrades(d).map((t) => ({ t: (t.zeit && Date.parse(t.zeit)) || ms(t.datum, "23:59"), d: t.netto, trade: true }));
+  for (const b of d.buchungen) if (KONTO_TYPEN.has(b.typ) && b.datum && konten.has(b.konto || "")) ev.push({ t: ms(b.datum, "00:00"), d: kassenDelta(b), fluss: b.typ === "einzahlung" || b.typ === "auszahlung" });
+  ev.sort((a, b) => a.t - b.t || !!b.fluss - !!a.fluss);
+  let wert = 0, einsatz = 0, index = 1, prozent = true, serie = 0, serieMax = 0; const p = [];
+  for (const e of ev) {
+    if (e.fluss) einsatz += e.d; else { if (wert > 1e-9) index *= Math.max(0, (wert + e.d) / wert); else prozent = false; }
+    if (e.trade) { serie = e.d < 0 ? serie + 1 : 0; serieMax = Math.max(serieMax, serie); }
+    wert += e.d; p.push({ t: e.t, wert, einsatz, index });
+  }
+  const tr = ev.filter((e) => e.trade).map((e) => e.d), plus = tr.filter((x) => x > 0), minus = tr.filter((x) => x < 0), sum = (l) => l.reduce((a, x) => a + x, 0);
+  const dd = maxDrawdown([1, ...p.map((x) => x.index)], [0, ...p.map((x) => x.wert)], [0, ...p.map((x) => x.einsatz)]);
+  return { p, einsatz, wert, netto: wert - einsatz, ddE: dd.ddE, ddP: prozent && p.length ? dd.ddP * 100 : null, serie: serieMax,
+           schnittPlus: plus.length ? sum(plus) / plus.length : null, schnittMinus: minus.length ? sum(minus) / minus.length : null, faktor: minus.length ? sum(plus) / -sum(minus) : null, mitGeld: ev.some((e) => e.fluss && e.d > 0) };
+}
+function hebelVerlaufChart(d) {
+  const v = hebelVerlauf(d), p = v.p; if (!p.length) return "";
+  const Br = 300, H = 90, t0 = p[0].t, t1 = p.at(-1).t, basis = v.mitGeld ? v.einsatz : 0, w = [...p.map((x) => x.wert), basis], min = Math.min(...w), max = Math.max(...w), sp = max - min || 1;
+  const x = (t) => ((t1 > t0 ? (t - t0) / (t1 - t0) : 1) * Br).toFixed(1), y = (z) => (H - 4 - (z - min) / sp * (H - 8)).toFixed(1);
+  const pkt = p.flatMap((q, i) => i ? [`${x(q.t)},${y(p[i - 1].wert)}`, `${x(q.t)},${y(q.wert)}`] : [`0,${y(v.mitGeld ? q.wert : 0)}`, `${x(q.t)},${y(q.wert)}`]).join(" "), farbe = v.netto >= 0 ? "var(--plus)" : "var(--minus)";
+  const ez = eingezahlt([Object.keys(S.depots).find((id) => S.depots[id] === d)]);
+  return `<div class="wertchart" id="hebel-verlauf">
+      <svg viewBox="0 0 ${Br} ${H}" width="100%" height="130" preserveAspectRatio="none" role="img" aria-label="Verlauf nach jedem geschlossenen Trade">
+        <polygon points="0,${H} ${pkt} ${Br},${H}" fill="${farbe}" fill-opacity=".12"/>
+        <line x1="0" x2="${Br}" y1="${y(basis)}" y2="${y(basis)}" stroke="var(--leise)" stroke-width="1" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>
+        <polyline points="${pkt}" fill="none" stroke="${farbe}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>
+      <div class="klein" style="display:flex;justify-content:space-between"><span data-kein-tr>${datum(isoLokal(new Date(t0)))}</span><span data-kein-tr>${datum(isoLokal(new Date(t1)))}</span></div>
+      <div class="kennzahlen">
+        ${einzahlKachel(ez)}
+        <div><small>Gewinn/Verlust</small><b class="${vz(v.netto)}-t">${eurVz(v.netto)}</b>${v.mitGeld && ez.ein > 0 ? `<small>${pct(v.netto / ez.ein * 100)}</small>` : ""}</div>
+        <div><small>Max. Drawdown</small><b class="minus-t">${eur(v.ddE)}</b>${v.ddP != null ? `<small>${ant(v.ddP)}</small>` : ""}</div>
+        <div><small>Ø Gewinn je Trade</small><b class="plus-t">${v.schnittPlus == null ? "–" : eurVz(v.schnittPlus)}</b></div>
+        <div><small>Ø Verlust je Trade</small><b class="minus-t">${v.schnittMinus == null ? "–" : eurVz(v.schnittMinus)}</b></div>
+        <div><small>Gewinne ÷ Verluste</small><b>${v.faktor == null ? "–" : fPct.format(rund(v.faktor, 2))}</b></div>
+        <div><small>Längste Verlustserie</small><b>${v.serie}</b><small>Trades</small></div>
+      </div>
+      <p class="klein" style="margin:4px 0 0">Die Linie springt mit jedem geschlossenen Trade, nach Gebühren und Funding. Gestrichelt: dein eingezahltes Geld. Offene Positionen stehen darunter und zählen hier noch nicht mit.</p>
+      <button class="knopf" type="button" data-bx-tage="1" style="width:100%;margin-top:6px">📅 Gewinn und Verlust je Tag</button></div>`;
+}
+/** Offene Positionen vom letzten Abruf, Einzahlung nachtragen, Direktabruf. */
+function futuresKonto() {
+  const k = D.perp, kurs = (x) => x == null ? "–" : new Intl.NumberFormat(LOC_DATUM(), { maximumSignificantDigits: 8 }).format(x), hebel = D.buchungen.filter((b) => b.ohneBezug);
+  const bitunix = k || hebel.some((b) => /bitunix/i.test(b.konto || "")) || BROKER.bitunix.konto.test(D.name || "");
+  const geld = hebel.length && !D.buchungen.some((b) => b.typ === "einzahlung"), erster = hebel.map((b) => b.datum).filter(Boolean).sort()[0] || heute();
+  const summe = (k?.perps || []).reduce((a, p) => a + (p.offen || 0), 0);
+  return `${k ? `<h2>Offene Positionen <span>${k.perps.length}</span></h2>
+    <section class="karte"><div class="liste">${k.perps.map((p) => `<div class="zeile" style="grid-template-columns:auto minmax(0,1fr) auto"><span class="mono">${p.short ? "📉" : "📈"}</span>
+      <span style="min-width:0"><span class="titel" data-kein-tr>${esc(p.symbol)} ${p.short ? "Short" : "Long"}${p.hebel ? " " + fZahl.format(p.hebel) + "×" : ""}</span>
+        <span class="unter"><span>Menge</span> <span data-kein-tr>${brokerStk(p.stueck)}</span> · <span>Einstieg</span> <span data-kein-tr>${kurs(p.einstieg)}</span></span><span class="unter"><span>Liquidation</span> <span data-kein-tr>${kurs(p.liq)}</span></span></span>
+      <span class="rechts"><b class="${vz(p.offen || 0)}-t" data-kein-tr>${brokerGeld(p.offen, "USDT")}</b></span></div>`).join("") || `<p class="klein">Keine offene Futures-Position.</p>`}
+      ${k.perps.length > 1 ? `<div class="zeile" style="grid-template-columns:minmax(0,1fr) auto"><span class="titel">Offenes Ergebnis zusammen</span><span class="rechts"><b class="${vz(summe)}-t" data-kein-tr>${brokerGeld(summe, "USDT")}</b></span></div>` : ""}
+      ${k.cash.map((c) => `<div class="zeile" style="grid-template-columns:minmax(0,1fr) auto"><span class="titel">${esc(c.name || "Guthaben")}</span><span class="rechts"><b data-kein-tr>${brokerGeld(c.betrag, c.waehrung)}</b></span></div>`).join("")}</div>
+      <p class="klein"><span>Stand:</span> <span data-kein-tr>${esc(new Date(k.zeit).toLocaleString(LOC_DATUM(), { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }))}</span> · <span>Der Stand ändert sich nur, wenn du ihn neu holst.</span></p>${bitunixHolenKnopf()}</section>`
+    : bitunix ? `<section class="karte">${bitunixHolenKnopf()}<p class="klein" style="margin-bottom:0">Holt offene Positionen und neue geschlossene Trades. Die Exportdatei von Bitunix enthält keine offenen Positionen.</p></section>` : ""}
+    ${geld ? `<h2>Wie viel hast du eingezahlt?</h2><form class="karte formular" id="hebel-einzahlung">
+      <p class="klein" style="margin:0">${D.startgeld ? "Startguthaben laut Datei. Mit „Einzahlung speichern“ zeigt die App Kontostand, Prozent und Drawdown." : "Bitunix verrät der App keine Einzahlungen. Trag sie einmal ein, dann zeigt sie Kontostand, Prozent und Drawdown."}</p>
+      <div class="zwei"><label>Betrag<input name="betrag" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${D.startgeld ? esc(String(D.startgeld.betrag).replace(".", ",")) : ""}" required></label>
+        <label>Währung<select name="w"><option value="EUR">EUR</option><option value="USDT"${D.startgeld?.w === "USDT" ? " selected" : ""}>USDT</option><option value="USDC">USDC</option></select></label></div>
+      <label>Tag der Einzahlung<input name="datum" type="date" max="${heute()}" value="${D.startgeld?.datum || erster}" required></label>
+      <button class="knopf haupt" type="submit">Einzahlung speichern</button></form>` : ""}`;
+}
+async function hebelEinzahlung(form) {
+  const f = form.elements, betrag = zahl(f.betrag.value), w = f.w.value, tag = f.datum.value, d = D;
+  if (!(betrag > 0)) return meldung("Bitte einen Betrag über 0 eintragen."); if (!tag || tag > heute()) return meldung("Bitte einen Tag bis heute wählen.");
+  let eurBetrag = betrag, notiz = "";
+  if (w !== "EUR") {
+    if (!APP?.tageskurse) return meldung("Umrechnen geht nur in der App."); if (netzGesperrt()) return; meldung("Lade Tageskurse …");
+    const [k, vom] = kursAmTag(tagesSchluss(await kursHolen(w + "-EUR", "tageskurse", tag)), tag);
+    if (!(k > 0)) return meldung("Kein Tageskurs gefunden. Bitte den Betrag in Euro eintragen.");
+    eurBetrag = rund(betrag * k, 2); notiz = `${fZahl.format(betrag)} ${w} × ${fZahl.format(rund(k, 6))} € (Tagesschluss ${datum(vom)}, Yahoo)`;
+  }
+  const konto = d.buchungen.find((b) => b.ohneBezug)?.konto || "Bitunix";
+  d.buchungen.push({ nr: d.buchungen.reduce((m, b) => Math.max(m, b.nr || 0), 0) + 1, typ: "einzahlung", datum: tag, instrument: "", konto, betrag: eurBetrag, gebuehr: 0, steuer: 0, notiz, quelle: "von Hand" });
+  sichern(); zeichnen(); meldung("Einzahlung gespeichert.");
+}
+async function bitunixHolen() {
+  if (!brokerEnde("bitunix")) return zeige("broker");
+  const ziel = S.aktiv; (ui.brokerDepot ||= {}).bitunix = ziel;
+  await brokerAbgleichen("bitunix");
+  const a = ui.brokerErgebnis?.bitunix?.aus; if (!a) return;
+  if (a.fehler) return meldung(a.fehler);
+  bitunixNeuAnsehen(true);
+}
+function bitunixNeuAnsehen(leise) {
+  const a = ui.brokerErgebnis?.bitunix?.aus, v = bitunixVorschau(a?.historie, ui.brokerDepot?.bitunix);
+  if (!v?.neu) return meldung(a?.historieFehler ? "Offene Positionen sind da, geschlossene konnte die App nicht holen." : "Stand geholt, keine neuen geschlossenen Positionen.");
+  ui.importSchlange = null; ui.seite = "daten"; ui.vorschau = v; zeichnen(); scrollTo(0, 0);
+}
+document.addEventListener("click", (ev) => {
+  if (ev.target.closest?.("[data-bx-holen]")) return void bitunixHolen();
+  if (ev.target.closest?.("[data-bx-tage]")) { ui.kalArt = "gv"; ui.gvMonat = null; zeige("kalender"); return void scrollTo(0, 0); }
+  if (ev.target.closest?.("[data-bx-neu]")) return void bitunixNeuAnsehen();
+});
+document.addEventListener("submit", (ev) => { if (ev.target.id === "hebel-einzahlung") { ev.preventDefault(); hebelEinzahlung(ev.target); } });

@@ -48,7 +48,7 @@
     pinPruefen: (pin) => { const r = sync("pinPruefen", [pin]); if (r === "ok") setTimeout(() => window.entsperrt && window.entsperrt(), 0); return r; }, sperreAufheben: S("sperreAufheben"), allesLoeschen: S("allesLoeschen"),
     schluesselSetzen: S("schluesselSetzen"), schluesselEnde: S("schluesselEnde"),
     verschluesseln: S("verschluesseln"), entschluesseln: S("entschluesseln"), jetztSichern: S("jetztSichern"), chartStandGeben: S("chartStandGeben"),
-    originalAblegen: S("originalAblegen"), originalLesen: S("originalLesen"), originalLoeschen: S("originalLoeschen"),
+    originalAblegen: S("originalAblegen"), originalLesen: S("originalLesen"), originalLoeschen: S("originalLoeschen"), originalDa: S("originalDa"), originalSetzen: S("originalSetzen"),
     zipExport: S("zipExport"), zipLesen: S("zipLesen"),
     ordnerWaehlen: () => alert("Auf dem Desktop liegen Sicherungen im Datenordner unter „sicherungen“."),
     exportieren: (name, mime, text) => herunterladen(name, mime, text),

@@ -2,6 +2,18 @@
 
 All versions are **alpha** (test phase). Newest first.
 
+## 0.136 – 24 Dec 2026 – Futures account, documents, pictures in notes
+- 📐 Knock-out for index products fixed: with names like “Long 24.047,7378 Pt.” the app took the 100 from “Nasdaq 100” as the barrier and showed 1.00× leverage. Knock-out, leverage and break-even are now correct.
+- 🧪 Practice trades from Chart Analyst: you can import the CSV export of the practice account. It gets its own portfolio with history, fees and hit rate and does not count towards your assets.
+- 📓 Trading diary: for futures and every connected broker you see hit rate, trades per day and, for each trade, entry, exit and time. The hit rate in the calendar now counts trades instead of days.
+- 📥 Bitunix import in one step: one button converts to euros and imports the trades. Before, it said “import 0” if you missed the conversion step, and the portfolio stayed empty.
+- 📈 Futures portfolio with history: the overview now shows a curve after each closed trade, the largest decline (drawdown), average win and loss, the ratio of wins to losses and the longest losing streak.
+- 💶 Add your deposit: enter once how much you deposited – in euros, USDT or USDC. Then you also see balance and percentages.
+- 🔄 Fetch directly from Bitunix (read-only): with a read-only key the app fetches open positions and new closed trades at the tap of a button. Trades already booked are not counted twice, even if they came from a file.
+- 📅 Daily results in the calendar: a futures-only portfolio opens the calendar directly with profit and loss per day.
+- 📁 Documents: under More you can store tax certificates, account statements and contracts, sorted by year and type. Everything stays on your devices; phone and desktop sync in your own Wi-Fi. Deleted items stay in the trash for 30 days.
+- 📝 Pictures into notes: after “Share as picture” you can also save the picture as a note with one tap. On the desktop you can paste pictures with Ctrl+V.
+
 ## 0.135 – 24 Dec 2026 – Connect phone and desktop
 - 🔗 Connect phone and desktop: under More → “Connect to desktop”, phone and desktop app share the same portfolios, bookings, alerts, notes and watchlist. This works only in your own Wi-Fi, encrypted and without an account. If you changed something on both devices, the app asks which state should apply. The other one is kept first.
 - 💾 One backup for app and chart: if the desktop app is connected to Chart Analyst, its backup also contains drawings, indicators and practice accounts from the chart.

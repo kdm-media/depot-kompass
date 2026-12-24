@@ -1056,6 +1056,32 @@ public class MainActivity extends Activity {
             }
         }
 
+        /** 0.136: Datei mit vorgegebener Kennung ablegen (Abgleich mit der Desktop-App: dieselbe Kennung auf beiden Geraeten). */
+        @JavascriptInterface
+        public boolean originalSetzen(String id, String b64) {
+            try {
+                if (!Ablage.gueltig(id) || (tresorAn() && !Tresor.offen())) return false;
+                byte[] d = Base64.decode(b64, Base64.NO_WRAP);
+                if (d.length == 0) return false;
+                Ablage.schreiben(getFilesDir(), id, d, tresorAn());
+                return true;
+            } catch (Exception | OutOfMemoryError e) {
+                return false;
+            }
+        }
+
+        /** 0.136: welche dieser Kennungen liegen hier als Datei? JSON-Liste rein, JSON-Liste raus. */
+        @JavascriptInterface
+        public String originalDa(String ids) {
+            org.json.JSONArray aus = new org.json.JSONArray();
+            try {
+                org.json.JSONArray a = new org.json.JSONArray(ids);
+                for (int i = 0; i < a.length(); i++)
+                    if (Ablage.gueltig(a.optString(i)) && new java.io.File(Ablage.ordner(getFilesDir()), a.optString(i)).isFile()) aus.put(a.optString(i));
+            } catch (Exception ignored) { }
+            return aus.toString();
+        }
+
         @JavascriptInterface
         public void originalLoeschen(String id) { Ablage.loeschen(getFilesDir(), id); }
 

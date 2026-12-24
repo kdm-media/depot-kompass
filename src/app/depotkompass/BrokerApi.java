@@ -94,16 +94,26 @@ final class BrokerApi {
                 teile.put("konto", get(b + "account", "APCA-API-KEY-ID", key, "APCA-API-SECRET-KEY", secret));
                 break;
             }
-            case "bitunix": {   // 0.131: nur Konto und offene Positionen (Futures)
+            case "bitunix": {   // 0.131: Konto und offene Positionen (Futures), 0.136 auch geschlossene - nur lesen
                 if (secret.isEmpty()) throw new Exception("Secret Key fehlt");
                 String b = "https://fapi.bitunix.com/api/v1/futures/";
                 teile.put("konto", bitunix(b + "account?marginCoin=USDT", "marginCoinUSDT", key, secret));
                 teile.put("positionen", bitunix(b + "position/get_pending_positions", "", key, secret));
+                for (int s = 0; s < 10; s++) {   // 0.136: geschlossene Positionen, 100 je Seite, hoechstens 1.000
+                    JSONObject h = bitunix(b + "position/get_history_positions?limit=100&skip=" + s * 100, "limit100skip" + s * 100, key, secret);
+                    teile.put("historie" + s, h);
+                    if (bitunixAnzahl(h) < 100) break;
+                }
                 break;
             }
             default: throw new Exception("unbekannter Broker");
         }
         return new JSONObject().put("broker", broker).put("teile", teile).toString();
+    }
+
+    /** Zahl der Positionen auf einer Seite; bei Fehlern 0, dann ist Schluss. */
+    static int bitunixAnzahl(JSONObject h) {
+        try { return new JSONObject(h.optString("roh")).getJSONObject("data").getJSONArray("positionList").length(); } catch (Exception e) { return 0; }
     }
 
     /** Bitunix: sign = SHA256(SHA256(nonce + Zeit + Schluessel + Parameter ohne "=" und "&") + Secret), klein als Hex. */

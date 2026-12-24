@@ -1661,6 +1661,121 @@ async function neu0103Test() {
   return f;
 }
 
+/** 0.136 (Meldung 24.12.2026): Bitunix-Import in einem Schritt, Futures-Konto mit Verlauf, Einzahlung, offenen Positionen, Direktabruf ohne Doppelte. Datei 27a (erfunden), Sollwerte Python. */
+async function neu0136Test() {
+  const f = [], pruefe = (ok, t) => { if (!ok) f.push(t); }, nah = (a, b, e = 1e-6) => a != null && Math.abs(a - b) < e, q = (s) => document.querySelector(s), warte = (ms) => new Promise((r) => setTimeout(r, ms));
+  const bis = async (g) => { for (let i = 0; i < 60; i++) { if (g()) return true; await warte(50); } return false; }, text = () => document.getElementById("inhalt").textContent.replace(/\s+/g, " ");
+  const melde = () => document.getElementById("meldung").textContent, hol = async () => new File([await (await fetch("testfaelle/27a_bitunix_positionen.csv")).arrayBuffer()], "27a.csv");
+  const tag = (d) => Date.parse(d + "T00:00:00Z") / 1000, kurse = { "USDT-EUR": { chart: { result: [{ timestamp: ["2026-05-04", "2026-05-05", "2026-05-06"].map(tag), indicators: { quote: [{ close: [0.91, 0.9, 0.92] }] } }] } } };
+  const neu = () => { localStorage.clear(); S = leererGesamtstand(); S.einstellungen.einfuehrung = 99; oeffnen("d1"); ui.einfuehrung = null; ui.verdeckt = false; ui.brokerErgebnis = {}; ui.brokerDepot = {}; ui.vorschau = null; ui.importSchlange = null; };
+  // 1) Import: ein Knopf, nichts durchgestrichen
+  neu(); window.__tageskurse = null; zeige("daten"); await dateienEinlesen([await hol()]);
+  pruefe(/8 umrechnen und übernehmen/.test(text()) && /10 × 78 USDT/.test(text()) && !/× 82 USDT/.test(text()) && /0,0000071 USDT/.test(text()) && !/0 übernehmen|0 von 8/.test(text()) && !q("tr.ueberspringen") && !q('[data-los="vorschau-ok"]'), "Vorschau: " + text());
+  q('[data-los="binance-fx-ok"]').click(); await warte(400);
+  pruefe(ui.vorschau && !D.buchungen.length, "ohne Tageskurs darf nichts halb gebucht werden");
+  window.__tageskurse = kurse; q('[data-los="binance-fx-ok"]').click();
+  pruefe(await bis(() => !ui.vorschau) && D.buchungen.length === 8, "ein Schritt: " + D.buchungen.length + " " + melde());
+  let l = hebelTrades(); pruefe(l.length === 4 && nah(l.reduce((a, x) => a + x.netto, 0), 10.3061464), "Ergebnis " + JSON.stringify(l));
+  // 2) Uebersicht ohne Einzahlung: Verlauf und Kennzahlen da, kein erfundener Prozentwert
+  zeige("uebersicht"); let v = hebelVerlauf(D);
+  pruefe(q("#hebel-verlauf svg") && nah(v.netto, 10.3061464) && nah(v.ddE, 24.1178) && v.ddP === null && v.serie === 1 && nah(v.faktor, 34.4239464 / 24.1178) && nah(v.schnittPlus, 11.4746488) && nah(v.schnittMinus, -24.1178), "Verlauf ohne Einzahlung " + JSON.stringify({ ...v, p: v.p.length }));
+  pruefe(q("#hebel-einzahlung") && q("[data-bx-holen]") && !/Noch leer/.test(text()), "Einzahlung + Abruf fehlen: " + text());
+  // 3) Einzahlung in USDT und in Euro
+  const form = (b, w, d) => { const e = q("#hebel-einzahlung").elements; e.betrag.value = b; e.w.value = w; e.datum.value = d; q("#hebel-einzahlung").requestSubmit(); };
+  form("0", "EUR", "2026-05-04"); await warte(80); pruefe(!D.buchungen.some((b) => b.typ === "einzahlung"), "0 darf nicht buchen");
+  form("100", "USDT", "2026-05-04"); await bis(() => D.buchungen.some((b) => b.typ === "einzahlung"));
+  let e = D.buchungen.find((b) => b.typ === "einzahlung"); pruefe(e && nah(e.betrag, 91) && e.konto === "Bitunix" && /100 USDT/.test(e.notiz), "USDT: " + JSON.stringify(e));
+  D.buchungen = D.buchungen.filter((b) => b.typ !== "einzahlung"); sichernAlle(); zeige("uebersicht"); form("100", "EUR", "2026-05-04"); await bis(() => D.buchungen.some((b) => b.typ === "einzahlung")); zeige("uebersicht");
+  v = hebelVerlauf(D); pruefe(nah(v.wert, 110.3061464) && nah(v.netto, 10.3061464) && nah(v.ddE, 24.1178) && nah(v.ddP, 17.95283008, 1e-5) && v.p.length === 5, "mit Einzahlung " + JSON.stringify(v));
+  pruefe(/Kontostand Hebel-Konto ?110,31/.test(text()) && /Eingezahlt ?100/.test(text()) && /Max\. Drawdown ?24,12 € ?17,95/.test(text()) && /Trefferquote ?75,00/.test(text()) && /Gebühren \+ Funding ?3,19/.test(text()) && !q("#hebel-einzahlung"), "Übersicht: " + text());
+  // 4) Kalender: Tageswerte
+  const g = gvJeTag(["d1"]), gt = (d) => { const x = g instanceof Map ? g.get(d) : (g.tage || g)[d]; return typeof x === "number" ? x : x?.summe ?? x?.gv ?? x?.wert ?? x?.netto; };
+  pruefe(nah(gt("2026-05-05"), 16.812, 0.01) && nah(gt("2026-05-06"), -6.5058536, 0.01), "Kalender: " + JSON.stringify(g instanceof Map ? [...g] : g).slice(0, 600));
+  ui.kalArt = undefined; zeige("kalender"); pruefe(/BTC|16,81/.test(text()) && q('[data-kalart="gv"]').classList.contains("aktiv"), "Futures-Depot öffnet nicht mit Tageswerten"); ui.kalArt = "termine"; zeige("uebersicht"); q("[data-bx-tage]").click(); pruefe(/16,81|\+17/.test(text()), "Kalenderseite: " + text().slice(0, 700));
+  // 5) Direktabruf: dieselben 4 Positionen (Zeiten 1 s daneben) nicht doppelt, eine neue dazu, offene XRP sichtbar
+  const p = (id, symbol, side, qn, a, z, fee, fund, auf, zu, real) => ({ positionId: id, symbol, side, maxQty: qn, entryPrice: a, closePrice: z, marginMode: "ISOLATION", leverage: 10, fee, funding: fund, realizedPNL: real, ctime: Date.parse(auf) + 1000, mtime: Date.parse(zu) + 1000 });
+  const liste = (netto) => [p("1", "BTCUSDT", "LONG", "0.02", "50000", "51000", "1.212", "-0.108", "2026-05-04T09:00:00Z", "2026-05-05T11:30:00Z", netto ? "18.68" : "20"), p("2", "SOLUSDT", "SHORT", "10", "80", "78", "0.948", "0", "2026-05-06T10:00:00Z", "2026-05-06T12:00:00Z", netto ? "19.052" : "20"),
+    p("3", "ETHUSDT", "SHORT", "0.5", "2000", "2050", "1.215", "0", "2026-05-06T10:15:00Z", "2026-05-06T12:10:00Z", netto ? "-26.215" : "-25"), p("4", "PEPEUSDT", "LONG", "1000000", "0.0000071", "0.0000072", "0.00858", "0", "2026-05-06T13:00:00Z", "2026-05-06T13:30:00Z", netto ? "0.09142" : "0.1"),
+    p("5", "XRPUSDT", "LONG", "100", "1.5", "1.6", "0.2", "0.05", "2026-05-06T14:00:00Z", "2026-05-06T15:00:00Z", netto ? "9.85" : "10"), p("6", "XRPUSDT", "SHORT", "50", "1.5", "1.4", "0.1", "0", "2026-05-06T16:00:00Z", "2026-05-06T17:00:00Z", netto ? "4.9" : "5")];
+  const teil = (x) => ({ status: 200, roh: JSON.stringify(x) }), offen = { code: 0, data: [{ positionId: "6", symbol: "XRPUSDT", qty: "50", side: "SHORT", leverage: 20, avgOpenPrice: "1.5", liqPrice: "1.58", unrealizedPNL: "-1.25" }], msg: "Success" };
+  const antwort = (h) => ({ broker: "bitunix", teile: { konto: teil({ code: 0, data: { marginCoin: "USDT", available: "80", frozen: "0", margin: "5", crossUnrealizedPNL: "0", isolationUnrealizedPNL: "-1.25" }, msg: "Success" }), positionen: teil(offen), ...h } });
+  for (const netto of [true, false]) { const h = bitunixHistorie(liste(netto)); pruefe(nah(+h[0]["realized pnl"], 18.68) && nah(+h[2]["realized pnl"], -26.215) && nah(+h[4]["realized pnl"], 9.85) && nah(+h[4]["position pnl"], 10), "netto=" + netto + ": " + JSON.stringify(h)); }
+  brokerSpeichern("bitunix", "a1".repeat(16), "b2".repeat(16)); window.__broker = { ...(window.__broker || {}), bitunix: antwort({ historie0: teil({ code: 0, data: { positionList: liste(true), total: "6" }, msg: "Success" }) }) };
+  zeige("uebersicht"); q("[data-bx-holen]").click(); pruefe(await bis(() => ui.vorschau), "keine Vorschau nach Abruf: " + melde());
+  if (!ui.vorschau) return f;
+  pruefe(ui.vorschau.neu === 1 && /2 umrechnen und übernehmen/.test(text()) && document.querySelectorAll("tr.ueberspringen").length === 8, "nur XRP Long neu: " + text().slice(0, 900));
+  q('[data-los="binance-fx-ok"]').click(); await bis(() => !ui.vorschau); zeige("uebersicht"); l = hebelTrades();
+  pruefe(l.length === 5 && nah(l.reduce((a, x) => a + x.netto, 0), 10.3061464 + 9.85 * 0.92) && Object.keys(S.depots).length === 1, "nach Abruf " + JSON.stringify(l.map((x) => [x.name, x.netto])));
+  pruefe(/Offene Positionen 1/.test(text()) && /XRPUSDT Short 20×/.test(text()) && /-1,25 USDT|−1,25 USDT/.test(text()) && /Liquidation 1,58/.test(text()), "offene Position: " + text());
+  q("[data-bx-holen]").click(); await bis(() => /keine neuen/.test(melde())); pruefe(!ui.vorschau && /keine neuen/.test(melde()), "zweiter Abruf: " + melde());
+  // danach dieselbe Datei: auch nichts doppelt
+  zeige("daten"); await dateienEinlesen([await hol()]); pruefe(ui.vorschau.buchungen.every((b) => b.ueberspringen && b.grund === "schon importiert") && /nichts Neues/.test(text()) && !q('[data-los^="binance-fx"]'), "Datei nach Abruf: " + text().slice(0, 500)); ui.vorschau = null; ui.importSchlange = null;
+  // 6) fehlendes Recht fuer die Historie: offene Positionen trotzdem da
+  window.__broker.bitunix = antwort({ historie0: teil({ code: 10005, data: null, msg: "x" }) }); zeige("uebersicht"); q("[data-bx-holen]").click(); await bis(() => /geschlossene konnte/.test(melde())); pruefe(/geschlossene konnte/.test(melde()) && D.perp.perps.length === 1, "Historie ohne Recht: " + melde());
+  // 7) leeres Bitunix-Depot: nie nur "Noch leer"
+  neu(); D.name = "Bitunix futures"; zeige("uebersicht"); pruefe(q("[data-bx-holen]"), "leeres Depot ohne Weg zu Bitunix: " + text());
+  D.perp = { zeit: "2026-05-06T18:00:00Z", cash: [{ waehrung: "USDT", betrag: 80, name: "Verfügbar" }], perps: [] }; zeige("uebersicht"); pruefe(!/Noch leer/.test(text()) && /Verfügbar ?80/.test(text()), "nur Abruf: " + text());
+  // 9) Dokumente: aufnehmen, ordnen, Papierkorb, Abgleich in beide Richtungen
+  const dat = (n, x = "abc", typ = "") => new File([x], n, { type: typ });
+  zeige("mehr"); pruefe(q('[data-ziel="dokumente"]'), "Mehr ohne Dokumente"); q('[data-ziel="dokumente"]').click();
+  await dokumenteAufnehmen([dat("Steuerbescheinigung_2025.pdf"), dat("Kontoauszug 20241105.pdf", "defg"), dat("x.html", "<b>1</b>"), dat("leer.pdf", ""), { name: "riesig.pdf", size: 16e6 }]);
+  const L = () => S.dokumente, dk = (n) => L().find((x) => x.name === n);
+  pruefe(L().length === 3 && dk("Steuerbescheinigung_2025.pdf").art === "Steuer" && dk("Steuerbescheinigung_2025.pdf").jahr === 2025 && dk("Kontoauszug 20241105.pdf").jahr === 2024 && dk("Kontoauszug 20241105.pdf").art === "Kontoauszug" && /leer\.pdf: leer · riesig\.pdf: größer/.test(melde()), "Aufnehmen: " + JSON.stringify(L()) + melde());
+  pruefe(/2025 1.*2024 1/.test(text()), "Jahre: " + text()); pruefe(!/noch auf dem anderen Gerät/.test(text()), "vorhandene Datei gilt als fehlend"); { const s = q('[data-dok-filter="jahr"]'); s.value = "2024"; s.dispatchEvent(new Event("change", { bubbles: true })); pruefe(!/Steuerbescheinigung_/.test(text()) && /Kontoauszug 2024/.test(text()), "Filter Jahr"); ui.dokJahr = null; zeichnen(); }
+  const st = dk("Steuerbescheinigung_2025.pdf"); q(`[data-dok="${st.id}"]`).click(); q("#dok-form").elements.notiz.value = "Bank <i>A</i>"; q("#dok-form").elements.jahr.value = "2023"; q("#dok-form").requestSubmit(); pruefe(st.notiz === "Bank <i>A</i>" && st.jahr === 2023 && !q("#inhalt i"), "Bearbeiten/Schutz vor HTML");
+  { const geteilt = [], alt = APP.teilen; APP.teilen = (n, m, b) => { geteilt.push([n, m, atob(b)]); return true; }; dokOeffnen(dk("x.html")); dokOeffnen({ ...st, name: "Bögen/../ä.pdf" }); APP.teilen = alt; pruefe(geteilt[0][1] === "application/octet-stream" && geteilt[0][2] === "<b>1</b>" && geteilt[1][0] === "Boegen_._ae.pdf", "Öffnen: " + JSON.stringify(geteilt)); }
+  q(`[data-dok="${st.id}"]`).click(); q('[data-dok-los="weg"]').click(); pruefe(st.weg && !/Steuerbescheinigung_/.test(text()) && /Papierkorb \(1\)/.test(text()) && APP.originalLesen(st.id), "Papierkorb"); q("[data-dok-korb]").click(); q(`[data-dok="${st.id}"]`).click(); q('[data-dok-los="zurueck"]').click(); pruefe(!st.weg, "Wiederherstellen"); ui.dokKorb = false;
+  pruefe(zipIndex().some((x) => x.pfad === "originale/Dokumente/2023/Steuerbescheinigung_2025.pdf"), "ZIP: " + JSON.stringify(zipIndex().map((x) => x.pfad)));
+  st.weg = new Date(Date.now() - 31 * 864e5).toISOString(); zeige("dokumente"); pruefe(L().find((x) => x.id === st.id).tot && !APP.originalLesen(st.id), "nach 30 Tagen"); 
+  const kz = dk("Kontoauszug 20241105.pdf"), d1 = { id: "dort1234", name: "Vertrag.pdf", art: "Vertrag", jahr: 2022, groesse: 3, zeit: "2026-01-01T00:00:00Z", stand: "2026-01-01T00:00:00Z" };
+  let gegen = { ...leererGesamtstand(), dokumente: [d1, { ...st, weg: undefined, tot: undefined }, { ...kz, name: "alt.pdf", stand: "2020-01-01" }] }, rev = 7; const ablage = { dort1234: btoa("xyz"), [st.id]: btoa("abc") }, vorher = APP.handyAbruf, wege = [];
+  APP.handyAbruf = (roh, id) => { const x = JSON.parse(roh); wege.push(x.was); let r = { error: "?" };
+    if (x.was === "geben") { if (x.rev !== rev) r = { veraltet: true }; else { gegen = JSON.parse(x.stand); r = { rev: ++rev }; } } else if (x.was === "dokListe") { for (const y of gegen.dokumente) if (y.tot) delete ablage[y.id]; r = { da: x.ids.filter((i) => ablage[i]) }; } else if (x.was === "dokHolen") r = { b64: ablage[x.id] }; else if (x.was === "dokGeben") { ablage[x.id] = x.b64; r = { ok: true }; }
+    setTimeout(() => window.kursAntwort(id, btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(r))))), 2); };
+  const fehlt = await dokAbgleich(gegen, 7); pruefe(!fehlt && rev === 8 && L().length === 4 && gegen.dokumente.length === 4 && dk("Vertrag.pdf") && atob(APP.originalLesen("dort1234")) === "xyz" && atob(ablage[kz.id]) === "defg" && gegen.dokumente.find((x) => x.id === kz.id).name === kz.name && gegen.dokumente.find((x) => x.id === st.id).tot && !ablage[st.id], "Abgleich: " + fehlt + JSON.stringify([L(), gegen.dokumente, wege]));
+  wege.length = 0; await dokAbgleich(gegen, 8); pruefe(wege.join() === "dokListe", "zweiter Abgleich ohne Arbeit: " + wege); if (vorher) APP.handyAbruf = vorher; else delete APP.handyAbruf;
+  { const a = { ...leererGesamtstand(), dokumente: [d1] }, b = leererGesamtstand(); pruefe(abglKern(a) === abglKern(b) && !abglMischen(a, b).dokumente && abglMischen(b, a).dokumente.length === 1, "Dokumente gehören nicht in den großen Vergleich"); }
+  { const a = leererGesamtstand(), i = a.aktiv || Object.keys(a.depots)[0]; a.depots[i] = a.depots[i] || {}; const b = JSON.parse(JSON.stringify(a)); a.depots[i].perp = { zeit: "2026-05-06T18:00:00Z", perps: [] };
+    pruefe(abglKern(a) === abglKern(b), "Abruf der Positionen löst Rückfrage aus"); pruefe(abglMischen(b, a).depots[i].perp?.zeit === "2026-05-06T18:00:00Z", "eigener Abruf geht beim Holen verloren"); b.depots[i].perp = { zeit: "2026-05-07T18:00:00Z", perps: [] }; pruefe(abglMischen(b, a).depots[i].perp.zeit === "2026-05-07T18:00:00Z" && abglMischen(a, b).depots[i].perp.zeit === "2026-05-07T18:00:00Z", "neuerer Abruf zählt nicht"); }
+  // 10) Bild in die Notizen: Knopf nach dem Erstellen und Strg+V
+  const cv = document.createElement("canvas"); cv.width = cv.height = 8; const png = cv.toDataURL("image/png").split(",")[1], nn = (S.notizen || []).length;
+  bildNotizAnbieten("depot-kompass-test-2026-12-24.png", png, "BTC Long"); q("#bild-notiz button").click(); await bis(() => (S.notizen || []).length === nn + 1); { const n = S.notizen.at(-1); pruefe(n.titel === "BTC Long" && /^data:image\/jpeg/.test(n.bild?.daten) && !q("#bild-notiz"), "Bild in Notizen: " + JSON.stringify(n).slice(0, 200)); }
+  { const z = new DataTransfer(); z.items.add(new File([b64ZuBytes(png)], "image.png", { type: "image/png" })); zeige("uebersicht"); document.dispatchEvent(new ClipboardEvent("paste", { clipboardData: z, bubbles: true })); pruefe(ui.seite === "notizen" && ui.bildImport?.length === 1 && /^Bild \d\d\.\d\d\.\d{4}/.test(ui.bildImport[0].name), "Einfügen: " + ui.bildImport?.[0]?.name); q('[data-bild-import="notiz"]').click(); await bis(() => S.notizen.length === nn + 2); pruefe(S.notizen.length === nn + 2, "eingefügtes Bild fehlt"); }
+  for (const x of WAS_NEU["0.136"].concat(WAS_NEU_KURZ["0.136"])) pruefe(trKern(x, "en"), "Englisch Was-ist-neu: " + x.slice(0, 40));
+  // 12) Tagebuch: Trefferquote zaehlt Trades, Ein- und Ausstieg wie beim Broker (27a, erfunden)
+  { S = leererGesamtstand(); S.einstellungen.einfuehrung = 99; oeffnen("d1"); ui.einfuehrung = null; ui.kalArt = ui.gvTag = ui.gvMonat = ui.tagebuchAuf = null; D.name = "Bitunix"; zeige("daten"); await dateienEinlesen([await hol()]); q('[data-los="binance-fx-ok"]').click(); await bis(() => !ui.vorschau); zeige("uebersicht");
+    const tt = tagebuchTage(), tx = () => q("#tagebuch").textContent.replace(/\s+/g, " "), n = Object.values(tt).flat();
+    pruefe(n.length === 4 && treffer(n) === 3 && tt["2026-05-05"].length === 1 && tt["2026-05-06"].length === 3 && Math.abs(n.reduce((a, x) => a + x.netto, 0) - 10.3061464) < 1e-6, "Tagebuch: " + JSON.stringify(tt));
+    pruefe(/Treffer gesamt ?75,00 % ?3 von 4/.test(tx()) && /Treffer heute ?– ?kein Trade/.test(tx()) && /Ø Trades je Handelstag ?2 /.test(tx()), "Tagebuch-Kopf: " + tx());
+    const sol = tt["2026-05-06"].find((x) => /SOL/.test(x.name)), btc = tt["2026-05-05"][0]; pruefe(sol.ein === "80 USDT" && sol.aus === "78 USDT" && btc.ein === "50.000 USDT" && btc.aus === "51.000 USDT" && btc.aufTag === "2026-05-04" && /^\d\d:\d\d$/.test(btc.aufUhr + "") && /^\d\d:\d\d$/.test(btc.zuUhr), "Ein-/Ausstieg: " + JSON.stringify([sol, btc]));
+    pruefe(/Einstieg 80 USDT → Ausstieg 78 USDT/.test(tx()), "Zeile: " + tx()); q('details[data-tbtag="2026-05-06"] summary').click(); await warte(60); zeichnen(); pruefe(q('details[data-tbtag="2026-05-06"]').open && !q('details[data-tbtag="2026-05-05"]').open, "Tag bleibt nicht offen");
+    q("#tagebuch [data-bx-tage]").click(); q('[data-gvtag="2026-05-06"]').click(); const kt = text(); pruefe(/Trades an diesem Tag: 3 · 2 von 3 Treffer/.test(kt) && /Einstieg 80 USDT → Ausstieg 78 USDT/.test(kt) && !/Einstand/.test(kt) && /Trefferquote Trades ?75,00 % ?3 von 4/.test(kt) && /Trefferquote ges\. ?75,00/.test(kt), "Kalendertag: " + kt);
+    // Aktien: nur mit verbundenem Broker von selbst; Kauf 10 × 9 + 1 Gebuehr, Verkauf 10 × 12 - 1 => +28, Einstieg 9,1
+    S.depots.d2 = neuesDepot("Kraken", "eigen"); oeffnen("d2"); D.instrumente.i1 = { name: "Testwert", ticker: "TST.DE", art: "Aktie" }; D.buchungen.push({ nr: 1, typ: "kauf", instrument: "i1", datum: "2026-05-01", stueck: 10, kurs: 9, gebuehr: 1 }, { nr: 2, typ: "verkauf", instrument: "i1", datum: "2026-05-04", stueck: 10, kurs: 12, gebuehr: 1 });
+    const alt = APP.schluesselEnde; APP.schluesselEnde = () => ""; ui.alle = false; zeige("uebersicht"); pruefe(!q("#tagebuch"), "Tagebuch ohne Broker-Verbindung"); APP.schluesselEnde = (d) => (d === "brokerkraken" ? "ab12" : ""); zeichnen(); const a = tagebuchTage()["2026-05-04"][0]; pruefe(q("#tagebuch") && Math.abs(a.netto - 28) < 1e-9 && a.ein === "9,1 €" && a.aus === "12 €" && a.aufTag === "2026-05-01", "Aktien-Tagebuch: " + JSON.stringify(a)); APP.schluesselEnde = alt; oeffnen("d1"); delete S.depots.d2; }
+  // 13) Knock-out aus dem Namen; Sollwerte Python: Hebel 27523,5/(27523,5-24047,7378)=7,92, 28126/(28126-24047,7378)=6,90
+  { const b = (n) => derivatAusName(n).basispreis; pruefe(b("Nasdaq-100 Index® Long 24.047,7378 Pt.") === 24047.7378 && b("DAX Short 24.500 Pt.") === 24500 && b("OPEN END TURBO LONG AUF NASDAQ 100") === null && b("TURBO AUF S&P 500") === null && b("Long 105,5 $") === 105.5 && b("VONTOBEL TURBOP O.END NVIDIA 224,76") === 224.76 && b("TURBO LONG AUF NASDAQ 100 24047.7378") === 24047.7378 && b("Long 100 $") === 100, "Basispreis: " + ["Nasdaq-100 Index® Long 24.047,7378 Pt.", "DAX Short 24.500 Pt.", "OPEN END TURBO LONG AUF NASDAQ 100"].map(b));
+    const i = { name: "Nasdaq-100 Index® Long 24.047,7378 Pt.", onvistaName: "OPEN END TURBO LONG AUF NASDAQ 100", art: "Knock-out", kurs: 35.38, derivat: { quelle: "name", basispreis: 100, basisTicker: "NQ=F", basisWaehrung: "USD" } }; const alt = window.Android.chartZeitraum, eA = EIN().eurUsd; EIN().eurUsd = { kurs: 1.153 };
+    window.Android.chartZeitraum = (t, z, id) => setTimeout(() => window.kursAntwort(id, btoa(JSON.stringify({ chart: { result: [{ meta: { regularMarketPrice: 28126, currency: "USD", regularMarketTime: 1 } }] } }))), 2); await derivatAktualisieren(i); window.Android.chartZeitraum = alt;
+    const r = derivatRechnung(i, null); pruefe(i.derivat.basispreis === 24047.7378 && r.KO === 24047.7378 && Math.abs(r.hebel - 6.9) < 0.05 && r.bv === 0.01, "alter Stand mit 100: " + JSON.stringify([i.derivat, r])); EIN().eurUsd = eA; }
+  // 14) Uebungs-Trades aus dem Chart Analyst (erfunden): eigenes Depot, zaehlt nicht zum Vermoegen
+  { const csv = "\ufeffStrategie;Broker;Stufe;Maker %;Taker %;Angelegt;Gefüllt;Geschlossen;Symbol;Seite;Art;Hebel;Einsatz USDT;Menge;Einstieg;Ausstieg;Grund;Stop;Ziel;Vor Gebühren;Gebühren;Funding;Nach Gebühren;Kontostand danach;Kurs im Chart;Kurs bei Bitunix;Abweichung %;Quelle\r\nA;Bitunix;;0,02;0,06;05.05.2026 09:00:00;05.05.2026 09:01:00;05.05.2026 10:30:00;BTC;Long;Markt;50;20;0,02;50000;51000;Ziel;;;20;1,212;0;18,788;1018,788;;;;x\r\nA;Bitunix;;0,02;0,06;06.05.2026 09:00:00;06.05.2026 09:01:00;06.05.2026 10:30:00;PEPE;Short;Markt;50;20;1000000;0,00000712;0,00000734;Stop;;;-0,22;0,01;0;-0,23;1018,558;;;;x\r\n";
+    const vorher = Object.keys(S.depots).length, vermoegen = eigeneDepots().length; zeige("daten"); await dateienEinlesen([new File([csv], "paper-trading-a-2026-05-06.csv")]); pruefe(ui.vorschau?.format === "Chart Analyst – Übungs-Trades" && ui.vorschau.buchungen.length === 4, "Übungs-CSV: " + melde()); q('[data-los="binance-fx-ok"]')?.click(); await bis(() => !ui.vorschau); ui.alle = false; zeige("uebersicht");
+    const tt = Object.values(tagebuchTage()).flat(), f2 = q("#hebel-einzahlung")?.elements; pruefe(Object.keys(S.depots).length === vorher + 1 && D.name === "Übungskonto" && D.rolle === "beobachtet" && eigeneDepots().length === vermoegen && tt.length === 2 && treffer(tt) === 1 && tt.some((x) => x.ein === "0,00000712 USDT" && x.aus === "0,00000734 USDT") && f2?.betrag.value === "1000" && f2.w.value === "USDT" && f2.datum.value === "2026-05-05", "Übungskonto: " + JSON.stringify([D.name, D.rolle, tt, f2?.betrag.value]));
+    q("#hebel-einzahlung").requestSubmit(); await bis(() => /Kontostand Hebel-Konto/.test(text())); pruefe(/Kontostand Hebel-Konto/.test(text()) && /Max\. Drawdown/.test(text()), "Übungskonto-Verlauf: " + text().slice(0, 500)); const weg = S.aktiv; oeffnen("d1"); delete S.depots[weg]; }
+  // 11) Englisch ohne deutschen Rest auf allen neuen Seiten
+  S.einstellungen.sprache = "en"; window.__fehlend = new Set(); ui.notiz = null; ui.dokOffen = kz.id; zeige("dokumente"); ui.dokOffen = kz.id; zeichnen(); kz.weg = new Date().toISOString(); ui.dokKorb = true; zeichnen(); ui.dokKorb = false; delete kz.weg; zeige("mehr");
+  zeige("uebersicht"); ui.kalArt = "gv"; ui.gvTag = "2026-05-06"; zeige("kalender"); ui.gvTag = null; D.name = "Bitunix"; delete D.perp; zeige("uebersicht"); zeige("daten"); window.__tageskurse = kurse; await dateienEinlesen([await hol()]); q('[data-los="binance-fx-ok"]')?.click(); await bis(() => !ui.vorschau); zeige("uebersicht"); D.perp = { zeit: "2026-05-06T18:00:00Z", cash: [{ waehrung: "USDT", betrag: 80, name: "Verfügbar" }], perps: [{ symbol: "XRPUSDT", short: true, stueck: 5, hebel: 2, einstieg: 1, liq: 2, offen: 1 }, { symbol: "BTCUSDT", stueck: 5, hebel: 2, einstieg: 1, liq: 2, offen: 1 }] }; zeige("uebersicht"); zeige("broker"); bildNotizAnbieten("a.png", png, "x"); await warte(150); q("#bild-notiz")?.remove();
+  for (const z of window.__fehlend) if (/[a-zäöü]{3}/i.test(z) && !/^http|Kontoauszug 2024|\.(html|pdf)$|^Bitunix|Bitunix Perp$|^(EUR|USDT|USDC|Trading 212|Binance|Bitpanda|Alpaca)$/.test(z)) f.push("Englisch fehlt: " + z.slice(0, 260)); window.__fehlend = null; S.einstellungen.sprache = "de";
+  // 8) Englisch: alle neuen Texte
+  for (const t of ["Nur umrechnen und erst ansehen", "Schließen", "Aus dieser Datei kommt nichts Neues dazu. Den Grund siehst du unten bei jeder Zeile.", "Alle geschlossenen Positionen sind schon im Depot.", "Offenes Ergebnis zusammen", "Bitunix verrät der App keine Einzahlungen. Trag sie einmal ein, dann zeigt sie Kontostand, Prozent und Drawdown.",
+    "Wie viel hast du eingezahlt?", "Tag der Einzahlung", "Einzahlung speichern", "Einzahlung gespeichert.", "Max. Drawdown", "Ø Gewinn je Trade", "Ø Verlust je Trade", "Gewinne ÷ Verluste", "Längste Verlustserie", "🔄 Von Bitunix holen (nur lesen)", "🔌 Mit Bitunix verbinden (nur lesen)", BROKER.bitunix.liefert,
+    "Stand geholt, keine neuen geschlossenen Positionen.", "Offene Positionen sind da, geschlossene konnte die App nicht holen.", "Der Stand ändert sich nur, wenn du ihn neu holst.", "💱 114 umrechnen und übernehmen", "📥 3 neue geschlossene Positionen ansehen", "114 Buchungen sind in USDT oder USDC. Beim Übernehmen rechnet die App sie in Euro um, mit dem Tageskurs vom Handelstag (Yahoo).",
+    "Die Linie springt mit jedem geschlossenen Trade, nach Gebühren und Funding. Gestrichelt: dein eingezahltes Geld. Offene Positionen stehen darunter und zählen hier noch nicht mit."]) pruefe(trKern(t, "en"), "Englisch fehlt: " + t);
+  window.__tageskurse = null; APP.schluesselSetzen("brokerbitunix", ""); neu();
+  return f;
+}
+
 // 0.115 (Wunsch 13.12.2026): realisierte Verluste in der Kachel „Realisiert“ + Max. Drawdown unter dem Wertverlauf.
 // Sollwerte Drawdown: Python/Decimal (Testreihe erfunden, nur Rechenprüfung): ddP 0,2 · ddE 220. Verluste: aus den Testdateien unabhängig nachgerechnet.
 // 0.122: eigene Datendienste (Antwortformen: Alpha Vantage/Twelve Data echt geprüft, Finnhub/FMP nach Doku) und KI-Linien.
@@ -3439,7 +3554,7 @@ async function brokerTest() {
   pruefe(brokerErkennen(A(16, "a1"), A(16, "b2")).join() === "bitunix,trading212", "Erkennung Bitunix: " + brokerErkennen(A(16, "a1"), A(16, "b2")));
   const bxT = (konto, pos) => ({ broker: "bitunix", teile: { konto: { status: 200, roh: JSON.stringify(konto) }, positionen: { status: 200, roh: JSON.stringify(pos) } } });
   const kOk = { code: 0, data: [{ marginCoin: "USDT", available: "812.5", frozen: "0", margin: "37.25" }], msg: "Success" };
-  const vorher = JSON.stringify(S.depots);
+  const ohnePerp = () => JSON.stringify(S.depots, (k, w) => (k === "perp" || k === "geaendert" ? undefined : w)), vorher = ohnePerp();
   brokerSpeichern("bitunix", A(16, "a1"), A(16, "b2"));
   window.__broker.bitunix = bxT(kOk, { code: 0, data: [{ symbol: "SOLUSDT", qty: "12.5", side: "LONG", leverage: 100, avgOpenPrice: "120.25", liqPrice: "119.4", unrealizedPNL: "-3.75" },
     { symbol: "XRPUSDT", qty: "400", side: "SHORT", leverage: 50, avgOpenPrice: "2.125", liqPrice: "0", unrealizedPNL: "8.5" }], msg: "Success" });
@@ -3448,7 +3563,7 @@ async function brokerTest() {
   pruefe(!bx.fehler && bx.perps.length === 2 && !bx.perps[0].short && bx.perps[1].short && bx.perps[1].liq === null && bx.perps[0].offen === -3.75, "Bitunix: " + JSON.stringify(bx));
   pruefe(bx.cash.map((k) => k.betrag).join() === "812.5,37.25", "Bitunix-Guthaben: " + JSON.stringify(bx.cash));
   pruefe(/SOLUSDT Long 100×/.test(karte()) && /XRPUSDT Short 50×/.test(karte()) && /120,25/.test(karte()) && /Liquidation –/.test(karte()) && !/fehlt in der App|Alles stimmt/.test(karte()), "Bitunix-Karte: " + karte());
-  pruefe(JSON.stringify(S.depots) === vorher && !JSON.stringify(S).includes(A(16, "b2")), "Bitunix hat gebucht oder Schluessel im Stand");
+  pruefe(ohnePerp() === vorher && !JSON.stringify(S).includes(A(16, "b2")) && !JSON.stringify(S).includes(A(16, "a1")), "Bitunix hat gebucht oder Schluessel im Stand");
   ui.verdeckt = true; pruefe(!/812|37,25|12,5|400|3,75|8,5/.test(karte()), "Betraege aus zeigt Bitunix-Zahlen: " + karte()); ui.verdeckt = false;
   window.__broker.bitunix = bxT(kOk, { code: 0, data: [], msg: "Success" }); await brokerAbgleichen("bitunix");
   pruefe(/Keine offene Futures-Position/.test(karte()), "Bitunix leer: " + karte());
@@ -4072,6 +4187,9 @@ async function seitePruefen(q) {
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "screenshot") {
       const f = await screenshotTest();
+      text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
+    } else if (q.get("modus") === "neu0136") {
+      const f = await neu0136Test();
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "neu0134") {
       const f = await neu0134Test();
