@@ -2,6 +2,13 @@
 
 All versions are **alpha** (test phase). Newest first.
 
+## 0.135 – 24 Dec 2026 – Connect phone and desktop
+- 🔗 Connect phone and desktop: under More → “Connect to desktop”, phone and desktop app share the same portfolios, bookings, alerts, notes and watchlist. This works only in your own Wi-Fi, encrypted and without an account. If you changed something on both devices, the app asks which state should apply. The other one is kept first.
+- 💾 One backup for app and chart: if the desktop app is connected to Chart Analyst, its backup also contains drawings, indicators and practice accounts from the chart.
+- 📈 Open Bitunix positions in the chart (desktop only, off by default): under More → Connections you can let the connected Chart Analyst show entry, size, leverage and liquidation of your open futures. Read only, the key stays in the app.
+- ⏱️ App lock at your choice: the PIN can now also be asked again only after 30 minutes, 1 hour or 4 hours.
+- 🪙 Crypto ETPs in the watchlist: exchange-traded crypto products are no longer mixed up with the coin itself. The app corrects existing entries on its own.
+
 ## 0.133 – 23.12.2026 – Futures portfolio and pictures with fees
 - ⚖️ Futures portfolio shown correctly: a portfolio with only leveraged trades now shows the result after fees, the result before fees, the fees including funding and the hit rate. All closed trades are listed below. Tiles that were always 0 there are gone.
 - 🖼️ Import futures pictures: from a picture of closed positions the app reads quantity, entry, exit, fees and funding. It books only if the numbers add up – otherwise it tells you what is missing. If you load the full file later, it replaces the pictures.

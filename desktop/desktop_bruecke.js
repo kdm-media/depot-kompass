@@ -24,6 +24,14 @@
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
   };
   const S = (n) => (...a) => sync(n, a);
+  // 0.134: Im Heimnetz (http) gibt es navigator.clipboard nicht - dort ueber ein unsichtbares Textfeld kopieren
+  const kopierenSicher = window.dkKopieren = async (text) => {
+    try { if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true; } } catch { /* anderer Weg */ }
+    const t = document.createElement("textarea"), vorher = document.activeElement;
+    t.value = text; t.readOnly = true; t.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0"; document.body.appendChild(t); t.focus(); t.select(); t.setSelectionRange(0, text.length);
+    let ok = false; try { ok = document.execCommand("copy"); } catch { /* nicht moeglich */ }
+    t.remove(); vorher?.focus?.(); return ok;
+  };
   let rev = null;
   window.Android = {
     laden: () => { const d = sync("laden", []); rev = sync("revision", []); return d; },
@@ -39,7 +47,7 @@
     // Audit 23.11.: wie MainActivity - nach richtiger PIN die Oberflaeche selbst entsperren (vorher blieb die PIN-Seite bis zum Neuladen)
     pinPruefen: (pin) => { const r = sync("pinPruefen", [pin]); if (r === "ok") setTimeout(() => window.entsperrt && window.entsperrt(), 0); return r; }, sperreAufheben: S("sperreAufheben"), allesLoeschen: S("allesLoeschen"),
     schluesselSetzen: S("schluesselSetzen"), schluesselEnde: S("schluesselEnde"),
-    verschluesseln: S("verschluesseln"), entschluesseln: S("entschluesseln"), jetztSichern: S("jetztSichern"),
+    verschluesseln: S("verschluesseln"), entschluesseln: S("entschluesseln"), jetztSichern: S("jetztSichern"), chartStandGeben: S("chartStandGeben"),
     originalAblegen: S("originalAblegen"), originalLesen: S("originalLesen"), originalLoeschen: S("originalLoeschen"),
     zipExport: S("zipExport"), zipLesen: S("zipLesen"),
     ordnerWaehlen: () => alert("Auf dem Desktop liegen Sicherungen im Datenordner unter „sicherungen“."),
@@ -68,12 +76,15 @@
         return true;
       } catch { return false; }
     },
-    kopieren: (text) => { try { navigator.clipboard.writeText(String(text)); } catch { /* ohne Zwischenablage */ } },
+    kopieren: (text) => { kopierenSicher(String(text)); },
     modelle: (id) => netz("modelle", [], id), ki: (k, id) => netz("ki", [k], id),
     kiAnfrage: (anbieter, modell, koerper, id) => netz("kiAnfrage", [anbieter, modell, koerper], id),
     // Chart Analyst 0.2.54: Verbindung (nur Desktop)
+    handyLesen: S("handyLesen"), handyNeu: S("handyNeu"), handyZurueck: S("handyZurueck"),   // 0.134: Gegenstueck zur Handy-App
+    verbindungPositionenSetzen: S("verbindungPositionenSetzen"),
     verbindungLesen: S("verbindungLesen"), verbindungNeu: S("verbindungNeu"), verbindungSpeichern: S("verbindungSpeichern"),
     verbindungTesten: S("verbindungTesten"), verbindungTrennen: S("verbindungTrennen"),
+    verbindungAbgleichSetzen: S("verbindungAbgleichSetzen"),
   };
   // App-Sperre nach Zeit (wie onResume in der App): Tab war laenger als "Sperre nach" im Hintergrund -> sperren und neu laden
   let weg = 0;
@@ -81,7 +92,7 @@
     if (document.hidden) { weg = Date.now(); return; }
     try {
       const st = JSON.parse(window.Android.sicherheitStatus());
-      if (st.pin && weg && Date.now() - weg >= (st.sperreNach || 60) * 1000) { sync("sperren", []); location.reload(); }
+      if (st.pin && weg && Date.now() - weg >= (st.sperreNach ?? 60) * 1000) { sync("sperren", []); location.reload(); }
     } catch { /* Server weg */ }
   });
 })();
@@ -97,25 +108,36 @@
 
   function dialog() {
     const v = lesen() || {};
+    let hd = {}; try { hd = api("handyLesen") || {}; } catch { /* aelterer Server */ }
     const d = document.createElement("div");
     d.id = "ca-verbindung";
     d.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.55);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:24px 12px";
     d.innerHTML = `<section class="karte" style="max-width:560px;width:100%;margin:0">
       <h2 style="margin-top:0">🔗 Verbindung Chart Analyst</h2>
-      <p class="klein">Wie bei Sonarr/Radarr: Jeder Dienst hat einen eigenen API-Schlüssel. Diesen Schlüssel trägst du im Chart Analyst unter
-        ⇄ Verbindungen ein, den Schlüssel des Chart Analyst hier. Nur im eigenen Netz, ohne Internet. Der Chart Analyst sieht nur Name, Ticker, ISIN
-        und Art deiner Werte – <b>keine Stückzahlen, keine Beträge</b>. Ist die App gesperrt, bekommt er nichts.</p>
-      <label class="klein"><b>API-Schlüssel dieser App</b></label>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 12px"><input id="cav-eigen" type="password" readonly value="${h(v.eigenerSchluessel)}" style="flex:1;min-width:180px;font-family:monospace">
-        <button class="knopf klein" id="cav-zeig" type="button">👁</button><button class="knopf klein" id="cav-kopie" type="button">📋 Kopieren</button>
+      <p class="klein">Danach übernimmt die App deine Favoriten aus dem Chart, und im Chart siehst du, was in deinem Depot und auf deiner Liste ist.
+        Es reicht, die Verbindung <b>auf einer Seite</b> einzutragen. Übertragen werden Name, Ticker, ISIN und Art, <b>keine Stückzahlen, keine Beträge,
+        keine Broker-Schlüssel</b> (Ausnahme: der Haken für offene Positionen unten). Nur im eigenen Netz. Ist die App gesperrt, zeigt der Chart den letzten Stand.</p>
+      <label class="klein"><b>Schlüssel dieser App</b></label>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:4px 0 12px"><span style="flex:1;min-width:120px;letter-spacing:2px" aria-hidden="true">••••••••••••••••</span>
+        <button class="knopf klein" id="cav-kopie" type="button">📋 Kopieren</button>
         <button class="knopf klein" id="cav-neu" type="button">↻ Neu</button></div>
       <label class="klein"><b>Adresse des Chart Analyst</b></label>
       <input id="cav-adr" value="${h(v.caAdresse)}" placeholder="z. B. http://IP-im-Heimnetz:8790" style="width:100%;margin:4px 0 12px;box-sizing:border-box">
       <label class="klein"><b>API-Schlüssel des Chart Analyst</b></label>
-      <input id="cav-key" type="password" placeholder="${v.caSchluesselGesetzt ? "•••••• gespeichert (leer lassen = unverändert)" : "aus dem Chart Analyst: ⇄ Verbindungen"}" style="width:100%;margin:4px 0 12px;box-sizing:border-box">
-      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><button class="knopf" id="cav-speichern" type="button">Speichern</button>
-        <button class="knopf" id="cav-test" type="button">Verbindung testen</button><button class="knopf" id="cav-trennen" type="button">Trennen</button>
+      <input id="cav-key" type="password" placeholder="${v.caSchluesselGesetzt ? "•••••• gespeichert (leer lassen = unverändert)" : "im Chart: 🔗 Verbindungen → Kopieren"}" style="width:100%;margin:4px 0 12px;box-sizing:border-box">
+      <label class="klein" style="display:flex;gap:8px;align-items:center;margin:0 0 12px"><input type="checkbox" id="cav-abgleich" style="width:auto"${v.abgleich === false ? "" : " checked"}> Schlüssel für Datendienste in beiden Programmen gemeinsam nutzen</label>
+      <label class="klein" style="display:flex;gap:8px;align-items:center;margin:0 0 12px"><input type="checkbox" id="cav-pos" style="width:auto"${v.positionen ? " checked" : ""}> Meine offenen Bitunix-Positionen im Chart zeigen (Einstieg, Menge, Hebel, Liquidation – nur lesen)</label>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><button class="knopf haupt" id="cav-speichern" type="button">Verbinden</button>
+        <button class="knopf" id="cav-test" type="button">Testen</button><button class="knopf" id="cav-trennen" type="button">Trennen</button>
         <button class="knopf" id="cav-zu" type="button">Schließen</button></div>
+      <hr style="border:0;border-top:1px solid var(--linie, #8884);margin:18px 0 12px">
+      <h2 style="margin-top:0">📱 Verbindung zum Handy</h2>
+      <p class="klein">Danach haben Handy-App und Desktop-App dieselben Depots, Alarme, Notizen und dieselbe Watchlist. Nur im eigenen WLAN und verschlüsselt. Der Schlüssel fürs Handy ist ein anderer als der für den Chart Analyst: <b>Er gibt Zugriff auf alle Depotdaten.</b> Bitte nicht weitergeben.</p>
+      <ol class="klein" style="margin:0 0 10px;padding-left:20px"><li>Hier auf „Für das Handy kopieren“ klicken. Am einfachsten geht das, wenn du diese Seite kurz im Handy-Browser öffnest.</li><li>In der Handy-App: Mehr → 🔗 Mit Desktop verbinden → einfügen → Verbinden.</li></ol>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><button class="knopf haupt" id="cav-handy" type="button">📱 Für das Handy kopieren</button>
+        <button class="knopf klein" id="cav-handy-neu" type="button">↻ Neuer Schlüssel</button>
+        <button class="knopf klein" id="cav-handy-zurueck" type="button"${hd.staende ? "" : " hidden"}>↩️ Früheren Stand zurückholen</button></div>
+      <p class="klein" id="cav-handy-stand" style="margin:8px 0 0">${hd.zuletzt ? "Letzter Abgleich mit dem Handy: " + new Date(hd.zuletzt * 1000).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "Noch kein Handy verbunden."}</p>
       <p id="cav-erg" style="font-weight:700;min-height:1.4em"></p>
     </section>`;
     document.body.appendChild(d);
@@ -123,13 +145,53 @@
     const text = (r) => r && r.ok ? (r.version ? "✅ verbunden – Chart Analyst " + r.version : "✅ gespeichert") : "❌ " + ((r && r.error) || "Fehler");
     d.addEventListener("click", (e) => { if (e.target === d) d.remove(); });
     $("cav-zu").onclick = () => d.remove();
-    $("cav-zeig").onclick = () => { $("cav-eigen").type = $("cav-eigen").type === "password" ? "text" : "password"; };
-    $("cav-kopie").onclick = async () => { try { await navigator.clipboard.writeText($("cav-eigen").value); erg(true, "📋 kopiert"); } catch { $("cav-eigen").type = "text"; $("cav-eigen").select(); erg(true, "markiert – mit Strg+C kopieren"); } };
-    $("cav-neu").onclick = () => { if (!confirm("Neuen Schlüssel erzeugen? Der alte gilt sofort nicht mehr – im Chart Analyst neu eintragen.")) return; $("cav-eigen").value = api("verbindungNeu"); erg(true, "↻ neuer Schlüssel – im Chart Analyst neu eintragen"); };
-    $("cav-speichern").onclick = () => { erg(true, "speichere …"); setTimeout(() => { const r = api("verbindungSpeichern", [$("cav-adr").value.trim(), $("cav-key").value.trim()]); $("cav-key").value = ""; erg(r && r.ok, text(r)); lesen(); }, 30); };
+    let eigen = v.eigenerSchluessel || "";
+    $("cav-kopie").onclick = async () => { const ok = await window.dkKopieren(eigen); erg(ok, ok ? "✓ Schlüssel kopiert. Jetzt im Chart einfügen." : "Kopieren hat nicht geklappt. Bitte die Seite neu laden."); };
+    $("cav-handy").onclick = async () => {
+      if (/^(localhost|127\.|\[?::1)/.test(location.hostname)) return erg(false, "Diese Adresse gilt nur auf diesem Rechner. Öffne die App über die Adresse im Heimnetz (http://IP-im-Heimnetz:" + (location.port || 80) + ") und kopiere dort.");
+      const ok = await window.dkKopieren(location.origin + "|" + hd.schluessel); erg(ok, ok ? "✓ Kopiert. Jetzt in der Handy-App einfügen." : "Kopieren hat nicht geklappt. Bitte die Seite neu laden.");
+    };
+    $("cav-handy-neu").onclick = () => { if (!confirm("Neuen Schlüssel fürs Handy erzeugen? Ein verbundenes Handy muss danach neu verbunden werden.")) return; hd.schluessel = api("handyNeu"); $("cav-handy-stand").textContent = "Noch kein Handy verbunden."; erg(true, "Neuer Handy-Schlüssel erzeugt. Bitte neu kopieren."); };
+    $("cav-handy-zurueck").onclick = () => { if (!confirm("Den Stand von vor dem letzten Abgleich zurückholen? Der jetzige Stand wird vorher aufgehoben.")) return; if (api("handyZurueck")) location.reload(); else erg(false, "Zurückholen hat nicht geklappt, nichts geändert."); };
+    $("cav-abgleich").onchange = (e) => { api("verbindungAbgleichSetzen", [e.target.checked]); erg(true, e.target.checked ? "Schlüssel werden gemeinsam genutzt." : "Jedes Programm behält seine eigenen Schlüssel."); };
+    $("cav-pos").onchange = (e) => { api("verbindungPositionenSetzen", [e.target.checked]); erg(true, e.target.checked ? "Offene Positionen erscheinen im Chart, sobald der Bitunix-Schlüssel unter Broker-Verbindungen eingetragen ist." : "Der Chart bekommt keine Positionen mehr."); };
+    $("cav-neu").onclick = () => { if (!confirm("Neuen Schlüssel erzeugen? Der alte gilt sofort nicht mehr – im Chart Analyst neu eintragen.")) return; eigen = api("verbindungNeu"); erg(true, "Neuer Schlüssel erzeugt. Bitte kopieren und im Chart eintragen."); };
+    $("cav-speichern").onclick = () => { erg(true, "speichere …"); setTimeout(() => { const r = api("verbindungSpeichern", [$("cav-adr").value.trim(), $("cav-key").value.trim(), location.origin]); $("cav-key").value = "";
+      erg(r && r.ok, text(r) + (r && r.version ? (r.beide ? ". Der Chart kennt jetzt auch diese App, dort ist nichts mehr zu tun." : ". Bitte im Chart auch Adresse und Schlüssel dieser App eintragen.") : "")); lesen(); abgleichen(); }, 30); };
     $("cav-test").onclick = () => { erg(true, "teste …"); setTimeout(() => { const r = api("verbindungTesten", [$("cav-adr").value.trim(), $("cav-key").value.trim()]); erg(r && r.ok, text(r)); }, 30); };
     $("cav-trennen").onclick = () => { if (!confirm("Verbindung zum Chart Analyst trennen (Adresse und Schlüssel hier löschen)?")) return; api("verbindungTrennen"); $("cav-adr").value = ""; erg(true, "getrennt"); lesen(); };
   }
+
+  // 0.134: Favoriten aus dem Chart in die Watchlist übernehmen. Was du hier löschst, kommt nicht wieder (Merkliste caUebernommen).
+  let laeuft = false;
+  async function abgleichen() {
+    if (laeuft || typeof S === "undefined" || !S || !S.depots || document.hidden || (typeof ui !== "undefined" && ui.gesperrt)) return;
+    if (!stand) lesen(); if (!stand || !stand.caAdresse) return;
+    laeuft = true;
+    try {
+      const j = await (await fetch("/api/verbindungAbgleich", { method: "POST", headers: { "X-Depot-Kompass": "1", "Content-Type": "application/json" }, body: "[]" })).json();
+      if (!j || !j.verbunden) return;
+      const merk = new Set(S.einstellungen?.caUebernommen || []), da = new Set(), nimm = (i) => { const t = String(i.ticker || "").toUpperCase(); if (t) da.add(i.art === "Krypto" ? t.replace(/-(EUR|USD|USDT|USDC)$/, "") : t); if (i.art === "Krypto" && i.kennung) da.add(String(i.kennung).toUpperCase()); };
+      Object.values(S.depots).forEach((d) => Object.values(d.instrumente || {}).forEach(nimm)); (S.watchlist || []).forEach(nimm);
+      let n = 0;
+      for (const f of j.favoriten || []) {
+        const krypto = f.typ === "krypto", sym = krypto ? f.sym.replace(/(USDT|USDC|USD)$/, "") : f.sym;
+        if (!sym || merk.has(f.sym)) continue;
+        merk.add(f.sym); if (da.has(sym)) continue; da.add(sym);
+        const art = krypto ? "Krypto" : /^\^/.test(sym) ? "Index" : /=F$/.test(sym) ? "Rohstoff" : /=X$/.test(sym) ? "Sonstiges" : "Aktie";
+        (S.watchlist ??= []).push({ id: neueId("w"), aufgenommen: heute(), name: krypto && f.name === f.sym ? sym : f.name, kennung: sym, art, notiz: "Aus dem Chart Analyst", ...(krypto ? {} : { ticker: sym }) }); n++;
+      }
+      if (merk.size !== (S.einstellungen?.caUebernommen || []).length) { (S.einstellungen ??= {}).caUebernommen = [...merk]; sichern(); }
+      if (n) { zeichnen(); meldung(`${n} ${n === 1 ? "Wert" : "Werte"} aus dem Chart in die Watchlist übernommen.`); }
+      if (j.neueDienste?.length) meldung("Schlüssel für Datendienste aus dem Chart übernommen.");
+    } catch { /* Chart gerade nicht erreichbar: beim nächsten Mal */ } finally { laeuft = false; }
+  }
+  // Kurz nach dem Start, gleich nach der PIN-Eingabe, beim Zurueckkehren in den Reiter und sonst jede Minute.
+  // Der Verbindungsstand wird jedes Mal frisch gelesen: Er kann auch vom Chart aus eingetragen worden sein.
+  let zuletzt = 0;
+  const bereit = () => typeof S !== "undefined" && !!S && !!S.depots && !document.hidden && !(typeof ui !== "undefined" && ui.gesperrt);
+  setInterval(() => { if (!bereit()) { if (typeof ui !== "undefined" && ui.gesperrt) zuletzt = 0; return; } if (Date.now() - zuletzt < 60000) return; zuletzt = Date.now(); stand = null; abgleichen(); }, 2000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - zuletzt > 10000) zuletzt = 0; });
 
   // Menüpunkt unter „Mehr“ und Knopf auf der Detailseite einhängen, sobald die App die Seite zeichnet
   function einhaengen() {
@@ -137,7 +199,7 @@
     if (liste && !document.getElementById("ca-zeile")) {
       const b = document.createElement("button");
       b.className = "zeile"; b.type = "button"; b.id = "ca-zeile";
-      b.innerHTML = '<span class="mono">🔗</span><span style="min-width:0"><span class="titel">Verbindungen</span><span class="unter">Chart Analyst – API-Schlüssel wie bei Sonarr/Radarr, nur lesen</span></span><span class="rechts">›</span>';
+      b.innerHTML = '<span class="mono">🔗</span><span style="min-width:0"><span class="titel">Verbindungen</span><span class="unter">Chart Analyst: Favoriten und Depot-Werte abgleichen</span></span><span class="rechts">›</span>';
       b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); dialog(); };
       liste.after(b);
     }

@@ -1208,7 +1208,7 @@ function sicherheitSeite() {
     </section>
     <h2>Automatische Sicherung (nur auf dem Handy)</h2>
     <section class="karte">
-      <p style="margin-top:0" class="${alt == null || alt > 14 ? "warn-t" : ""}">${st.letzte ? `Letzte Sicherung: ${new Date(st.letzte).toLocaleString(LOC_DATUM(), { dateStyle: "short", timeStyle: "short" })}<br><span class="klein">${esc(st.datei)}</span>` : "Noch keine Sicherung."}</p>
+      <p style="margin-top:0" class="${alt == null || alt > 14 ? "warn-t" : ""}">${st.letzte ? `Letzte Sicherung: ${new Date(st.letzte).toLocaleString(LOC_DATUM(), { dateStyle: "short", timeStyle: "short" })}<br><span class="klein">${esc(st.datei)}</span>${st.chart === "ja" ? `<br><span class="klein">Mit dem Stand aus dem Chart Analyst.</span>` : st.chart === "nein" ? `<br><span class="klein warn-t">Ohne Chart-Stand: Der Chart Analyst war nicht erreichbar.</span>` : ""}` : "Noch keine Sicherung."}</p>
       <form class="formular" id="pw-form">
         <label>${st.passwort ? "Sicherungs-Passwort ändern" : "1. Sicherungs-Passwort festlegen"}<input name="pw1" type="password" autocomplete="new-password" minlength="20" placeholder="mindestens 20 Zeichen, eigenes Passwort"></label>
         <label>Passwort wiederholen<input name="pw2" type="password" autocomplete="new-password"></label>
@@ -1290,6 +1290,18 @@ function sicherungHinzufuegen(neu) {
   return { nDep, nBu, nW, nA, nN, nS };
 }
 
+// 0.134: Eine Sicherung kann den Stand des Chart Analyst mitbringen (Schluessel "chart"). Er gehoert nie in die Depotdaten.
+function vollsicherungAus(roh) {
+  const { chart, ...rest } = roh, gut = chart && chart.art === "dkca-staende" && Array.isArray(chart.geraete) && chart.geraete.length ? chart : null;
+  return { stand: alsGesamtstand(rest), chart: gut };
+}
+function chartZurueck(chart) {
+  if (!chart) return "";
+  if (!APP?.chartStandGeben) return " Den Chart-Stand kannst du am Desktop zurückgeben: dort dieselbe Datei einlesen.";
+  const r = String(APP.chartStandGeben(JSON.stringify(chart)) || "");
+  return r.startsWith("ok:") ? " Der Chart-Stand liegt im Chart Analyst bereit und fragt dort beim nächsten Öffnen nach." : ` Der Chart-Stand kam nicht an: ${r || "keine Antwort"}. Verbindung prüfen und die Datei noch einmal einlesen.`;
+}
+
 function vollsicherungSeite() {
   const v = ui.vollsicherung, s = v.stand || {};
   const dep = Object.values(s.depots || {}).filter((d) => Object.keys(d.instrumente || {}).length || (d.buchungen || []).length || d.cash != null);
@@ -1300,8 +1312,8 @@ function vollsicherungSeite() {
     <section class="karte">
       <p style="margin:0"><b>Inhalt der Sicherung:</b></p>
       <ul class="klein" style="margin:4px 0 12px;padding-left:18px">
-        <li>Depots: ${dep.length}</li><li>Buchungen: ${nBu}</li><li>Watchlist-Werte: ${n(s.watchlist)}</li><li>Alarme: ${n(s.alarme)}</li><li>Notizen: ${n(s.notizen)}</li>
-      </ul>
+        <li>Depots: ${dep.length}</li><li>Buchungen: ${nBu}</li><li>Watchlist-Werte: ${n(s.watchlist)}</li><li>Alarme: ${n(s.alarme)}</li><li>Notizen: ${n(s.notizen)}</li>${v.chart ? `<li>Chart Analyst: ${n(v.chart.geraete)} ${n(v.chart.geraete) === 1 ? "Gerät" : "Geräte"} (Zeichnungen, Indikatoren, Übungskonten)</li>` : ""}
+      </ul>${v.chart ? `<button class="knopf" data-los="voll-chart" style="width:100%">📈 Nur den Chart-Stand zurückgeben</button><p class="klein">Bei den beiden Knöpfen darunter geht der Chart-Stand mit.</p>` : ""}
       <button class="knopf haupt" data-los="voll-hinzu" style="width:100%">➕ Hinzufügen (empfohlen)</button>
       <p class="klein">Die Depots aus der Sicherung kommen als <b>neue Depots</b> dazu (Name mit „Sicherung“ und Datum). Watchlist, Alarme, Notizen und Sachwerte werden ergänzt. <b>Deine jetzigen Daten bleiben unverändert.</b> Doppelte Depots kannst du danach in Ruhe löschen.</p>
       <button class="knopf gefahr" data-los="voll-ersetzen" style="width:100%">♻️ Alles ersetzen</button>
@@ -1314,15 +1326,17 @@ document.addEventListener("click", (ev) => {
   if (!x || !ui.vollsicherung) return;
   const los = x.dataset.los;
   if (los === "voll-weg") { ui.vollsicherung = null; return zeichnen(); }
+  if (los === "voll-chart") { const t = chartZurueck(ui.vollsicherung.chart).trim(); ui.vollsicherung = null; meldung(t); return zeichnen(); }
   if (los === "voll-hinzu") {
-    const r = sicherungHinzufuegen(ui.vollsicherung.stand); ui.vollsicherung = null; sichern();
-    meldung(`Hinzugefügt: ${r.nDep} Depots, ${r.nBu} Buchungen, ${r.nW} Watchlist-Werte, ${r.nA} Alarme. Deine bisherigen Daten sind unverändert.`);
+    const r = sicherungHinzufuegen(ui.vollsicherung.stand), dazu = chartZurueck(ui.vollsicherung.chart); ui.vollsicherung = null; sichern();
+    meldung(`Hinzugefügt: ${r.nDep} Depots, ${r.nBu} Buchungen, ${r.nW} Watchlist-Werte, ${r.nA} Alarme. Deine bisherigen Daten sind unverändert.${dazu}`);
     return zeige("uebersicht");
   }
   if (los === "voll-ersetzen") {
     if (!confirm("Wirklich ALLE Daten in der App durch die Sicherung ersetzen? Was nur in der App steht, ist danach weg.")) return;
+    const dazu = chartZurueck(ui.vollsicherung.chart);
     S = ui.vollsicherung.stand; ui.vollsicherung = null; oeffnen(S.aktiv); sichern();
-    meldung("Sicherung wiederhergestellt – alle Daten ersetzt."); return zeige("uebersicht");
+    meldung("Sicherung wiederhergestellt – alle Daten ersetzt." + dazu); return zeige("uebersicht");
   }
 });
 
@@ -1424,6 +1438,7 @@ function mehrSeite() {
       ${k("hinweise", "🔔", "Benachrichtigungen", EIN().hinweise?.an ? "an · Kurse, Earnings, Schlagzeilen" : "aus · nur mit Internet")}
       ${k("schluessel", "🔑", "API-Schlüssel", "Kurse und Daten (Finnhub, Twelve Data …), KI freiwillig")}
       ${k("broker", "🔌", "Broker-Verbindungen", "Bestand beim Broker mit der App abgleichen – nur lesen")}
+      ${APP?.handyAbruf ? k("handy", "🔗", "Mit Desktop verbinden", "Depots, Alarme und Watchlist im eigenen WLAN abgleichen") : ""}
       ${k("daten", "⬆️", "Import, Kurse &amp; Sichern", "Dateien einlesen, Daten aus dem Internet, Sicherung")}
       ${k("einstellungen", "⚙️", "Einstellungen", "Alarme, Sprache, Design hell/dunkel, Verstecken, Kalender, Startseite")}
       ${EIN().ki ? k("ki", "✨", "KI-Fragen zum Portfolio", "Chat mit Rückfragen, Earnings, Beispiele · nur Name, Einstieg, Long/Short an deinen KI-Anbieter") : ""}
@@ -1520,6 +1535,7 @@ function datenschutzSeite() {
         <li><b>News laden:</b> Google News, Yahoo und deine eigenen Quellen.</li>
         <li><b>Marktdaten im Detail eines Werts:</b> Krypto-Markt (Kraken, Binance), Optionsmarkt und Nachtsitzung (Nasdaq, Deribit) – nur das Kürzel des Werts (z. B. NVDA, BTC), nur auf Knopfdruck bzw. beim Laden der Kerzen.</li>   <!-- 0.99 -->
         <li><b>Nach Update suchen:</b> fragt bei GitHub nur die Nummer der neuesten Version ab – nur wenn du den Knopf drückst.</li>
+        <li><b>Mit Desktop verbinden:</b> nur wenn du es einrichtest. Dann gehen deine Depotdaten verschlüsselt an deine eigene Desktop-App im selben WLAN, nie ins Internet.</li>
         <li><b>Links</b> (Artikel, Schlüssel holen) öffnen im Browser.</li>
         <li><b>API-Schlüssel</b> (⚙️ → API-Schlüssel) gehen nur an den jeweiligen Dienst.</li>
         <li><b>Fehler melden:</b> nur über ein Ticket auf unserem Discord – was du dort schreibst, entscheidest du selbst.</li>
@@ -1591,7 +1607,8 @@ document.addEventListener("click", (e) => {
     if (x.dataset.los === "ordner-waehlen") return APP ? APP.ordnerWaehlen() : meldung("Nur in der App.");
     if (x.dataset.los === "jetzt-sichern") {
       const r = APP ? APP.jetztSichern() : "Nur in der App.";
-      meldung(r.startsWith("ok:") ? "Gesichert: " + r.slice(3) : "Sicherung fehlgeschlagen: " + r); return zeichnen();
+      const cs = APP?.sicherheitStatus ? (() => { try { const q = APP.sicherheitStatus(); return (typeof q === "string" ? JSON.parse(q) : q)?.chart; } catch { return ""; } })() : "";
+      meldung(r.startsWith("ok:") ? "Gesichert: " + r.slice(3) + (cs === "ja" ? " (mit Chart-Stand)" : cs === "nein" ? " (ohne Chart-Stand, Chart Analyst nicht erreichbar)" : "") : "Sicherung fehlgeschlagen: " + r); return zeichnen();
     }
     if (x.dataset.los === "wiederherstellen-weg") { ui.wiederherstellen = null; return zeichnen(); }
     if (x.dataset.los === "ki-modelle") return kiModelleLaden();
@@ -1695,7 +1712,7 @@ document.addEventListener("submit", (e) => {
       if (r.fehler) return meldung(r.fehler === "passwort" ? "Falsches Passwort." : r.fehler === "beschaedigt" ? "Die ZIP ist beschädigt oder verändert." : "ZIP nicht lesbar: " + r.fehler);
       ui.wiederherstellen = null;
       if (r.originale) meldung(`${r.originale} Originale entpackt.`);
-      ui.vollsicherung = { stand: alsGesamtstand(JSON.parse(r.daten)) }; return zeichnen();
+      ui.vollsicherung = vollsicherungAus(JSON.parse(r.daten)); return zeichnen();
     }
     const pwRoh = String(f.get("pw") || "");   // 0.110: erst genau, dann ohne Rand-Leerzeichen/Zeilenumbruch
     const json = APP ? (APP.entschluesseln(ui.wiederherstellen.text, pwRoh) || (pwRoh.trim() !== pwRoh ? APP.entschluesseln(ui.wiederherstellen.text, pwRoh.trim()) : "")) : "";
@@ -1709,7 +1726,7 @@ document.addEventListener("submit", (e) => {
     if (inhalt && inhalt.depotKompassDepot && inhalt.depot) {          // ein einzelnes geteiltes Depot -> hinzufuegen statt ersetzen
       ui.depotEmpfang = { depot: inhalt.depot, erstellt: inhalt.erstellt || "" }; return zeichnen();
     }
-    ui.vollsicherung = { stand: alsGesamtstand(JSON.parse(json)) }; return zeichnen();
+    ui.vollsicherung = vollsicherungAus(inhalt || {}); return zeichnen();
   }
   if (e.target.id === "notiz-form") {
     e.preventDefault();
@@ -1871,7 +1888,7 @@ function einstellungenSeite() {
     <section class="karte">${wahl("startseite", e.startseite || "uebersicht", { uebersicht: "Übersicht", positionen: "Positionen", kalender: "Kalender", news: "News" })}
       <p class="klein">Welche Seite beim Öffnen kommt.</p></section>
     ${sperre != null ? `<h2>App-Sperre</h2>
-    <section class="karte">${wahl("sperreNach", String(sperre), { 0: "sofort", 60: "nach 1 Min.", 300: "nach 5 Min.", 900: "nach 15 Min." })}
+    <section class="karte">${wahl("sperreNach", String(sperre), { 0: "sofort", 60: "nach 1 Min.", 300: "nach 5 Min.", 900: "nach 15 Min.", 1800: "nach 30 Min.", 3600: "nach 1 Stunde", 14400: "nach 4 Stunden" })}
       <p class="klein">Wann nach dem Verlassen wieder die PIN kommt.</p></section>` : ""}
     <h2>🔎 Recherche</h2>
     <section class="karte"><button class="knopf" data-ziel="webseiten" style="width:100%">🔎 Nützliche Webseiten</button>
@@ -4501,6 +4518,7 @@ const WAS_NEU = {
            "🕯️ Chart mit Kerzen und Volumen, neue Wochenansicht 1W, 5J zeigt Jahre, 1J Monate. Preisskala links, Einstieg lässt sich wie SL und TP mit dem Finger ziehen.",
            "💱 Neu in den Einstellungen: „Währung der Rechner“ (EUR, USD, CAD, CHF, GBP, USDT) – damit starten alle Rechner. Bei „Beträge aus + Kurse“ verbirgt der Hebel-Chart auch die Kurse."],
   "0.112": ["🎯 Hyperliquid je Coin: Der Hebel-Rechner nimmt die Wartungsmarge des Coins (halbe Anfangsmarge beim höchsten Hebel) – BTC bis 40× (1,25 %), ETH 25× (2 %), SOL und XRP 20× (2,5 %), HYPE und viele andere 10× (5 %), Stand 13.12.2026. Bisher galten für alle 2,5 %. Mit Hinweis, wenn der Hebel über dem Erlaubten liegt.", "🕯️ Charts: Kerzen oder Linie frei wählbar – die Wahl gilt für alle Kurs-Charts und bleibt gemerkt. Die Linie gibt es jetzt in jedem Takt (15m, 1h, 4h, 1D), und auch 1J und 5J zeigen Kerzen (gebündelt zu Wochen bzw. 4 Wochen). Geladene Kurse frischen sich beim Anzeigen selbst auf (Intraday nach 2 Minuten, Tageskurse nach 15 Minuten) – mit „Stand hh:mm“ unter dem Chart.", "💵 Alarme wahlweise in Euro oder US-Dollar: Bei „Kurs unter/über“, Zone und Stufen-Alarm wählst du die Währung der Marken. Ein Dollar-Alarm wird am Dollar-Kurs geprüft (Euro-Kurs × EUR/USD vom letzten Aktualisieren) – angezeigt werden $, der Euro-Betrag und der Abstand in %. Gilt auch für die Benachrichtigung im Hintergrund.", "📅 Wochenend-Korrektur: Die Meldung „±x % seit dem letzten Schlusskurs“ kommt nur noch einmal je Handelstag – nicht mehr am Samstag und Sonntag erneut mit derselben Freitags-Bewegung.", "🖼️ Bild als Notiz: Ein Chart-Bild (z. B. mit eingezeichnetem Doppeltop, Einstieg, Take-Profit und Knock-out) über „Teilen“ → Depot-Kompass schicken und „Als Notiz speichern“ wählen – oder in einer Notiz „Bild anhängen“. Das Bild wird verkleinert gespeichert, kommt mit in die Sicherung und lässt sich wieder teilen. Order-Screenshots lassen sich wie bisher auslesen.", "📤 Dollar-Alarme lassen sich als Text teilen und einfügen („unter 54 $“)."],
+  "0.135": ["🔗 Handy und Desktop verbinden: Unter Mehr → „Mit Desktop verbinden“ haben Handy und Desktop-App dieselben Depots, Buchungen, Alarme, Notizen und dieselbe Watchlist. Das geht nur im eigenen WLAN, verschlüsselt und ohne Konto. Hast du auf beiden Geräten etwas geändert, fragt die App, welcher Stand gilt. Der andere wird vorher aufgehoben.", "💾 Eine Sicherung für App und Chart: Ist die Desktop-App mit dem Chart Analyst verbunden, enthält ihre Sicherung auch Zeichnungen, Indikatoren und Übungskonten aus dem Chart.", "⏱️ App-Sperre nach deiner Wahl: Die PIN kann jetzt auch erst nach 30 Minuten, 1 Stunde oder 4 Stunden wieder abgefragt werden.", "🪙 Krypto-ETPs in der Watchlist: Börsengehandelte Krypto-Produkte werden nicht mehr mit dem Coin selbst verwechselt. Vorhandene Einträge korrigiert die App von allein.", "📈 Offene Bitunix-Positionen im Chart (nur am Desktop, ab Werk aus): Unter Mehr → Verbindungen schaltest du ein, dass der verbundene Chart Analyst Einstieg, Menge, Hebel und Liquidation deiner offenen Futures zeigt. Nur lesen, der Schlüssel bleibt in der App."],
   "0.133": ["⚖️ Futures-Depot richtig dargestellt: Ein Depot nur mit Hebel-Trades zeigt jetzt das Ergebnis nach Gebühren, das Ergebnis davor, die Gebühren mit Funding und die Trefferquote. Darunter stehen alle geschlossenen Trades einzeln. Kacheln, die dort immer 0 waren, sind weg.", "🖼️ Futures-Bilder einlesen: Aus einem Bild geschlossener Positionen liest die App Menge, Einstieg, Ausstieg, Gebühren und Funding. Gebucht wird nur, wenn die Zahlen zusammenpassen – sonst sagt sie dir, was fehlt. Kommt später die vollständige Datei, ersetzt sie die Bilder.", "🧾 Steuer-Übersicht und Prozente: Hebel-Trades haben jetzt eine eigene Zeile und zählen nicht mehr zu „ETF, ETC, Fonds“. Prozentwerte ohne sinnvollen Bezug zeigt die App bei Hebel-Trades nicht mehr an.", "🎤 Kalender: Für eigene Termine gibt es jetzt auch „Investorentag“ und „Analystentag“."],
   "0.132": ["🧮 Hebel-Trades richtig dargestellt: Im Konto steht jetzt das Ergebnis deiner Hebel-Trades. Die kumulierte Summe aller Trades zählt nicht mehr als „Gekauft“ und „Verkauft“, denn das ist kein eingezahltes Geld.", "📈 Wertentwicklung bei neuen Konten mit Hebel-Trades: Gewinne und Verluste aus der ersten Woche nach der Einzahlung zählen jetzt mit. Vorher konnte dort trotz Verlust ein Plus stehen.", "🛡️ Unbekannte Dateien: Stückzahlen wie „0.005 XAUT“ schlägt die App beim Zuordnen nicht mehr als Geldbetrag vor. Wählst du so eine Spalte trotzdem, sagt sie dir das."],
   "0.131": ["🔌 Bitunix verbinden (nur lesen): Unter Mehr → Broker-Verbindungen zeigt die App auf Knopfdruck deine offenen Futures-Positionen bei Bitunix – mit Menge, Hebel, Einstieg, Liquidation und offenem Ergebnis – und dein Guthaben in USDT. Nimm dafür einen Schlüssel nur zum Lesen, ohne Handel und Auszahlung. Die App bucht daraus nichts, geschlossene Positionen kommen weiter über den Import."],
@@ -4561,6 +4579,7 @@ const versionZahl = (v) => String(v).split(".").map((x) => +x || 0).reduce((a, x
 // 0.113 (Wunsch Team 13.12.2026): nur die großen Punkte der AKTUELLEN Version, alle Details auf der Webseite.
 // Kurzfassung je Version in WAS_NEU_KURZ (ohne Eintrag: die Punkte aus WAS_NEU). Ältere Versionen werden nicht mehr gestapelt.
 const WAS_NEU_KURZ = {
+  "0.135": ["🔗 Handy und Desktop-App abgleichen", "💾 Eine Sicherung für App und Chart", "⏱️ PIN-Abfrage bis 4 Stunden wählbar", "🪙 Krypto-ETPs richtig erkannt", "📈 Desktop: offene Bitunix-Positionen im Chart"],
   "0.133": ["⚖️ Futures-Depot: Ergebnis, Gebühren und Trefferquote", "🖼️ Bilder geschlossener Futures-Trades einlesen", "🧾 Steuer: Hebel-Trades in eigener Zeile"],
   "0.132": ["🧮 Hebel-Trades: Ergebnis statt Summe aller Trades", "📈 Wertentwicklung neuer Hebel-Konten stimmt"],
   "0.131": ["🔌 Bitunix verbinden: offene Futures-Positionen ansehen"],
@@ -4678,9 +4697,10 @@ function watchImportieren(text) {
       const zelle = (i) => i >= 0 ? String(c[i] || "").replace(/^"|"$/g, "").trim() : "";
       let sym = zelle(sSym).toUpperCase(); const name = zelle(sName) || sym, gr = zelle(sGr).toLowerCase(), typ = zelle(sTyp).toLowerCase();
       if (!/^[A-Z0-9.^=-]{1,20}$/.test(sym)) sym = "";
-      const krypto = /krypto|crypto/.test(typ + " " + gr) || /^[A-Z0-9]{2,10}USDT?$/.test(sym) && /krypto|crypto/.test(gr);
+      // 0.134: Krypto-ETPs („CSDA.PA“, Gruppe „Krypto-ETP“) sind Börsenpapiere mit Punkt im Kürzel – vorher wurde daraus „CSDA.PA-EUR“ ohne Kurs
+      const etp = /\./.test(sym) || /(^|[^a-z])et[pcn]s?([^a-z]|$)/.test(typ), krypto = !etp && /krypto|crypto/.test(typ + " " + gr);
       if (krypto && sym) sym = sym.replace(/-?(USDT|USDC|USD|EUR)$/, "") + "-EUR";      // Boersen-Paar -> Yahoo in Euro (fehlt es, sucht die App beim Aktualisieren den richtigen Ticker)
-      const art = krypto ? "Krypto" : /etf/.test(gr + " " + typ) ? "ETF" : /rohstoff|commodit/.test(gr + " " + typ) ? "Rohstoff" : /index|indiz/.test(gr + " " + typ) ? "Index"
+      const art = krypto ? "Krypto" : /etf|(^|[^a-z])etps?([^a-z]|$)/.test(gr + " " + typ) ? "ETF" : /rohstoff|commodit/.test(gr + " " + typ) ? "Rohstoff" : /index|indiz/.test(gr + " " + typ) ? "Index"
         : /forex|devisen|währung|waehrung|fx/.test(gr + " " + typ) ? "Sonstiges" : "Aktie";
       if (!name || (sym && da.has(sym)) || da.has(name.toLowerCase())) continue;
       l.push({ id: neueId("w"), aufgenommen: heute(), name: name.slice(0, 80), kennung: sym, ...(sym ? { ticker: sym } : {}), art, notiz: "importiert" + (zelle(sGr) ? " · " + zelle(sGr).slice(0, 40) : "") });
@@ -6553,3 +6573,177 @@ document.addEventListener("click", (ev) => {
     vorschlagZeigen("watch", []); meldung("Übernommen – mit „Speichern“ kommt der Wert auf die Watchlist.");
   }
 });
+
+// ------------------------------------------------------------ 0.134: Handy und Desktop-App abgleichen (nur Handy, Gegenstück: server.py /api/extern/handy)
+// Verglichen wird nur, was du selbst eingetragen hast. Kurse, News und Geräte-Einstellungen zählen nicht als Änderung.
+const ABGL_OBEN = new Set(["aktiv", "version", "news", "nachtKerzen", "kiChats", "stimmung", "kryptoMarkt", "optionsMarkt", "originale", "einstellungen"]);
+const ABGL_GERAET = ["design", "startseite", "sprache", "alarmKlang", "alarmToene", "eigeneToene", "letzterAbruf", "schluesselStatus", "hinweise", "ki", "kiAnbieter", "einfuehrung", "chartModell"];
+const ABGL_KURS = /^(kurs(?!Hand$|Boerse$|Start$).*|verlauf|termine|geaendert|kryptoGeprueft|usTickerStand|gemeldet|zuletztGemeldet)$/;
+/** Eindeutiger Text aus den eigenen Eingaben (Schlüssel sortiert, Leeres weggelassen). */
+function abglText(x, tiefe = 0, hand = false) {
+  if (Array.isArray(x)) return "[" + x.map((y) => abglText(y, tiefe + 1)).join(",") + "]";
+  if (!x || typeof x !== "object") return JSON.stringify(x ?? null);
+  const kursHand = !!x.kursHand;
+  return "{" + Object.keys(x).sort().filter((k) => {
+    const w = x[k];
+    if (w == null || w === "" || (Array.isArray(w) && !w.length)) return false;
+    if (tiefe === 0 && ABGL_OBEN.has(k)) return false;
+    // In Buchungen ist „kurs“ der eigene Kaufkurs und zählt. In Wertpapieren und der Watchlist ist es der Marktkurs.
+    if (ABGL_KURS.test(k) && !(k === "kurs" && (kursHand || x.typ && x.instrument))) return false;
+    return true;
+  }).map((k) => JSON.stringify(k) + ":" + abglText(x[k], tiefe + 1)).join(",") + "}";
+}
+function abglKern(s) {
+  const e = Object.fromEntries(Object.entries(s.einstellungen || {}).filter(([k]) => !ABGL_GERAET.includes(k)));
+  const t = abglText(s) + abglText(e, 1);
+  let a = 0xdeadbeef, b = 0x41c6ce57;                             // cyrb53, zweimal mit anderem Start: nur Vergleich, kein Schutz
+  let c = 0x9e3779b9, d = 0x1b873593;
+  for (let i = 0; i < t.length; i++) { const z = t.charCodeAt(i); a = Math.imul(a ^ z, 2654435761); b = Math.imul(b ^ z, 1597334677); c = Math.imul(c ^ z, 3266489909); d = Math.imul(d ^ z, 668265263); }
+  return [a, b, c, d].map((x) => (x >>> 0).toString(16).padStart(8, "0")).join("");
+}
+const abglLeer = (s) => !Object.values(s.depots || {}).some((d) => Object.keys(d.instrumente || {}).length || (d.buchungen || []).length || d.cash != null) && !(s.watchlist || []).length && !(s.alarme || []).length && !(s.notizen || []).length && !(s.sachwerte || []).length;
+/** Was ist zu tun? gleich | holen | geben | wahl (beide Seiten geändert). „gemerkt“ = Stand beim letzten Abgleich. */
+function abglEntscheid(hier, dort, gemerkt) {
+  const h = abglKern(hier), d = abglKern(dort);
+  if (h === d) return "gleich";
+  if (gemerkt) { if (h === gemerkt) return "holen"; if (d === gemerkt) return "geben"; return "wahl"; }
+  if (abglLeer(hier)) return "holen";                             // neues Handy
+  if (abglLeer(dort)) return "geben";
+  return "wahl";
+}
+/** Fremden Stand übernehmen, Eigenes dieses Geräts behalten (Klang, Design, Originaldateien, KI-Chats). */
+function abglMischen(dort, hier) {
+  const s = JSON.parse(JSON.stringify(dort));
+  for (const k of ["originale", "kiChats", "news", "nachtKerzen", "stimmung", "kryptoMarkt", "optionsMarkt"]) { if (hier[k] !== undefined) s[k] = hier[k]; else delete s[k]; }
+  s.einstellungen = { ...(s.einstellungen || {}) };
+  for (const k of ABGL_GERAET) { const w = (hier.einstellungen || {})[k]; if (w !== undefined) s.einstellungen[k] = w; else delete s.einstellungen[k]; }
+  if (s.depots[hier.aktiv]) s.aktiv = hier.aktiv;
+  if (!s.depots[s.aktiv]) s.aktiv = Object.keys(s.depots)[0];
+  return s;
+}
+const abglMerk = () => { try { return JSON.parse(localStorage.getItem("dk-abgleich") || "{}"); } catch { return {}; } };
+const abglMerken = (w) => { try { localStorage.setItem("dk-abgleich", JSON.stringify({ ...abglMerk(), ...w })); } catch { /* egal */ } };
+const handyStand = () => { try { return APP?.handyAbruf ? JSON.parse(APP.handyLesen()) : null; } catch { return null; } };
+const handyRuf = async (anfrage) => {
+  const id = Math.random().toString(36).slice(2).replace(/[^a-z0-9]/g, "");
+  const j = await new Promise((ok) => { kursWarten[id] = ok; APP.handyAbruf(JSON.stringify(anfrage), id); setTimeout(() => window.kursAntwort(id, ""), 60000); });
+  return j && typeof j === "object" ? j : { error: "keine Antwort" };
+};
+const abglZahlen = (s) => {
+  const dep = Object.values(s.depots || {}).filter((d) => Object.keys(d.instrumente || {}).length || (d.buchungen || []).length || d.cash != null);
+  const zeit = Object.values(s.depots || {}).map((d) => d.geaendert || "").sort().pop();
+  return { depots: dep.length, buchungen: dep.reduce((n, d) => n + (d.buchungen || []).length, 0), watch: (s.watchlist || []).length, alarme: (s.alarme || []).length, notizen: (s.notizen || []).length, zeit };
+};
+let abglLaeuft = false;
+/** richtung: "" = selbst entscheiden, "holen" | "geben" = von Hand gewählt. leise = automatischer Lauf (nur eindeutige Fälle). */
+async function abgleichen(richtung = "", leise = false) {
+  const st = handyStand();
+  if (!st || !st.adresse || !st.schluessel || abglLaeuft || ui.gesperrt) return;
+  abglLaeuft = true;
+  const zeig = (art, text) => { ui.abgl = { art, text, zeit: Date.now() }; if (ui.seite === "handy" && !(leise && handyTippt())) zeichnen(); };
+  try {
+    if (!leise) zeig("lauf", "Daten werden verglichen …");
+    const r = await handyRuf({ was: "holen" });
+    if (r.error) return zeig("fehler", r.error);
+    if (r.gesperrt) return zeig("fehler", "Die Desktop-App ist gesperrt. Bitte dort die PIN eingeben, dann noch einmal abgleichen.");
+    abglMerken({ chart: r.chart || "" });
+    const dort = r.stand ? alsGesamtstand(JSON.parse(r.stand)) : leererGesamtstand(), m = abglMerk();
+    if (ui.gesperrt) return;
+    let tun = abglEntscheid(S, dort, m.kern);
+    if (tun !== "gleich" && richtung) tun = richtung;
+    if (tun === "gleich") { abglMerken({ kern: abglKern(S), zeit: Date.now() }); ui.abglWahl = null; return zeig("ok", "Handy und Desktop sind auf demselben Stand."); }
+    if (tun === "wahl") { ui.abglWahl = { hier: abglZahlen(S), dort: abglZahlen(dort) }; return zeig("wahl", "Auf beiden Geräten wurde etwas geändert. Bitte wähle, welcher Stand gelten soll."); }
+    if (leise && tun === "holen" && (ui.formular || ui.detail || ui.notiz || ui.watch || ui.alarm || ui.termin || ui.vorschau || ui.vollsicherung || ui.wiederherstellen || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || ""))) return;   // beim Tippen nichts austauschen
+    if (tun === "holen") {
+      const vorher = abglMerk().vorher;
+      if (!APP.handyVorSichern()) return zeig("fehler", "Der jetzige Stand konnte nicht aufgehoben werden, deshalb wurde nichts geändert.");
+      S = abglMischen(dort, S); oeffnen(S.aktiv); sichern();
+      abglMerken({ kern: abglKern(S), zeit: Date.now(), vorher: Date.now(), davor: vorher }); ui.abglWahl = null;
+      zeig("ok", "Stand vom Desktop übernommen."); meldung("Stand vom Desktop übernommen.");
+      return ui.seite === "handy" ? undefined : zeichnen();
+    }
+    const kern = abglKern(S), g = await handyRuf({ was: "geben", rev: r.rev, stand: JSON.stringify(abglMischen(S, dort)) });
+    if (g.error) return zeig("fehler", g.error);
+    if (g.gesperrt) return zeig("fehler", "Die Desktop-App ist gesperrt. Bitte dort die PIN eingeben, dann noch einmal abgleichen.");
+    if (g.veraltet) return zeig("fehler", "Am Desktop wurde gerade etwas gespeichert. Bitte noch einmal abgleichen.");
+    abglMerken({ kern, zeit: Date.now() }); ui.abglWahl = null;
+    zeig("ok", "Stand vom Handy an den Desktop gegeben.");
+  } catch (e) { zeig("fehler", "Abgleich abgebrochen, nichts geändert."); protokoll("Abgleich", String(e?.message || e)); } finally { abglLaeuft = false; if (ui.seite === "handy" && !handyTippt()) zeichnen(); }   // Knopf wieder frei
+}
+const handyTippt = () => !!document.activeElement?.closest?.("#handy-form");
+/** Kopierter Verbindungstext vom Desktop: „http://IP:Port|Schlüssel“ (auch mit Leerzeichen oder Zeilenumbruch). */
+function handyTextLesen(t) {
+  const k = /(?:^|[^a-f0-9])([a-f0-9]{32})(?![a-f0-9])/i.exec(" " + t), a = /https?:\/\/[^\s|]+/i.exec(t);
+  return { adresse: a ? a[0].replace(/\/+$/, "") : "", schluessel: k ? k[1].toLowerCase() : "" };
+}
+function handySeite() {
+  const st = handyStand(), m = abglMerk(), e = ui.abgl, w = ui.abglWahl;
+  if (!st) return `<h2>Mit Desktop verbinden</h2><section class="karte"><p>Diese Seite gibt es nur in der Handy-App.</p></section>`;
+  const da = st.adresse && st.schluessel;
+  const wahlKarte = (titel, z, los, knopf) => `<div style="flex:1;min-width:150px"><p style="margin:0"><b>${titel}</b></p><ul class="klein" style="margin:4px 0 8px;padding-left:18px">
+      <li>Depots: ${z.depots}</li><li>Buchungen: ${z.buchungen}</li><li>Watchlist-Werte: ${z.watch}</li><li>Alarme: ${z.alarme}</li><li>Notizen: ${z.notizen}</li>${z.zeit ? `<li>Geändert: ${esc(new Date(z.zeit).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }))}</li>` : ""}</ul>
+      <button class="knopf" data-handy="${los}" style="width:100%">${knopf}</button></div>`;
+  return `
+    <h2><button class="knopf klein" data-ziel="mehr">‹ Mehr</button><span>Mit Desktop verbinden</span></h2>
+    <section class="karte">
+      <p style="margin-top:0">Damit haben Handy und Desktop-App dieselben Depots, Buchungen, Alarme, Notizen und dieselbe Watchlist. Das geht nur im eigenen WLAN, ohne Konto und ohne fremden Server. Alles wird verschlüsselt übertragen.</p>
+      ${da ? `<p class="klein" style="margin-bottom:0">Verbunden mit <b style="overflow-wrap:anywhere">${esc(st.adresse)}</b>${m.zeit ? `<br>Letzter Abgleich: ${esc(new Date(m.zeit).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }))}` : ""}</p>` : `
+      <ol class="klein" style="margin:0;padding-left:20px"><li>Am Desktop: Mehr → 🔗 Verbindungen → <b>Für das Handy kopieren</b>.</li><li>Den Text aufs Handy bringen, zum Beispiel die Desktop-App kurz im Handy-Browser öffnen und dort kopieren.</li><li>Hier einfügen und auf „Verbinden“ tippen.</li></ol>`}
+    </section>
+    ${e ? `<section class="karte"><p style="margin:0" role="status">${{ ok: "✅", fehler: "⚠️", wahl: "↔️", lauf: "⏳" }[e.art] || ""} <span>${esc(e.text)}</span></p>
+      ${w && e.art === "wahl" ? `<div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:12px">${wahlKarte("📱 Handy", w.hier, "geben", "Handy-Stand nehmen")}${wahlKarte("🖥️ Desktop", w.dort, "holen", "Desktop-Stand nehmen")}</div>
+      <p class="klein" style="margin-bottom:0">Der andere Stand wird ersetzt, vorher aber aufgehoben. Du kannst ihn also zurückholen.</p>` : ""}</section>` : ""}
+    ${da ? `<section class="karte">
+      <button class="knopf haupt" data-handy="los" style="width:100%"${abglLaeuft ? " disabled" : ""}>🔄 Jetzt abgleichen</button>
+      <label class="klein" style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" data-handy="auto" style="width:auto"${m.auto === false ? "" : " checked"}> Automatisch abgleichen, solange die App offen ist</label>
+      <p class="klein">Hat sich nur auf einem Gerät etwas geändert, wird es übernommen. Bei Änderungen auf beiden Geräten fragt die App.</p>
+      ${st.zurueck ? `<button class="knopf" data-handy="zurueck" style="width:100%">↩️ Stand vor dem letzten Holen zurückholen</button>` : ""}
+      <button class="knopf" data-handy="trennen" style="width:100%;margin-top:8px">Verbindung trennen</button></section>` : ""}
+    <section class="karte"><details${da ? "" : " open"}><summary><b>${da ? "Verbindung ändern" : "Verbinden"}</b></summary>
+      <form class="formular" id="handy-form" style="margin-top:10px">
+        <label>Text vom Desktop<textarea name="text" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="hier einfügen"></textarea></label>
+        <p class="klein" style="margin:0">Oder beides einzeln eintragen:</p>
+        <label>Adresse<input name="adresse" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(st.adresse || "")}" placeholder="http://IP-im-Heimnetz:8099"></label>
+        <label>Handy-Schlüssel<input name="schluessel" type="password" autocomplete="off" placeholder="${st.schluessel ? "gespeichert (leer lassen = unverändert)" : "32 Zeichen"}"></label>
+        <button class="knopf haupt" type="submit" style="width:100%">Verbinden</button></form></details></section>
+    <section class="karte"><p class="klein" style="margin:0"><b>Nicht übertragen werden:</b> PIN, API-Schlüssel, Klang- und Design-Einstellungen, KI-Chats und die eingelesenen Originaldateien. Sie bleiben auf dem jeweiligen Gerät.</p></section>`;
+}
+document.addEventListener("submit", async (ev) => {
+  if (ev.target.id !== "handy-form") return;
+  ev.preventDefault();
+  const f = ev.target.elements, t = handyTextLesen(f.text.value);
+  const fehler = APP.handySetzen(t.adresse || f.adresse.value.trim(), t.schluessel || f.schluessel.value.trim());
+  if (fehler) { ui.abgl = { art: "fehler", text: fehler }; return zeichnen(); }
+  abglMerken({ kern: "" });                                       // andere Gegenstelle: neu vergleichen
+  await abgleichen();
+});
+document.addEventListener("click", (ev) => {
+  const x = ev.target.closest("[data-handy]");
+  if (!x || !APP?.handyAbruf) return;
+  const los = x.dataset.handy;
+  if (los === "auto") return abglMerken({ auto: x.checked });
+  if (los === "los") return void abgleichen();
+  if (los === "holen" || los === "geben") return void abgleichen(los);
+  if (los === "trennen") { if (!confirm("Verbindung zur Desktop-App trennen? Deine Daten bleiben auf beiden Geräten.")) return; APP.handyTrennen(); try { localStorage.removeItem("dk-abgleich"); } catch { /* egal */ } ui.abgl = ui.abglWahl = null; return zeichnen(); }
+  if (los === "zurueck") {
+    if (!confirm("Den Stand von vor dem letzten Holen wiederherstellen? Der jetzige Stand wird dafür aufgehoben.")) return;
+    const roh = APP.handyVorLaden(); if (!roh) { ui.abgl = { art: "fehler", text: "Es ist kein früherer Stand da." }; return zeichnen(); }
+    const alt = alsGesamtstand(JSON.parse(roh));
+    if (!APP.handyVorSichern()) { ui.abgl = { art: "fehler", text: "Der jetzige Stand konnte nicht aufgehoben werden, deshalb wurde nichts geändert." }; return zeichnen(); }
+    S = alt; oeffnen(S.aktiv); sichern(); abglMerken({ auto: false });   // sonst holt der nächste Lauf den Desktop-Stand gleich wieder
+    ui.abgl = { art: "ok", text: "Früherer Stand ist wieder da. Der automatische Abgleich ist jetzt aus." }; return zeichnen();
+  }
+});
+// Automatisch: kurz nach dem Öffnen, nach einer Änderung und sonst jede Minute
+if (window.Android?.handyAbruf) {
+  let zuletzt = 0, kern = "";
+  setInterval(() => {
+    if (document.hidden || ui.gesperrt || !S?.depots || abglLaeuft) { if (ui.gesperrt) zuletzt = 0; return; }
+    const m = abglMerk(); if (m.auto === false || ui.abglWahl || !m.kern) return;
+    const alt = Date.now() - zuletzt;
+    if (alt < 15000) return;
+    const k = abglKern(S), neu = k !== kern && k !== m.kern;
+    if (alt < 60000 && !neu) return;
+    kern = k; zuletzt = Date.now(); abgleichen("", true);
+  }, 5000);
+}

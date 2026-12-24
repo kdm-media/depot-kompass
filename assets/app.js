@@ -47,7 +47,7 @@ function alsGesamtstand(x) {
     s = leererGesamtstand();
     Object.assign(s.depots.d1, { instrumente: x.instrumente || {}, buchungen: x.buchungen || [], geaendert: x.geaendert || null });
   }
-  ipoReparieren(s); basisReparieren(s); screenshotReparieren(s);
+  ipoReparieren(s); basisReparieren(s); screenshotReparieren(s); tickerReparieren(s);
   return s;
 }
 /** 0.92: Trade-Republic-Zeichnung (IPO), vor 0.92 importiert: Zuteilung ohne Betrag zog Stueck x Kurs ein zweites Mal
@@ -4022,6 +4022,14 @@ function posName(i, id) {
 /** 0.125: TR hängt auch Aktienart/Nennwert an („ANTHROPIC PBC CL. A O.N.“, „NVIDIA CORP. DL-,001“, „OHB SE O.N.“) – damit findet die Kurssuche nichts. */
 const BASIS_ANHANG = /\s+(?:O\.?\s?N\.?|INH\.?|NA|VNA|(?:DL|EO|LS|SF|YC|HD|SK|NK|DK|YN|CD|AD)\s?-?[\d.,]+)$/i;
 const basisSauber = (s) => { let t = String(s || "").replace(/\s+/g, " ").replace(/[\s,;]*\bquantity\b.*$/i, "").trim(); for (let n = 0; n < 4 && BASIS_ANHANG.test(t); n++) t = t.replace(BASIS_ANHANG, "").trim(); return t; };
+/** 0.134: Der Watchlist-Import machte aus Krypto-ETPs mit Börsenkürzel („CSDA.PA“) fälschlich ein Krypto-Paar („CSDA.PA-EUR“) – dafür gibt es nie einen Kurs. */
+function tickerReparieren(s) {
+  for (const w of s.watchlist || []) {
+    const m = /^([A-Z0-9-]{1,12}\.[A-Z]{1,3})-EUR$/.exec(w?.ticker || ""); if (!m) continue;
+    if (w.kennung === w.ticker) w.kennung = m[1];
+    w.ticker = m[1]; if (w.art === "Krypto") w.art = "ETF"; delete w.kryptoGeprueft;
+  }
+}
 function basisReparieren(s) {
   for (const d of Object.values(s.depots || {})) for (const i of Object.values(d.instrumente || {})) for (const o of [i, i?.derivat])
     if (o && (/\bquantity\b/i.test(o.basisName || "") || /\s(?:O\.N\.?|(?:DL|EO)\s?-?[\d.,]+)$/i.test(o.basisName || ""))) o.basisName = basisAusText("auf " + o.basisName);
@@ -4575,7 +4583,7 @@ function zeichnen() {
     : { uebersicht, positionen: positionenSeite, buchungen: buchungenSeite, daten: datenSeite, depots: depotsSeite,
         kalender: kalenderSeite, watchlist: watchlistSeite, mehr: mehrSeite, notizen: notizenSeite, ki: kiSeite,
         schluessel: schluesselSeite, datenschutz: datenschutzSeite, news: newsSeite, sicherheit: sicherheitSeite,
-        sachwerte: sachwerteSeite, einstellungen: einstellungenSeite, steuer: steuerSeite, feedback: feedbackSeite, hinweise: hinweiseSeite, alarmeinst: alarmEinstellungenSeite, unterstuetzen: unterstuetzenSeite, webseiten: webseitenSeite, fehlerprotokoll: fehlerprotokollSeite, broker: brokerSeite }[ui.seite]());
+        sachwerte: sachwerteSeite, einstellungen: einstellungenSeite, steuer: steuerSeite, feedback: feedbackSeite, hinweise: hinweiseSeite, alarmeinst: alarmEinstellungenSeite, unterstuetzen: unterstuetzenSeite, webseiten: webseitenSeite, fehlerprotokoll: fehlerprotokollSeite, broker: brokerSeite, handy: handySeite }[ui.seite]());
   if (!ui.formular && !ui.detail && !ui.notiz && !ui.watch && !ui.alarm && !ui.termin && !ui.vorschau && ui.seite === "uebersicht")
     inhalt.insertAdjacentHTML("beforeend", `<button class="fab" data-plus="auf" aria-label="Hinzufügen: Datei, Depot, Buchung, Sachwert">+</button>`);
   else if (!ui.formular && !ui.detail && !ui.notiz && !ui.watch && !ui.alarm && !ui.termin && !ui.vorschau && ["positionen", "buchungen"].includes(ui.seite) && D.buchungen.length)
@@ -4605,7 +4613,7 @@ window.zurueck = () => {
   if (ui.vollsicherung) { ui.vollsicherung = null; zeichnen(); return true; }
   if (ui.wiederherstellen) { ui.wiederherstellen = null; zeichnen(); return true; }
   if (ui.seite === "alarmeinst") { zeige("einstellungen"); return true; }   // 0.101
-  if (["buchungen", "daten", "schluessel", "datenschutz", "depots", "sicherheit", "sachwerte", "einstellungen", "steuer", "feedback", "broker"].includes(ui.seite)) { zeige("mehr"); return true; }
+  if (["buchungen", "daten", "schluessel", "datenschutz", "depots", "sicherheit", "sachwerte", "einstellungen", "steuer", "feedback", "broker", "handy"].includes(ui.seite)) { zeige("mehr"); return true; }
   if (ui.seite !== "uebersicht") { zeige("uebersicht"); return true; }
   return false;
 };
@@ -4899,7 +4907,7 @@ function naechsteDatei() {
       return naechsteDatei();
     }
     if (v.sicherung) {
-      ui.importSchlange = null; ui.vollsicherung = { stand: alsGesamtstand(v.sicherung) }; return zeichnen();
+      ui.importSchlange = null; ui.vollsicherung = vollsicherungAus(v.sicherung); return zeichnen();
     }
     v.datei = x.name; v.original = x.original;
     if (v.zuordnen) { ui.seite = "daten"; ui.zuordnung = v.zuordnen; ui.zuordnung.original = x.original; zeichnen(); return scrollTo(0, 0); }

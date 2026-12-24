@@ -397,6 +397,13 @@ public class MainActivity extends Activity {
 
     private File datei() { return new File(getFilesDir(), "depot.json"); }
 
+    private File vorAbgleich(boolean geheim) { return new File(getFilesDir(), geheim ? "vorabgleich.enc" : "vorabgleich.json"); }
+
+    /** Auch beim Ein-/Ausschalten der PIN: nie einen Klartext-Stand neben dem Tresor liegen lassen. */
+    private void vorAbgleichWeg() {
+        for (String n : new String[]{"vorabgleich.enc", "vorabgleich.enc.neu", "vorabgleich.json"}) new File(getFilesDir(), n).delete();
+    }
+
     private class Bruecke {
         /** Anzahl empfangener, noch nicht eingelesener Dateien. */
         @JavascriptInterface
@@ -893,6 +900,7 @@ public class MainActivity extends Activity {
                 java.util.Map<String, byte[]> originale = neu ? Ablage.alleLesen(getFilesDir()) : null;
                 Tresor.pinSetzen(einst(), datei(), geheim(), pin);
                 if (neu) schluesselNeuAblegen(klar);      // ab jetzt im PIN-Tresor
+                if (neu) vorAbgleichWeg();
                 if (neu) Ablage.alleSchreiben(getFilesDir(), originale, true);
                 einst().edit().putInt("fehlversuche", 0).apply();
                 return true;
@@ -929,6 +937,7 @@ public class MainActivity extends Activity {
                 java.util.Map<String, byte[]> originale = Ablage.alleLesen(getFilesDir());
                 Tresor.aufheben(einst(), datei(), geheim());
                 schluesselNeuAblegen(klar);                  // zurueck in den Keystore
+                vorAbgleichWeg();
                 Ablage.alleSchreiben(getFilesDir(), originale, false);
                 return true;
             } catch (Exception e) {
@@ -955,6 +964,7 @@ public class MainActivity extends Activity {
             Tresor.bioSchluesselLoeschen();
             Tresor.aliasLoeschen(Tresor.GERAET_ALIAS);
             for (String n : new String[]{"depot.enc", "depot.enc.neu", "depot.json", "depot.json.neu"}) new File(getFilesDir(), n).delete();
+            vorAbgleichWeg();
             Ablage.allesLoeschen(getFilesDir());
             String ordner = einst().getString("ordner", null);
             einst().edit().clear().apply();
@@ -972,7 +982,7 @@ public class MainActivity extends Activity {
         /** Sekunden im Hintergrund bis zur PIN (0, 60, 300, 900). */
         @JavascriptInterface
         public void sperreNachSetzen(long sek) {
-            if (sek == 0 || sek == 60 || sek == 300 || sek == 900) einst().edit().putLong("sperreNach", sek).apply();
+            if (sek == 0 || sek == 60 || sek == 300 || sek == 900 || sek == 1800 || sek == 3600 || sek == 14400) einst().edit().putLong("sperreNach", sek).apply();
         }
 
         @JavascriptInterface
@@ -1175,6 +1185,79 @@ public class MainActivity extends Activity {
                     antworten(id, antwort);
                 }
             }).start();
+        }
+
+        // ------------------------------------------------------------ 0.134: eigene Desktop-App im Heimnetz (HandyApi)
+        /** {"adresse":"http://…","schluessel":true|false,"zurueck":true|false} - der Schluessel selbst geht nie an die Oberflaeche. */
+        @JavascriptInterface
+        public String handyLesen() {
+            return "{\"adresse\":" + JSONObject.quote(einst().getString("handyAdresse", "")) + ",\"schluessel\":" + (schluessel("handy") != null)
+                    + ",\"zurueck\":" + (vorAbgleich(true).isFile() || vorAbgleich(false).isFile()) + "}";
+        }
+
+        /** "" = gespeichert, sonst Fehlertext. Leerer Schluessel = unveraendert lassen. */
+        @JavascriptInterface
+        public String handySetzen(String adresse, String schluesselNeu) {
+            String a = HandyApi.adresseSauber(adresse), k = schluesselNeu == null ? "" : schluesselNeu.trim().toLowerCase(java.util.Locale.ROOT);
+            if (a == null) return "Adresse nicht lesbar. Beispiel: http://IP-im-Heimnetz:8099";
+            if (k.isEmpty() ? schluessel("handy") == null : !HandyApi.schluesselGueltig(k)) return "Handy-Schl\u00fcssel fehlt oder ist unvollst\u00e4ndig (32 Zeichen).";
+            if (!k.isEmpty() && !schluesselSetzen("handy", k)) return "Schl\u00fcssel konnte nicht gespeichert werden.";
+            einst().edit().putString("handyAdresse", a).apply();
+            return "";
+        }
+
+        @JavascriptInterface
+        public void handyTrennen() {
+            schluesselSetzen("handy", "");
+            einst().edit().remove("handyAdresse").apply();
+        }
+
+        /** anfrage = {"was":"info|holen|geben", …}; Antwort an kursAntwort. */
+        @JavascriptInterface
+        public void handyAbruf(final String anfrage, final String id) {
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    String antwort;
+                    try {
+                        if (netzAus()) throw new Exception("Internet ist in der App ausgeschaltet");
+                        antwort = HandyApi.abrufen(einst().getString("handyAdresse", ""), schluessel("handy"), anfrage);
+                    } catch (Exception e) {
+                        antwort = "{\"error\":" + JSONObject.quote(String.valueOf(e.getMessage())) + "}";
+                    } catch (OutOfMemoryError e) {
+                        antwort = "{\"error\":\"Daten zu gro\u00df\"}";
+                    }
+                    antworten(id, antwort);
+                }
+            }).start();
+        }
+
+        /** Jetzigen Stand aufheben, bevor ein Abgleich ihn ersetzt (verschluesselt wie depot.enc). */
+        @JavascriptInterface
+        public boolean handyVorSichern() {
+            try {
+                String jetzt = laden();
+                if (jetzt.startsWith("\u0000")) return false;
+                vorAbgleichWeg();
+                if (jetzt.isEmpty()) return true;
+                if (Tresor.aktiv(einst())) Tresor.schreiben(vorAbgleich(true), jetzt);
+                else try (OutputStream o = new FileOutputStream(vorAbgleich(false))) { o.write(jetzt.getBytes(StandardCharsets.UTF_8)); }
+                return true;
+            } catch (Exception e) {
+                return false;
+            }
+        }
+
+        /** Stand vor dem letzten Abgleich, leer = keiner da. */
+        @JavascriptInterface
+        public String handyVorLaden() {
+            try {
+                if (Tresor.aktiv(einst())) return Tresor.offen() && vorAbgleich(true).isFile() ? Tresor.lesen(vorAbgleich(true)) : "";
+                if (!vorAbgleich(false).isFile()) return "";
+                try (InputStream in = new FileInputStream(vorAbgleich(false))) { return lesen(in); }
+            } catch (Exception e) {
+                return "";
+            }
         }
 
         /** Schluessel pruefen (ab 0.52): ein kleiner, fest eingebauter Lese-Abruf je Dienst - nur auf Knopfdruck bzw.

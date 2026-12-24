@@ -162,7 +162,7 @@ def datei_schreiben(name: str, daten: bytes) -> bool:
 
 def alles_umschluesseln(alt: bytes, neu: bytes):
     """Beim Ein-/Ausschalten der PIN: alle verschluesselten Dateien mit dem neuen Schluessel neu schreiben."""
-    dateien = [p for p in [DATEN / "depot.bin", DATEN / "api-schluessel.bin"] if p.exists()] + list((DATEN / "originale").glob("*.bin"))
+    dateien = [p for p in [DATEN / "depot.bin", DATEN / "api-schluessel.bin"] if p.exists()] + list((DATEN / "originale").glob("*.bin")) + list((DATEN / "abgleich").glob("*.bin"))
     for p in dateien:
         klar = auspacken(alt, p.read_bytes())
         p.write_bytes(einpacken(neu, klar))
@@ -194,12 +194,34 @@ def extern_symbole() -> dict:
         return {"gesperrt": True}
     roh = datei_lesen("depot.bin")
     if not roh:
-        return {"gesperrt": False, "depot": [], "watchlist": []}
+        return {"gesperrt": False, "depot": [], "beobachtet": [], "gehandelt": [], "watchlist": []}
     s = json.loads(roh)
     depots = s.get("depots") if isinstance(s.get("depots"), dict) else {"d1": {"instrumente": s.get("instrumente") or {}, "buchungen": s.get("buchungen") or []}}
-    kurz = lambda i: {"name": str(i.get("name") or "")[:80], "ticker": str(i.get("ticker") or "")[:24], "isin": str(i.get("isin") or "")[:12], "art": str(i.get("art") or "")[:20]}
-    depot, schon = [], set()
+    def kurz(i: dict) -> dict:
+        # Watchlist-Werte haben statt ISIN/Ticker oft nur „kennung“ (Krypto: BTC, sonst ISIN oder Kuerzel)
+        art, name, ticker = str(i.get("art") or ""), str(i.get("name") or ""), str(i.get("ticker") or "").strip().upper()
+        k = str(i.get("kennung") or "").strip().upper()
+        isin = str(i.get("isin") or "") or (k if re.fullmatch(r"[A-Z]{2}[A-Z0-9]{9}[0-9]", k) else "")
+        if art == "Perp":                                   # „BTC Long · Bitunix Perp“ -> BTC
+            ticker = name = (name.split() or [""])[0].upper()
+        elif art == "Krypto":                               # Yahoo nennt manche Coins mit Nummer (HYPE32196-USD) - die Kennung ist eindeutig
+            for t in (k, isin if len(isin) < 12 else "", ticker):
+                if t:
+                    ticker = re.sub(r"^([A-Z]{2,10})\d{4,6}(?=-|$)", r"\1", t)
+                    break
+        elif not ticker and k != isin and re.fullmatch(r"[A-Z0-9^.=-]{1,20}", k) and not re.fullmatch(r"[A-Z0-9]{6}", k):
+            ticker = k                                      # sechs Zeichen = WKN, kein Kuerzel
+        dv = i.get("derivat") if isinstance(i.get("derivat"), dict) else {}
+        basis = str(dv.get("basisNameHand") or dv.get("basisName") or i.get("basisName") or "")
+        aus = {"name": name[:80], "ticker": ticker[:24], "isin": isin[:12], "art": art[:20]}
+        if basis or dv.get("basisTicker"):                  # Hebelprodukt: im Chart zaehlt der Basiswert
+            aus.update(basis=basis[:80], basisTicker=str(dv.get("basisTicker") or "").strip().upper()[:24])
+        return aus
+    gruppen = {"depot": [], "beobachtet": [], "gehandelt": []}
+    schon = {g: set() for g in gruppen}
+    kennz = lambda x: x["isin"] or x["ticker"] or x["name"]
     for d in depots.values():
+        fremd = d.get("rolle") == "beobachtet"
         menge = {}
         for b in d.get("buchungen") or []:
             vz = 1 if b.get("typ") in ("kauf", "einbuchung") else -1 if b.get("typ") in ("verkauf", "ausbuchung") else 0
@@ -209,12 +231,52 @@ def extern_symbole() -> dict:
                 except (TypeError, ValueError):
                     pass
         for iid, i in (d.get("instrumente") or {}).items():
-            if menge.get(iid, 0) > 1e-9 or (i.get("ohneStueck") and iid in menge):
-                x = kurz(i)
-                if (x["isin"] or x["ticker"] or x["name"]) not in schon:
-                    schon.add(x["isin"] or x["ticker"] or x["name"])
-                    depot.append(x)
-    return {"gesperrt": False, "depot": depot, "watchlist": [kurz(w) for w in s.get("watchlist") or [] if isinstance(w, dict)]}
+            if iid not in menge:
+                continue
+            offen = menge[iid] > 1e-9 or bool(i.get("ohneStueck"))
+            g = "beobachtet" if fremd else "depot" if offen else "gehandelt"
+            if fremd and not offen:
+                continue                                    # Verkauftes nur aus den eigenen Depots
+            x = kurz(i)
+            if kennz(x) not in schon[g]:
+                schon[g].add(kennz(x))
+                gruppen[g].append(x)
+    gruppen["gehandelt"] = [x for x in gruppen["gehandelt"] if kennz(x) not in schon["depot"]]
+    return {"gesperrt": False, **gruppen, "watchlist": [kurz(w) for w in s.get("watchlist") or [] if isinstance(w, dict)]}
+
+
+positionen_merk = {"zeit": 0.0, "stand": None}
+positionen_sperre = threading.Lock()
+
+
+def extern_positionen() -> dict:
+    """0.134: offene Bitunix-Futures fuer den eigenen Chart. Nur wenn eingeschaltet (ab Werk aus), nur lesen, der Schluessel bleibt hier."""
+    if not einst().get("caPositionen"):
+        return {"an": False, "positionen": []}
+    if pin_aktiv() and haupt is None:
+        return {"an": True, "gesperrt": True, "positionen": []}
+    with positionen_sperre:
+        if positionen_merk["stand"] and time.time() - positionen_merk["zeit"] < 8:
+            return positionen_merk["stand"]
+        j = json.loads(broker_abruf("bitunix"))
+        aus = {"an": True, "gesperrt": False, "positionen": []}
+        try:
+            if j.get("error"):
+                raise ValueError(str(j["error"].get("message") or "Fehler")[:80])
+            t = j["teile"]["positionen"]
+            d = json.loads(t["roh"])
+            if t.get("status") != 200 or int(d.get("code", -1)) != 0:
+                raise ValueError("Bitunix lehnt die Abfrage ab")
+            for x in d.get("data") or []:
+                if float(x.get("qty") or 0) > 0:
+                    aus["positionen"].append({"symbol": str(x.get("symbol") or "").upper()[:24], "seite": "short" if str(x.get("side")).upper() in ("SHORT", "SELL") else "long",
+                                              "menge": float(x["qty"]), "hebel": float(x.get("leverage") or 0), "einstieg": float(x.get("avgOpenPrice") or 0), "liq": float(x.get("liqPrice") or 0)})
+        except (json.JSONDecodeError, KeyError, TypeError):
+            aus["error"] = "Antwort von Bitunix nicht lesbar"
+        except ValueError as f:
+            aus["error"] = str(f)[:80]
+        positionen_merk.update(zeit=time.time(), stand=aus)
+        return aus
 
 
 def lokale_adresse(adresse: str) -> bool:
@@ -237,17 +299,186 @@ class OhneUmleitung(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def ca_abruf(was: str, adresse: str, schluessel: str):
+# Chart Analyst 0.2.83: Dienste, die beide Programme kennen. Broker-, Sicherungs- und bezahlte KI-Schluessel bleiben immer nur hier.
+ABGLEICH_DIENSTE = {"finnhub": r"[A-Za-z0-9]{20,60}", "alphavantage": r"[A-Z0-9]{12,20}", "twelvedata": r"[A-Fa-f0-9]{32}",
+                    "fmp": r"[A-Za-z0-9]{20,40}", "openrouter": r"sk-or-[A-Za-z0-9_-]{20,120}"}
+
+
+def ca_koppeln(adresse: str, schluessel: str, eigene: str) -> bool:
+    """Uns beim Chart Analyst eintragen, damit eine Seite reicht. „Dieser Rechner“ hilft der Gegenstelle nicht."""
+    h = urllib.parse.urlparse(eigene).hostname or ""
+    if not lokale_adresse(eigene) or h == "localhost" or h.startswith("127."):
+        return False
+    try:
+        return ca_abruf("koppeln", adresse, schluessel, {"adresse": eigene, "schluessel": extern_schluessel()}).get("ok") is True
+    except ValueError:
+        return False                                      # aelterer Chart Analyst: dort von Hand eintragen
+
+
+def ca_abgleich() -> dict:
+    """Favoriten des Chart Analyst holen und fehlende Datendienst-Schluessel in beide Richtungen ergaenzen (nie ueberschreiben)."""
+    e = einst()
+    adr, key = e.get("caAdresse", ""), e.get("caSchluessel", "")
+    if not (adr and key) or (pin_aktiv() and haupt is None):
+        return {"verbunden": False}
+    try:
+        fav = ca_abruf("symbole", adr, key).get("favoriten") or []
+    except ValueError as f:
+        return {"verbunden": False, "error": str(f)}
+    neu = []
+    if e.get("caAbgleich", True) and schluessel_holen():
+        try:
+            m = api_schluessel()
+            a = ca_abruf("schluessel", adr, key, {"dienste": {d: m[d] for d in ABGLEICH_DIENSTE if m.get(d)}})
+            for d, form in ABGLEICH_DIENSTE.items():
+                k = (a.get("dienste") or {}).get(d)
+                if isinstance(k, str) and not m.get(d) and re.fullmatch(form, k):
+                    m[d] = k
+                    neu.append(d)
+            if neu:
+                api_schluessel_setzen(m)
+        except ValueError:
+            pass                                          # Chart Analyst ohne Abgleich
+    sauber = [{"sym": x["sym"], "name": str(x.get("name") or x["sym"])[:60], "typ": "krypto" if x.get("typ") == "krypto" else "aktie"}
+              for x in fav[:200] if isinstance(x, dict) and re.fullmatch(r"[A-Z0-9^.=-]{1,24}", str(x.get("sym") or ""))]
+    return {"verbunden": True, "favoriten": sauber, "neueDienste": neu}
+
+
+def ca_abruf(was: str, adresse: str, schluessel: str, daten: dict | None = None, grenze: int = 200_000, warte: int = 6):
     if not lokale_adresse(adresse):
         raise ValueError("Adresse nur im eigenen Netz (z. B. http://IP-im-Heimnetz:8790)")
-    r = urllib.request.Request(adresse.rstrip("/") + "/api/extern/" + was, headers={"X-Api-Key": schluessel, "Accept": "application/json"})
+    r = urllib.request.Request(adresse.rstrip("/") + "/api/extern/" + was, data=None if daten is None else json.dumps(daten).encode(),
+                               headers={"X-Api-Key": schluessel, "Accept": "application/json", "Content-Type": "application/json"})
     try:
-        with urllib.request.build_opener(OhneUmleitung, urllib.request.ProxyHandler({})).open(r, timeout=6) as a:
-            return json.loads(a.read(200_000))
+        with urllib.request.build_opener(OhneUmleitung, urllib.request.ProxyHandler({})).open(r, timeout=warte) as a:
+            return json.loads(a.read(grenze))
     except urllib.error.HTTPError as e:
         raise ValueError("Schlüssel falsch (Chart Analyst lehnt ab)" if e.code in (401, 403) else "Gegenstelle ohne Verbindungs-API (Chart Analyst ab 0.2.54)" if e.code == 404 else f"Antwort {e.code}")
     except (urllib.error.URLError, socket.timeout, OSError):
         raise ValueError("keine Antwort (Adresse/Port prüfen, läuft der Chart Analyst?)")
+
+
+# ------------------------------------------------------------ 0.134: Handy verbinden (ganzer Stand, eigener Schluessel)
+# Der Chart Analyst bekommt nie den ganzen Stand, deshalb hat das Handy einen eigenen Schluessel. Er wird nie uebertragen:
+# Beide Seiten leiten daraus den AES-Schluessel ab. Wer im WLAN mitliest, sieht nur Verschluesseltes.
+# Anfrage/Antwort: 12 Byte IV + AES-256-GCM. Die Antwort ist an die IV der Anfrage gebunden, alte Anfragen gelten nicht noch einmal.
+HANDY_GRENZE = 40_000_000
+HANDY_ZEIT = 600                                  # Sekunden Abweichung der Uhren
+handy_gesehen: dict = {}
+handy_sperre = threading.Lock()
+
+
+def handy_schluessel(neu: bool = False) -> str:
+    k = einst().get("handySchluessel", "")
+    if neu or not re.fullmatch(r"[a-f0-9]{32}", k or ""):
+        k = secrets.token_hex(16)
+        einst_setzen(handySchluessel=k, handyZuletzt=0)
+    return k
+
+
+def handy_aes(k: str) -> AESGCM:
+    return AESGCM(hashlib.sha256(("dk-handy-1|" + k).encode()).digest())
+
+
+def abgleich_sichern(grund: str) -> bool:
+    """Stand vor dem Ueberschreiben aufheben (verschluesselt wie depot.bin, die letzten 5)."""
+    roh = datei_lesen("depot.bin")
+    if roh is None:
+        return not (DATEN / "depot.bin").exists()
+    o = DATEN / "abgleich"
+    o.mkdir(exist_ok=True)
+    if not datei_schreiben("abgleich/%d-%s.bin" % (int(time.time() * 1000), grund), roh):
+        return False
+    for alt in sorted(o.glob("*.bin"))[:-5]:
+        alt.unlink()
+    return True
+
+
+def handy_antwort(d: dict) -> dict:
+    was = d.get("was")
+    if pin_aktiv() and haupt is None:
+        return {"gesperrt": True, "version": VERSION}
+    e = einst()
+    if was == "info":
+        return {"name": "depot-kompass", "version": VERSION, "rev": e.get("rev", 0)}
+    if was == "holen":
+        roh = datei_lesen("depot.bin")
+        einst_setzen(handyZuletzt=int(time.time()))
+        return {"version": VERSION, "rev": e.get("rev", 0), "stand": roh.decode() if roh else "", "chart": e.get("caAdresse", "")}
+    if was == "geben":
+        text = d.get("stand")
+        try:
+            neu = json.loads(text) if isinstance(text, str) else None
+        except ValueError:
+            neu = None
+        if not isinstance(neu, dict) or not isinstance(neu.get("depots"), dict) or not neu["depots"]:
+            return {"error": "Stand vom Handy ist unvollständig, nichts geändert"}
+        if d.get("rev") != e.get("rev", 0):
+            return {"veraltet": True, "rev": e.get("rev", 0)}
+        if not abgleich_sichern("handy") or not datei_schreiben("depot.bin", text.encode()):
+            return {"error": "Speichern am Desktop fehlgeschlagen, nichts geändert"}
+        einst_setzen(rev=e.get("rev", 0) + 1, handyZuletzt=int(time.time()))
+        return {"rev": e.get("rev", 0) + 1}
+    return {"error": "unbekannte Anfrage"}
+
+
+def handy_anfrage(roh: bytes) -> bytes | None:
+    """None = Schluessel falsch, zu alt oder schon einmal gesehen."""
+    if len(roh) < 28:
+        return None
+    k, iv = handy_aes(handy_schluessel()), roh[:12]
+    try:
+        d = json.loads(k.decrypt(iv, roh[12:], b"dk-anfrage"))
+    except Exception:
+        return None
+    jetzt = time.time()
+    with handy_sperre:
+        for alt in [i for i, t in handy_gesehen.items() if jetzt - t > 2 * HANDY_ZEIT + 60]:
+            del handy_gesehen[alt]
+        if not isinstance(d, dict) or iv in handy_gesehen:
+            return None
+        handy_gesehen[iv] = jetzt
+        zeit = d.get("zeit")
+        if not isinstance(zeit, (int, float)) or abs(jetzt - zeit / 1000) > HANDY_ZEIT:
+            a = {"error": "Uhrzeit von Handy und Desktop weicht zu stark ab"}
+        else:
+            a = handy_antwort(d)
+    iv2 = secrets.token_bytes(12)
+    return iv2 + k.encrypt(iv2, json.dumps(a).encode(), b"dk-antwort" + iv)
+
+
+CHART_GRENZE = 14_000_000
+
+
+def chart_stand_holen() -> dict | None:
+    """0.134: Zeichnungen, Indikatoren und Uebungskonten aus dem Chart Analyst fuer die gemeinsame Sicherung. None = nicht verbunden oder nicht erreichbar."""
+    e = einst()
+    adr, key = e.get("caAdresse", ""), e.get("caSchluessel", "")
+    if not (adr and key):
+        return None
+    try:
+        d = ca_abruf("sicherung", adr, key, grenze=CHART_GRENZE, warte=20)
+        return d if isinstance(d, dict) and d.get("art") == "dkca-staende" and d.get("geraete") else None
+    except ValueError:
+        return None
+
+
+def chart_stand_geben(text: str) -> str:
+    """Chart-Teil einer eingelesenen Sicherung an den Chart Analyst zurueckgeben. Uebernommen wird er erst dort, mit einem Klick."""
+    e = einst()
+    adr, key = e.get("caAdresse", ""), e.get("caSchluessel", "")
+    if not (adr and key):
+        return "nicht verbunden"
+    if len(text) > CHART_GRENZE:
+        return "zu groß"
+    try:
+        d = json.loads(text)
+        if not isinstance(d, dict) or d.get("art") != "dkca-staende":
+            return "kein Chart-Stand"
+        r = ca_abruf("sicherung", adr, key, d, warte=20)
+        return "ok:%d" % int(r.get("geraete") or 0)
+    except ValueError as f:
+        return str(f)
 
 
 # ------------------------------------------------------------ Sicherung (.dksafe, wie Sicherung.java)
@@ -640,7 +871,7 @@ def status() -> dict:
     e = einst()
     return {"sperre": pin_aktiv(), "schutz": False, "pin": pin_aktiv(), "netzAus": netz_aus(), "sperreNach": e.get("sperreNach", 60),
             "geraetGesichert": True, "passwort": "sicherung" in (api_schluessel() if schluessel_holen() else {}),
-            "ordner": "Datenordner/sicherungen", "letzte": e.get("letzteSicherung", 0), "datei": e.get("letzteDatei", ""), "desktop": True}
+            "ordner": "Datenordner/sicherungen", "letzte": e.get("letzteSicherung", 0), "datei": e.get("letzteDatei", ""), "chart": e.get("letzterChart", ""), "desktop": True}
 
 
 def jetzt_sichern() -> str:
@@ -651,11 +882,21 @@ def jetzt_sichern() -> str:
     if roh is None:
         return "keine Daten"
     name = "Depot-Kompass-Sicherung-" + datetime.now().strftime("%Y-%m-%d_%H-%M") + ".dksafe"
-    (DATEN / "sicherungen" / name).write_text(sicherung_verschluesseln(roh.decode(), pw), encoding="utf-8")
+    inhalt, chart, stand = roh.decode(), chart_stand_holen(), ""
+    if chart:
+        try:
+            d = json.loads(inhalt)
+            d["chart"] = chart
+            inhalt, stand = json.dumps(d, ensure_ascii=False, separators=(",", ":")), "ja"
+        except (ValueError, TypeError):
+            pass
+    if not stand and einst().get("caAdresse"):
+        stand = "nein"
+    (DATEN / "sicherungen" / name).write_text(sicherung_verschluesseln(inhalt, pw), encoding="utf-8")
     alte = sorted((DATEN / "sicherungen").glob("*.dksafe"))
     for p in alte[:-BEHALTEN]:
         p.unlink()
-    einst_setzen(letzteSicherung=int(time.time() * 1000), letzteDatei=name)
+    einst_setzen(letzteSicherung=int(time.time() * 1000), letzteDatei=name, letzterChart=stand)
     return "ok:" + name
 
 
@@ -681,7 +922,30 @@ def bruecke(name: str, a: list):
     global haupt
     if name == "verbindungLesen":
         e = einst()
-        return {"eigenerSchluessel": extern_schluessel(), "caAdresse": e.get("caAdresse", ""), "caSchluesselGesetzt": bool(e.get("caSchluessel"))}
+        return {"eigenerSchluessel": extern_schluessel(), "caAdresse": e.get("caAdresse", ""), "caSchluesselGesetzt": bool(e.get("caSchluessel")), "abgleich": e.get("caAbgleich", True), "positionen": bool(e.get("caPositionen"))}
+    if name == "handyLesen":
+        return {"schluessel": handy_schluessel(), "zuletzt": einst().get("handyZuletzt", 0), "staende": len(list((DATEN / "abgleich").glob("*.bin")))}
+    if name == "handyNeu":
+        return handy_schluessel(True)
+    if name == "handyZurueck":
+        # letzten Stand vor einem Abgleich zurueckholen; der jetzige wird vorher selbst aufgehoben
+        l = sorted((DATEN / "abgleich").glob("*.bin"))
+        if not l or schluessel_holen() is None:
+            return False
+        roh = datei_lesen("abgleich/" + l[-1].name)
+        if not roh or not abgleich_sichern("zurueck") or not datei_schreiben("depot.bin", roh):
+            return False
+        einst_setzen(rev=einst().get("rev", 0) + 1)
+        return True
+    if name == "verbindungAbgleich":
+        return ca_abgleich()
+    if name == "verbindungAbgleichSetzen":
+        einst_setzen(caAbgleich=bool(a and a[0]))
+        return True
+    if name == "verbindungPositionenSetzen":
+        einst_setzen(caPositionen=bool(a and a[0]))
+        positionen_merk["stand"] = None
+        return True
     if name == "verbindungNeu":
         k = secrets.token_hex(16)
         einst_setzen(externSchluessel=k)
@@ -709,7 +973,8 @@ def bruecke(name: str, a: list):
             return {"ok": name == "verbindungSpeichern", "gespeichert": name == "verbindungSpeichern"}
         try:
             i = ca_abruf("info", adr, key)
-            return {"ok": True, "version": str(i.get("version", ""))[:40], "gespeichert": name == "verbindungSpeichern"}
+            beide = name == "verbindungSpeichern" and ca_koppeln(adr, key, str(a[2] if len(a) > 2 else ""))
+            return {"ok": True, "version": str(i.get("version", ""))[:40], "gespeichert": name == "verbindungSpeichern", "beide": beide}
         except ValueError as f:
             return {"ok": False, "error": str(f), "gespeichert": name == "verbindungSpeichern"}
     if name == "laden":
@@ -719,13 +984,14 @@ def bruecke(name: str, a: list):
         return roh.decode() if roh else ""
     if name == "sichern":
         # Schutz gegen alte Tabs: nur speichern, wenn der Tab den aktuellen Stand kennt (Revision)
-        rev = einst().get("rev", 0)
-        if len(a) > 1 and a[1] is not None and int(a[1]) != rev:
-            return {"veraltet": True}
-        if not datei_schreiben("depot.bin", a[0].encode()):
-            return False
-        einst_setzen(rev=rev + 1)
-        return {"rev": rev + 1}
+        with handy_sperre:                              # nicht gleichzeitig mit dem Handy
+            rev = einst().get("rev", 0)
+            if len(a) > 1 and a[1] is not None and int(a[1]) != rev:
+                return {"veraltet": True}
+            if not datei_schreiben("depot.bin", a[0].encode()):
+                return False
+            einst_setzen(rev=rev + 1)
+            return {"rev": rev + 1}
     if name == "revision":
         return einst().get("rev", 0)
     if name == "version":
@@ -736,7 +1002,8 @@ def bruecke(name: str, a: list):
         einst_setzen(netzAus=bool(a[0]))
         return True
     if name == "sperreNachSetzen":
-        einst_setzen(sperreNach=int(a[0]))
+        if int(a[0]) in (0, 60, 300, 900, 1800, 3600, 14400):          # 0.134: bis 4 Stunden, wie die Auswahl in der App
+            einst_setzen(sperreNach=int(a[0]))
         return True
     if name == "pinSetzen":
         pin = str(a[0])
@@ -807,6 +1074,8 @@ def bruecke(name: str, a: list):
     if name == "exportVerschluesselt":
         pw = api_schluessel().get("sicherung")
         return sicherung_verschluesseln(a[1], pw) if pw else ""
+    if name == "chartStandGeben":
+        return chart_stand_geben(str(a[0]))
     if name == "jetztSichern":
         return jetzt_sichern()
     if name == "originalAblegen":
@@ -914,6 +1183,12 @@ class Anfrage(BaseHTTPRequestHandler):
                 return self.senden(401, b'{"error":"API-Schluessel fehlt oder falsch"}', "application/json")
             if pfad == "/api/extern/info":
                 return self.senden(200, json.dumps({"name": "depot-kompass", "version": VERSION, "gesperrt": pin_aktiv() and haupt is None, "lesen": True}).encode(), "application/json")
+            if pfad == "/api/extern/positionen":
+                try:
+                    return self.senden(200, json.dumps(extern_positionen()).encode(), "application/json")
+                except Exception as e:
+                    print("Fehler Positionen:", type(e).__name__, file=sys.stderr)
+                    return self.senden(500, b"")
             if pfad == "/api/extern/symbole":
                 try:
                     return self.senden(200, json.dumps(extern_symbole()).encode(), "application/json")
@@ -940,6 +1215,36 @@ class Anfrage(BaseHTTPRequestHandler):
 
     def do_POST(self):
         global zuletzt_aktiv
+        if urllib.parse.urlparse(self.path).path == "/api/extern/koppeln":
+            # Chart Analyst 0.2.83: traegt sich mit unserem API-Schluessel hier ein. Nur Adressen im eigenen Netz.
+            if not secrets.compare_digest((self.headers.get("X-Api-Key") or "").encode(), extern_schluessel().encode()):
+                return self.senden(401, b'{"error":"API-Schluessel fehlt oder falsch"}', "application/json")
+            n = int(self.headers.get("Content-Length") or 0)
+            if not 0 < n <= 2000:
+                return self.senden(400, b"")
+            try:
+                d = json.loads(self.rfile.read(n))
+                adr, key = str(d["adresse"]).rstrip("/"), str(d["schluessel"])
+            except Exception:
+                return self.senden(400, b"")
+            if not lokale_adresse(adr) or not re.fullmatch(r"[A-Za-z0-9_-]{16,128}", key):
+                return self.senden(400, b'{"error":"Adresse oder Schluessel ungueltig"}', "application/json")
+            einst_setzen(caAdresse=adr, caSchluessel=key)
+            return self.senden(200, b'{"ok":true}', "application/json")
+        if urllib.parse.urlparse(self.path).path == "/api/extern/handy":
+            # 0.134: Handy-App. Nur wer den Handy-Schluessel kennt, kann eine gueltige Anfrage bauen.
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                n = 0
+            if not 28 <= n <= HANDY_GRENZE:
+                return self.senden(400, b"")
+            try:
+                a = handy_anfrage(self.rfile.read(n))
+            except Exception as e:
+                print("Fehler Handy:", type(e).__name__, file=sys.stderr)
+                return self.senden(500, b"")
+            return self.senden(200, a, "application/octet-stream") if a else self.senden(401, b"")
         if not self.host_ok() or self.headers.get("X-Depot-Kompass") != "1":
             return self.senden(403, b"")
         laenge = int(self.headers.get("Content-Length") or 0)

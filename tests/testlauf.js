@@ -1667,6 +1667,54 @@ async function neu0103Test() {
 // Sollwerte (Python): 190/200−1 = −5,0 % · 190/160−1 = +18,75 % · 110/100−1 = +10,0 % · 0,253·100 = 25,3 %
 /** 0.123: abgekürzter Basiswert („…, quantity: 10“), Kürzel-Suche in der Karte, KI-Schlüssel unten zugeklappt, Zeitachse im Bild. */
 /** 0.126 (Meldung 16.12.: Hebelprodukt -1 % statt Plus, Verlusttag wirkt wie offener Kauf): Geldkurs, Mini-Future-Basispreis, Kalender. Zahlen erfunden. */
+/** 0.134 (Wunsch 24.12.2026): Handy und Desktop abgleichen. Gegenstelle nachgestellt, Daten erfunden. Der echte Weg (Verschluesselung, Server) wird mit HandyApi.java gegen server.py geprueft. */
+async function neu0134Test() {
+  const f = [], pruefe = (ok, t) => { if (!ok) f.push(t); }, warte = (ms) => new Promise((r) => setTimeout(r, ms));
+  const kopie = (x) => JSON.parse(JSON.stringify(x));
+  localStorage.clear(); S = leererGesamtstand(); S.einstellungen.einfuehrung = 99; oeffnen("d1"); ui.einfuehrung = null;
+  D.instrumente.i1 = { name: "Testwert", ticker: "TST.DE", isin: "DE0000000001", art: "Aktie", kurs: 10 };
+  D.buchungen.push({ nr: 1, typ: "kauf", instrument: "i1", datum: "2026-03-02", stueck: 5, kurs: 9 });
+  S.watchlist.push({ id: "w1", name: "Bitcoin", kennung: "BTC", art: "Krypto", kurs: 90000 });
+  const a = kopie(S); let b = kopie(S);
+  // Marktkurs, Geraete-Einstellungen, News und Reihenfolge der Felder zaehlen nicht
+  b.depots.d1.instrumente.i1 = { kurs: 12, kursDatum: "2026-12-24", art: "Aktie", isin: "DE0000000001", ticker: "TST.DE", name: "Testwert", verlauf: [1, 2] };
+  b.depots.d1.geaendert = "2026-12-24T08:00:00Z"; b.watchlist[0].kurs = 91000; b.einstellungen.design = "dunkel"; b.news = [{ titel: "x" }]; b.aktiv = "d9";
+  pruefe(abglKern(a) === abglKern(b), "Marktkurs/Design/News zählen als Änderung");
+  const anders = (was, fn) => { const x = kopie(a); fn(x); pruefe(abglKern(x) !== abglKern(a), "nicht bemerkt: " + was); };
+  anders("Kaufkurs", (x) => { x.depots.d1.buchungen[0].kurs = 9.5; }); anders("Stück", (x) => { x.depots.d1.buchungen[0].stueck = 6; });
+  anders("Kurs von Hand", (x) => { x.watchlist[0].kursHand = true; x.watchlist[0].kurs = 5; }); anders("Notiz", (x) => { x.notizen.push({ id: "n1", titel: "a" }); });
+  anders("Watchlist", (x) => { x.watchlist = []; }); anders("Einstellung", (x) => { x.einstellungen.maxHebel = 50; }); anders("Depotname", (x) => { x.depots.d1.name = "Neu"; });
+  const k = abglKern(a), c = kopie(a), d = kopie(a), leer = leererGesamtstand(); c.notizen.push({ id: "n1", titel: "c" }); d.notizen.push({ id: "n2", titel: "d" });
+  pruefe([abglEntscheid(a, a, k), abglEntscheid(a, c, k), abglEntscheid(c, a, k), abglEntscheid(c, d, k), abglEntscheid(leer, a), abglEntscheid(a, leer), abglEntscheid(a, c)].join() === "gleich,holen,geben,wahl,holen,geben,wahl", "Entscheidung");
+  c.einstellungen.design = "dunkel"; c.einstellungen.maxHebel = 7; c.originale = [{ id: "fremd" }]; const m = abglMischen(c, { ...a, originale: [{ id: "eigen" }] });
+  pruefe(m.notizen.length === 1 && m.einstellungen.maxHebel === 7 && m.einstellungen.design === undefined && m.originale[0].id === "eigen" && c.einstellungen.design === "dunkel", "Mischen");
+  const s32 = "0123456789abcdef0123456789abcdef";
+  for (const x of ["http://pc-im-heimnetz:8099|" + s32, " http://pc-im-heimnetz:8099/ | " + s32.toUpperCase() + "\n", s32 + "\nhttp://pc-im-heimnetz:8099"]) { const r = handyTextLesen(x); pruefe(r.adresse === "http://pc-im-heimnetz:8099" && r.schluessel === s32, "Text lesen: " + JSON.stringify(r)); }
+  pruefe(handyTextLesen("abc").schluessel === "" && handyTextLesen(s32 + "ab").schluessel === "", "Unsinn als Schlüssel genommen");
+  // Oberflaeche mit nachgestellter Gegenstelle
+  let gegen = kopie(c), rev = 4; const altB = { ...window.Android }, st = { adresse: "", schluessel: false, zurueck: false }; let gesperrt = false;
+  Object.assign(window.Android, { handyLesen: () => JSON.stringify(st), handySetzen: (x, y) => { if (!x) return "Adresse nicht lesbar. Beispiel: http://IP-im-Heimnetz:8099"; st.adresse = x; if (y) st.schluessel = true; return ""; }, handyTrennen: () => { st.adresse = ""; st.schluessel = false; },
+    handyVorSichern: () => (st.zurueck = true), handyVorLaden: () => JSON.stringify(a),
+    handyAbruf: (q, id) => { const x = JSON.parse(q); let r = gesperrt ? { gesperrt: true } : { rev, stand: JSON.stringify(gegen) }; if (!gesperrt && x.was === "geben") { if (x.rev !== rev) r = { veraltet: true }; else { gegen = JSON.parse(x.stand); r = { rev: ++rev }; } }
+      setTimeout(() => window.kursAntwort(id, btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(r))))), 5); } });
+  const text = () => document.getElementById("inhalt").textContent.replace(/\s+/g, " "), klick = async (q) => { const x = document.querySelector(q); if (!x) { f.push("fehlt: " + q); return; } x.click(); await warte(80); };
+  zeige("mehr"); await klick('[data-ziel="handy"]'); pruefe(/Text vom Desktop/.test(text()), "Seite fehlt");
+  const form = () => document.getElementById("handy-form"); form().elements.text.value = "http://pc-im-heimnetz:8099|" + s32; form().requestSubmit(); await warte(100);
+  pruefe(/Auf beiden Geräten wurde etwas geändert/.test(text()) && S.notizen.length === 0, "erste Verbindung muss fragen: " + text().slice(0, 200));
+  await klick('[data-handy="holen"]'); pruefe(S.notizen.length === 1 && S.einstellungen.maxHebel === 7 && st.zurueck, "Holen"); pruefe(!document.querySelector('[data-handy="los"]').disabled, "Knopf bleibt gesperrt");
+  S.notizen.push({ id: "n5", titel: "hier" }); await klick('[data-handy="los"]'); pruefe(gegen.notizen.length === 2 && gegen.einstellungen.design === "dunkel" && gegen.originale[0].id === "fremd", "Geben: " + JSON.stringify(gegen.notizen));
+  gesperrt = true; await klick('[data-handy="los"]'); pruefe(/Desktop-App ist gesperrt/.test(text()), "gesperrt nicht gesagt"); gesperrt = false;
+  // Englisch ohne deutschen Rest
+  S.einstellungen.sprache = "en"; window.__fehlend = new Set(); gegen.notizen.pop(); S.notizen.push({ id: "n6", titel: "z" }); await klick('[data-handy="los"]'); await warte(60);
+  for (const z of window.__fehlend) if (/[a-zäöü]{3}/i.test(z) && !/^http/.test(z)) f.push("Englisch fehlt: " + z.slice(0, 80)); window.__fehlend = null; S.einstellungen.sprache = "de";
+  for (const x of WAS_NEU["0.135"].concat(WAS_NEU_KURZ["0.135"])) pruefe(trKern(x, "en"), "Englisch Was-ist-neu: " + x.slice(0, 40));
+  for (const x of ["nach 30 Min.", "nach 1 Stunde", "nach 4 Stunden"]) pruefe(trKern(x, "en"), "Englisch Sperre: " + x);
+  // Krypto-ETP, vom alten Import als Coin-Paar gespeichert
+  const w = leererGesamtstand(); w.watchlist = [{ id: "w1", name: "ETP", kennung: "CSDA.PA", ticker: "CSDA.PA-EUR", art: "Krypto" }, { id: "w2", name: "Bitcoin", kennung: "BTC", ticker: "BTC-EUR", art: "Krypto" }];
+  const wr = alsGesamtstand(kopie(w)).watchlist; pruefe(wr[0].ticker === "CSDA.PA" && wr[1].ticker === "BTC-EUR", "ETP reparieren: " + JSON.stringify(wr));
+  Object.keys(window.Android).forEach((x) => { if (!(x in altB)) delete window.Android[x]; }); Object.assign(window.Android, altB); ui.abgl = ui.abglWahl = null; localStorage.clear();
+  return f;
+}
 /** 0.133 (Wunsch 23.12.2026): Futures-Bilder mit Gebuehren, Futures-Ansicht. Bilder 28a-e und Datei 27a erfunden, Sollwerte Python:
  *  BTC 18,68 USDT × 0,9 = 16,812 · SOL + ETH −7,163 × 0,92 = −6,58996 · 27a gesamt 10,3061464, Gebuehren 1,188 + 1,9978536 = 3,1858536. */
 async function neu0133Test() {
@@ -4024,6 +4072,9 @@ async function seitePruefen(q) {
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "screenshot") {
       const f = await screenshotTest();
+      text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
+    } else if (q.get("modus") === "neu0134") {
+      const f = await neu0134Test();
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "neu0133") {
       const f = await neu0133Test();
