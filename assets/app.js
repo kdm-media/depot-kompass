@@ -4746,6 +4746,7 @@ function zeichnen() {
   uebersetzeDom(document.body);
 }
 window.zurueck = () => {
+  if (typeof cbZurueck === "function" && cbZurueck()) return true;   // 0.141: großes Bild aus dem Chart
   if (ui.einfuehrung === 3) { ui.einfuehrung = 2; zeichnen(); return true; }
   if (ui.einfuehrung === 2) { ui.einfuehrung = 1; zeichnen(); return true; }
   if (ui.einfuehrung === 1) return false;

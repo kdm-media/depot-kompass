@@ -2,6 +2,12 @@
 
 All versions are **alpha** (test phase). Newest first.
 
+## 0.141 – 2026-12-25 – Sounds that audibly rise or fall
+- ⬆⬇ Hear whether it rises or falls: ten new sounds clearly go up or down. Without your own choice the sound rises when the price rises and falls when it falls. There is also a wah-wah guitar.
+- 🗣 Voice after the sound: if you like, a voice says for example “Bitcoin is rising”. It is stored in the app, nothing goes online. Turn it on in the alarm settings.
+- 🔔 “Break + retest” alarms from the Chart Analyst now also appear in the alarm list. You can change them in the chart.
+- 🖼 Pictures from the Chart Analyst: draw lines and zones on your PC and put the picture into the app with 📱. Here you find it with the matching asset and under Notes, on your phone too.
+
 ## 0.140 – 2026-12-25 – Same alarms and sounds on all devices
 - 🔔 Same alarms everywhere: an alarm applies on your phone, in the desktop app and in the connected Chart Analyst. If you change or delete it on one device, the others follow. Zones, “move in %” and euro alarms on coins stay in the app.
 - 🎵 A sound for each event: price rises, price falls, take-profit and stop-loss sound different. Choose them once in the alarm settings and they apply on all connected devices. There are also seven new sounds.

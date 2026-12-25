@@ -2,6 +2,12 @@
 
 Alle Versionen sind **Alpha** (Testphase). Neueste oben.
 
+## 0.141 – 25.12.2026 – Töne, die hörbar steigen oder fallen
+- ⬆⬇ Hören, ob es steigt oder fällt: Zehn neue Töne gehen deutlich nach oben oder nach unten. Ohne eigene Wahl steigt der Ton, wenn der Kurs steigt, und fällt, wenn er fällt. Dazu kommt eine Wah-Wah-Gitarre.
+- 🗣 Ansage nach dem Ton: Auf Wunsch sagt eine Stimme zum Beispiel „Bitcoin steigt“. Sie liegt fertig in der App, nichts geht ins Internet. Einschalten kannst du sie in den Alarm-Einstellungen.
+- 🔔 Alarme „Bruch + Retest“ aus dem Chart Analyst stehen jetzt auch in der Alarm-Liste. Ändern kannst du sie im Chart.
+- 🖼 Bilder aus dem Chart Analyst: Zeichne am PC Linien und Zonen ein und lege das Bild mit 📱 in die App. Hier steht es beim passenden Wert und unter Notizen, auch auf dem Handy.
+
 ## 0.140 – 25.12.2026 – Alarme und Töne auf allen Geräten gleich
 - 🔔 Alarme überall gleich: Ein Alarm gilt auf dem Handy, in der Desktop-App und im verbundenen Chart Analyst. Änderst oder löschst du ihn auf einem Gerät, ziehen die anderen nach. Zonen, „Bewegung in %“ und Euro-Alarme auf Coins bleiben in der App.
 - 🎵 Eigener Ton je Ereignis: Kurs steigt, Kurs fällt, Take-Profit und Stop-Loss klingen verschieden. Du wählst sie einmal in den Alarm-Einstellungen, danach gelten sie auf allen verbundenen Geräten. Dazu kommen sieben neue Töne.

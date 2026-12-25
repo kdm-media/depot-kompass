@@ -85,6 +85,7 @@
     verbindungLesen: S("verbindungLesen"), verbindungNeu: S("verbindungNeu"), verbindungSpeichern: S("verbindungSpeichern"),
     verbindungTesten: S("verbindungTesten"), verbindungTrennen: S("verbindungTrennen"),
     verbindungAbgleichSetzen: S("verbindungAbgleichSetzen"),
+    chartBilder: (d, id) => netz("chartBilder", [d], id),   // 0.141: Bilder aus dem Chart (chartbilder.js)
     chartAlarme: (d, id) => netz("chartAlarme", [d], id),   // 0.139: Alarme und Toene wie im Chart (alarmgleich.js)
     standAktuell: () => rev == null || rev === sync("revision", []),
   };

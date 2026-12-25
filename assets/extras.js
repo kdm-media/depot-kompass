@@ -286,6 +286,7 @@ function notizenSeite() {
         "Kurs-Alarme stellst du in der Watchlist ein: Wert antippen → Kaufmarke und Verkaufsmarke."], "ℹ️ Legende")}</section>
     <section class="karte liste" style="margin-top:10px">${liste.map(notizZeile).join("") ||
       `<p class="klein" style="margin:8px">${such ? "Nichts gefunden." : "Noch keine Notizen. Mit + anlegen – oder in einer Position bzw. Watchlist-Zeile."}</p>`}</section>
+    ${typeof chartBilderKarte === "function" ? chartBilderKarte() : ""}
     <button class="fab" data-notiz-neu="" aria-label="Neue Notiz">+</button>`;
 }
 
@@ -300,8 +301,9 @@ function notizZeile(n) {
 
 function notizenZu(bezug) {
   const l = (S.notizen || []).filter((n) => n.bezug === bezug).sort((a, b) => b.datum.localeCompare(a.datum));
-  if (!l.length) return "";
-  return `<h2>Notizen</h2><section class="karte liste">${l.map(notizZeile).join("")}</section>`;
+  const bilder = typeof chartBilderKarte === "function" ? chartBilderKarte(bezug) : "";   // 0.141: Bilder aus dem Chart Analyst zu diesem Wert
+  if (!l.length) return bilder;
+  return `${bilder}<h2>Notizen</h2><section class="karte liste">${l.map(notizZeile).join("")}</section>`;
 }
 
 function notizFormular() {
@@ -3167,6 +3169,7 @@ function wachterWerte() {
     const mk = { id: a.id, name: a.name, art: a.art, wert: a.wert, von: a.von, bis: a.bis, prozent: a.prozent, basis: a.basis, text: tr(alarmBedingung(a, true)),
       ziel: a.ziel, start: a.start, feinAb: a.feinAb, grob: a.grob, fein: a.fein };   // 0.107: Stufen-Alarm
     if (alarmUsd(a)) mk.waehrung = "USD";   // 0.111: Waechter rechnet Euro-Kurs in $ um
+    { const s = typeof alarmAnsage === "function" ? alarmAnsage(a, alarmBasis(a.bezug)) : ""; if (s) mk.ansage = s; }   // 0.141: „Bitcoin steigt“ nach dem Ton
     { const t = alarmTonFuer(a, w.kennung); if (t) mk.ton = t; }   // 0.139: eigener Ton, Take-Profit/Stop-Loss, Wert, steigt/faellt – die Regel steht in alarmgleich.js
     e.marken.push(mk);
     m.set(w.kennung, e);
@@ -3900,9 +3903,11 @@ function alarmSeite() {
     <button class="fab" data-alarm="neu" aria-label="Alarm hinzufügen">+</button>`;
 }
 
-// 0.80 (Vorgabe 23.11.): eigene Alarm-Toene je Wert - res/raw/ton_1..8.wav, selbst erzeugt (werkzeuge/toene_bauen.py)
+// 0.80 (Vorgabe 23.11.): eigene Alarm-Toene je Wert - res/raw/ton_1..26.wav, selbst erzeugt (werkzeuge/toene_bauen.py)
 const ALARM_TOENE = ["Zweiklang hoch", "Zweiklang tief", "Dreifach-Piep", "Glocke", "Aufsteigend", "Absteigend", "Klopfen", "Sirene kurz",
-  "Gong", "Kasse", "Tropfen", "Trommel", "Gewinn", "Summer", "Doppel-Piep"];   // 0.139: ab 9 dieselben Klaenge wie im Chart Analyst
+  "Gong", "Kasse", "Tropfen", "Trommel", "Gewinn", "Summer", "Doppel-Piep", "Wah-Wah-Gitarre (Meme)",
+  "⬆ Rauf: ein langer Zug", "⬇ Runter: ein langer Zug", "⬆ Rauf: zweimal", "⬇ Runter: zweimal", "⬆ Rauf: dreimal kurz", "⬇ Runter: dreimal kurz",
+  "⬆ Rauf: Treppe mit fünf Stufen", "⬇ Runter: Treppe mit fünf Stufen", "⬆ Rauf: klopf, klopf, hoch", "⬇ Runter: klopf, klopf, tief"];   // 0.139: ab 9, 0.141: ab 16 dieselben Klaenge wie im Chart Analyst
 function alarmToeneKarte(l) {
   const werte = new Map();
   for (const a of l) { const w = alarmWert(a.bezug); if (w && w.kennung && !werte.has(w.kennung)) werte.set(w.kennung, w.name); }
@@ -4006,6 +4011,10 @@ function alarmEinstellungenSeite() {
       <div><b>Töne je Ereignis</b><p class="klein" style="margin:2px 0 6px">So hörst du, was passiert ist, ohne hinzusehen. Gilt auf allen verbundenen Geräten und im Chart Analyst.</p>
         ${Object.entries({ hoch: "📈 Kurs steigt auf die Marke", runter: "📉 Kurs fällt auf die Marke", tp: "🎯 Take-Profit", sl: "🛑 Stop-Loss" }).map(([w, t]) => `<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end;margin-bottom:6px"><label>${t}<select data-ton-ereignis="${w}">${tonOptionen(tonGueltig(alarmRichtung()[w]), tr("Standard-Ton"))}</select></label>
           ${handy ? `<button class="knopf klein" type="button" data-ton-ereignis-hoeren="${w}" aria-label="Anhören">▶</button>` : ""}</div>`).join("")}
+        <label class="zeile" style="grid-template-columns:minmax(0,1fr) auto;cursor:pointer;padding:0;margin:4px 0 8px">
+          <span style="min-width:0"><span class="titel">🗣 Stimme sagt dazu, was passiert</span><span class="unter">Nach dem Ton, zum Beispiel „Bitcoin steigt“. Die Stimme liegt in der App, nichts geht ins Internet.</span></span>
+          <input type="checkbox" id="klang-ansage" ${EIN().alarmAnsage === true ? "checked" : ""} style="width:26px;height:26px"></label>
+        ${APP?.tonMitAnsage ? `<div class="zwei" style="margin-bottom:8px"><button class="knopf klein" type="button" data-ansage-probe="ueber">▶ Bitcoin steigt</button><button class="knopf klein" type="button" data-ansage-probe="unter">▶ Bitcoin fällt</button></div>` : ""}
         <p class="klein" style="margin:0">Take-Profit klingt bei Alarmen, deren Name mit „Ziel“, „TP“ oder „Teilverkauf“ beginnt, Stop-Loss bei „Stop“ oder „SL“.</p></div>
       <label class="zeile" style="grid-template-columns:minmax(0,1fr) auto;cursor:pointer;padding:0">
         <span style="min-width:0"><span class="titel">🔁 Ton wiederholen, bis du den Alarm wegklickst</span><span class="unter">Kurze Töne (z. B. 1 Sekunde Sirene) laufen in Schleife – bis „Alarm aus“, Wegwischen oder Öffnen, höchstens 5 Minuten. Aus = Ton einmal, höchstens 10 Sekunden.</span></span>
@@ -4056,6 +4065,7 @@ document.addEventListener("change", (ev) => {
   if (id === "klang-lautstaerke") return klangSetzen({ lautstaerke: Math.max(0, Math.min(100, Math.round(+ev.target.value || 0))) });
   if (id === "klang-standard") return klangSetzen({ standardTon: tonGueltig(ev.target.value) });
   if (id === "klang-wiederholen") return klangSetzen({ wiederholen: ev.target.checked }, false);
+  if (id === "klang-ansage") { (S.einstellungen ||= {}).alarmAnsage = ev.target.checked; toeneGeaendert(); sichern(); wachterAbgleich(); meldung(ev.target.checked ? "Ansage ist an." : "Ansage ist aus."); return zeichnen(); }
   const er = ev.target.dataset?.tonEreignis;
   if (er) { const n = tonGueltig(ev.target.value); ((S.einstellungen ||= {}).alarmRichtung ||= {})[er] = n; toeneGeaendert(); sichern(); wachterAbgleich(); if (n) tonAnhoeren(n); meldung("Ton gespeichert."); return zeichnen(); }
   const an = ev.target.dataset?.alarmAn;
@@ -4069,6 +4079,10 @@ document.addEventListener("click", (ev) => {
   const t = (s) => ev.target.closest?.(s);
   let x;
   if ((x = t("[data-klang-vib]"))) return klangSetzen({ vibration: KLANG_VIB[x.dataset.klangVib] || "normal" });
+  if ((x = t("[data-ansage-probe]"))) { // Ton von Bitcoin samt Stimme, auch wenn die Ansage noch aus ist
+    const a = { art: x.dataset.ansageProbe, name: "" }, k = [...tonWerte()].find(([, b]) => b === "BTC")?.[0] || "", seite = a.art === "ueber" ? "hoch" : "runter";
+    return APP.tonMitAnsage(alarmTonFuer(a, k), alarmKlang().lautstaerke, `st_${sprache() === "en" ? "en" : "de"}_btc_${seite}`);
+  }
   if ((x = t("[data-ton-ereignis-hoeren]"))) return tonAnhoeren(tonGueltig(alarmRichtung()[x.dataset.tonEreignisHoeren]) || tonGueltig(alarmKlang().standardTon));
   if (t("[data-klang-probe]")) { const k = alarmKlang(); if (APP && APP.tonProbe) APP.tonProbe(tonGueltig(k.standardTon), k.lautstaerke, k.vibration); return; }
   if ((x = t("[data-alarm-filter]"))) { ui.alarmFilter = x.dataset.alarmFilter; return zeichnen(); }
@@ -4544,6 +4558,7 @@ const WAS_NEU = {
            "🕯️ Chart mit Kerzen und Volumen, neue Wochenansicht 1W, 5J zeigt Jahre, 1J Monate. Preisskala links, Einstieg lässt sich wie SL und TP mit dem Finger ziehen.",
            "💱 Neu in den Einstellungen: „Währung der Rechner“ (EUR, USD, CAD, CHF, GBP, USDT) – damit starten alle Rechner. Bei „Beträge aus + Kurse“ verbirgt der Hebel-Chart auch die Kurse."],
   "0.112": ["🎯 Hyperliquid je Coin: Der Hebel-Rechner nimmt die Wartungsmarge des Coins (halbe Anfangsmarge beim höchsten Hebel) – BTC bis 40× (1,25 %), ETH 25× (2 %), SOL und XRP 20× (2,5 %), HYPE und viele andere 10× (5 %), Stand 13.12.2026. Bisher galten für alle 2,5 %. Mit Hinweis, wenn der Hebel über dem Erlaubten liegt.", "🕯️ Charts: Kerzen oder Linie frei wählbar – die Wahl gilt für alle Kurs-Charts und bleibt gemerkt. Die Linie gibt es jetzt in jedem Takt (15m, 1h, 4h, 1D), und auch 1J und 5J zeigen Kerzen (gebündelt zu Wochen bzw. 4 Wochen). Geladene Kurse frischen sich beim Anzeigen selbst auf (Intraday nach 2 Minuten, Tageskurse nach 15 Minuten) – mit „Stand hh:mm“ unter dem Chart.", "💵 Alarme wahlweise in Euro oder US-Dollar: Bei „Kurs unter/über“, Zone und Stufen-Alarm wählst du die Währung der Marken. Ein Dollar-Alarm wird am Dollar-Kurs geprüft (Euro-Kurs × EUR/USD vom letzten Aktualisieren) – angezeigt werden $, der Euro-Betrag und der Abstand in %. Gilt auch für die Benachrichtigung im Hintergrund.", "📅 Wochenend-Korrektur: Die Meldung „±x % seit dem letzten Schlusskurs“ kommt nur noch einmal je Handelstag – nicht mehr am Samstag und Sonntag erneut mit derselben Freitags-Bewegung.", "🖼️ Bild als Notiz: Ein Chart-Bild (z. B. mit eingezeichnetem Doppeltop, Einstieg, Take-Profit und Knock-out) über „Teilen“ → Depot-Kompass schicken und „Als Notiz speichern“ wählen – oder in einer Notiz „Bild anhängen“. Das Bild wird verkleinert gespeichert, kommt mit in die Sicherung und lässt sich wieder teilen. Order-Screenshots lassen sich wie bisher auslesen.", "📤 Dollar-Alarme lassen sich als Text teilen und einfügen („unter 54 $“)."],
+  "0.141": ["⬆⬇ Hören, ob es steigt oder fällt: Zehn neue Töne gehen deutlich nach oben oder nach unten. Ohne eigene Wahl steigt der Ton, wenn der Kurs steigt, und fällt, wenn er fällt. Dazu kommt eine Wah-Wah-Gitarre.", "🗣 Ansage nach dem Ton: Auf Wunsch sagt eine Stimme zum Beispiel „Bitcoin steigt“. Sie liegt fertig in der App, nichts geht ins Internet. Einschalten kannst du sie in den Alarm-Einstellungen.", "🔔 Alarme „Bruch + Retest“ aus dem Chart Analyst stehen jetzt auch in der Alarm-Liste. Ändern kannst du sie im Chart.", "🖼 Bilder aus dem Chart Analyst: Zeichne am PC Linien und Zonen ein und lege das Bild mit 📱 in die App. Hier steht es beim passenden Wert und unter Notizen, auch auf dem Handy."],
   "0.140": ["🔔 Alarme überall gleich: Ein Alarm gilt auf dem Handy, in der Desktop-App und im verbundenen Chart Analyst. Änderst oder löschst du ihn auf einem Gerät, ziehen die anderen nach. Zonen, „Bewegung in %“ und Euro-Alarme auf Coins bleiben in der App.", "🎵 Eigener Ton je Ereignis: Kurs steigt, Kurs fällt, Take-Profit und Stop-Loss klingen verschieden. Du wählst sie einmal in den Alarm-Einstellungen, danach gelten sie auf allen verbundenen Geräten. Dazu kommen sieben neue Töne."],
   "0.138": ["📸 Offene Futures-Position aus einem Bild: Menge, Einstieg, Hebel, Liquidation und offenes Ergebnis merkt sich die App mit dem Zustand „offen“. Ein neues Bild ersetzt das alte. Liest du später den geschlossenen Trade ein, verschwindet die Zeile von selbst.", "🛑 Stop oder Liquidation: Im Hebel-Rechner zeigt eine Tabelle je Einsatz, was der Stop kostet, was bei einer Liquidation weg ist und was beim Stop übrig bleibt. Dazu siehst du, ab welchem Hebel die Liquidation vor dem Stop kommt.", "📊 Indizes in Punkten: Nasdaq 100, S&P 500 und andere Indizes stehen in der Watchlist jetzt in Punkten statt in Euro. Bestehende Alarme gelten unverändert weiter.", "📋 Geschlossene Hebel-Trades zeigen in der Liste jetzt auch Einstieg und Ausstieg."],
   "0.136": ["📐 Knock-out bei Index-Produkten richtig: Bei Namen wie „Long 24.047,7378 Pt.“ nahm die App die 100 aus „Nasdaq 100“ als Schwelle und zeigte Hebel 1,00×. Jetzt stimmen Knock-out, Hebel und Break-even wieder.", "🧪 Übungs-Trades aus dem Chart Analyst: Den CSV-Export aus dem Übungskonto kannst du importieren. Er bekommt ein eigenes Depot mit Verlauf, Gebühren und Trefferquote und zählt nicht zum Vermögen.", "📓 Trading-Tagebuch: Bei Futures und bei jedem verbundenen Broker siehst du Trefferquote, Trades je Tag und zu jedem Trade Einstieg, Ausstieg und Uhrzeit. Die Trefferquote im Kalender zählt jetzt Trades statt Tage.", "📥 Bitunix-Import in einem Schritt: Ein Knopf rechnet in Euro um und übernimmt die Trades. Vorher stand dort „0 übernehmen“, wenn man das Umrechnen übersehen hat, und das Depot blieb leer.", "📈 Futures-Depot mit Verlauf: Die Übersicht zeigt jetzt eine Kurve nach jedem geschlossenen Trade, den größten Rückgang (Drawdown), Ø Gewinn und Ø Verlust, das Verhältnis von Gewinnen zu Verlusten und die längste Verlustserie.", "💶 Einzahlung nachtragen: Trag einmal ein, wie viel du eingezahlt hast – in Euro, USDT oder USDC. Dann siehst du auch Kontostand und Prozent.", "🔄 Direkt von Bitunix holen (nur lesen): Mit einem Lese-Schlüssel holt die App auf Knopfdruck offene Positionen und neue geschlossene Trades. Schon Gebuchtes zählt nicht doppelt, auch wenn es aus einer Datei kam.", "📅 Tageswerte im Kalender: Ein reines Futures-Depot öffnet den Kalender gleich mit Gewinn und Verlust je Tag.", "📁 Dokumente: Unter Mehr legst du Steuerbescheinigungen, Kontoauszüge und Verträge ab, geordnet nach Jahr und Art. Alles bleibt auf deinen Geräten, Handy und Desktop gleichen sich im eigenen WLAN ab. Gelöschtes liegt 30 Tage im Papierkorb.", "📝 Bilder in die Notizen: Nach „Als Bild teilen“ speicherst du das Bild mit einem Tipp auch als Notiz. Am Desktop fügst du Bilder mit Strg+V ein."],
@@ -4608,6 +4623,7 @@ const versionZahl = (v) => String(v).split(".").map((x) => +x || 0).reduce((a, x
 // 0.113 (Wunsch Team 13.12.2026): nur die großen Punkte der AKTUELLEN Version, alle Details auf der Webseite.
 // Kurzfassung je Version in WAS_NEU_KURZ (ohne Eintrag: die Punkte aus WAS_NEU). Ältere Versionen werden nicht mehr gestapelt.
 const WAS_NEU_KURZ = {
+  "0.141": ["⬆⬇ Töne, die hörbar steigen oder fallen", "🗣 Ansage nach dem Ton", "🔔 „Bruch + Retest“ in der Alarm-Liste", "🖼 Bilder aus dem Chart Analyst"],
   "0.140": ["🔔 Alarme auf allen Geräten gleich", "🎵 Eigener Ton für steigt, fällt, Take-Profit, Stop-Loss"],
   "0.138": ["📸 Offene Futures-Position aus einem Bild", "🛑 Tabelle: Stop oder Liquidation", "📊 Indizes in Punkten statt Euro"],
   "0.136": ["📓 Trading-Tagebuch mit Trefferquote", "📥 Bitunix-Import mit einem Knopf", "📈 Futures-Depot mit Verlauf und Drawdown", "🔄 Positionen direkt von Bitunix holen", "📁 Dokumente ablegen, nur auf deinen Geräten", "📝 Bilder mit einem Tipp in die Notizen"],

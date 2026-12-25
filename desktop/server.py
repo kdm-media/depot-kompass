@@ -358,7 +358,25 @@ def ca_alarme(d) -> dict:
         a = ca_abruf("alarme?weg=1", adr, key, d, grenze=600_000, warte=12)
     except ValueError as f:
         return {"error": str(f)}
-    return {k: a.get(k) for k in ("rev", "alarme", "weg", "toene")} if isinstance(a, dict) else {"error": "Antwort ungültig"}
+    return {k: a.get(k) for k in ("rev", "alarme", "weg", "toene", "nurChart", "bild")} if isinstance(a, dict) else {"error": "Antwort ungültig"}
+
+
+def ca_bilder(d) -> dict:
+    """0.141: Bilder aus dem Chart Analyst. d = None: Liste, {"id"}: ein Bild (base64), {"weg"}: loeschen. Liegt nur dort, hier wird nichts gespeichert."""
+    e = einst()
+    adr, key = e.get("caAdresse", ""), e.get("caSchluessel", "")
+    if not (adr and key):
+        return {"verbunden": False}
+    if pin_aktiv() and haupt is None:
+        return {"gesperrt": True}
+    d = d or {}
+    if not isinstance(d, dict) or len(d) > 1 or set(d) - {"id", "weg"} or not all(isinstance(v, str) and re.fullmatch(r"\d{13}-[a-f0-9]{8}", v) for v in d.values()):
+        return {"error": "Anfrage ungültig"}
+    try:
+        a = ca_abruf("bilder" + ("?id=" + d["id"] if "id" in d else ""), adr, key, d if "weg" in d else None, grenze=3_000_000, warte=20)
+    except ValueError as f:
+        return {"error": str(f)}
+    return {k: a[k] for k in ("bilder", "platz", "id", "b64", "ok", "error") if k in a} if isinstance(a, dict) else {"error": "Antwort ungültig"}
 
 
 def ca_abruf(was: str, adresse: str, schluessel: str, daten: dict | None = None, grenze: int = 200_000, warte: int = 6):
@@ -480,6 +498,8 @@ def handy_antwort(d: dict) -> dict:
         return {"rev": e.get("rev", 0) + 1}
     if was == "alarme":                                    # 0.139: Handy und Chart Analyst, wir reichen nur weiter
         return ca_alarme(d.get("daten"))
+    if was == "bilder":                                    # 0.141: Bilder aus dem Chart, ebenso nur weitergereicht
+        return ca_bilder(d.get("daten"))
     if was in ("dokListe", "dokHolen", "dokGeben"):
         return handy_dokument(was, d)
     return {"error": "unbekannte Anfrage"}
@@ -1346,7 +1366,7 @@ class Anfrage(BaseHTTPRequestHandler):
         try:
             if pfad.startswith("/api/netz/"):
                 art = pfad[len("/api/netz/"):]
-                antwort = broker_abruf(str(a[0])) if art == "brokerAbruf" else daten_abruf(*map(str, a[:3])) if art == "datenAbruf" else json.dumps(ca_alarme(json.loads(a[0]))) if art == "chartAlarme" else ki_anfrage(*a) if art == "kiAnfrage" else ki_anfrage("openrouter", "", a[0]) if art == "ki" else netz_abruf(art, a)
+                antwort = broker_abruf(str(a[0])) if art == "brokerAbruf" else daten_abruf(*map(str, a[:3])) if art == "datenAbruf" else json.dumps(ca_alarme(json.loads(a[0]))) if art == "chartAlarme" else json.dumps(ca_bilder(json.loads(a[0]))) if art == "chartBilder" else ki_anfrage(*a) if art == "kiAnfrage" else ki_anfrage("openrouter", "", a[0]) if art == "ki" else netz_abruf(art, a)
                 return self.senden(200, antwort.encode())
             if pfad.startswith("/api/"):
                 r = bruecke(name, a)

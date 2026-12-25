@@ -91,8 +91,8 @@ public class Wachter extends JobService {
         } catch (Exception ex) { Protokoll.fehler(this, "Wächter: nächste Prüfung planen", ex); }
     }
     static final String KANAL = "depotkompass-hinweise";
-    /** 0.80: eigene Alarm-Toene res/raw/ton_1..15 (0.139: ab 9 dieselben wie im Chart Analyst) - je Ton ein eigener Kanal (unter Android haengt der Ton am Kanal). */
-    static final int TOENE = 15;
+    /** 0.80: eigene Alarm-Toene res/raw/ton_1..26 (0.139: ab 9, 0.141: ab 16 dieselben wie im Chart Analyst) - je Ton ein eigener Kanal (unter Android haengt der Ton am Kanal). */
+    static final int TOENE = 26;
     /** 0.139: „kein Ton“ ausdruecklich gewaehlt - Benachrichtigung und Vibration bleiben. */
     static final int TON_AUS = 99;
 
@@ -184,17 +184,28 @@ public class Wachter extends JobService {
     /** Alarm-Ton abspielen (hoechstens 10 s). laut 0..100 = Anteil der Benachrichtigungs-Lautstaerke des Handys.
      *  pruefen=true: Lautlos-Modus, Vibrieren und "Nicht stoeren" gelten (kein Ton). */
     private static MediaPlayer spieler;
-    static void abspielen(Context c, int ton, int laut, boolean pruefen) { abspielen(c, ton, laut, pruefen, false); }
+    static void abspielen(Context c, int ton, int laut, boolean pruefen) { abspielen(c, ton, laut, pruefen, false, null); }
+
+    /** 0.141: Ansage nach dem Ton („Bitcoin steigt“), Datei res/raw/st_<de|en>_<btc|…|kurs>_<hoch|runter|tp|sl>.mp3. Selbst erzeugt, kein Netz. */
+    static Uri stimmeUri(Context c, String st) {
+        if (st == null || !st.matches("st_(de|en)_[a-z]{2,8}_[a-z]{2,8}")) return null;
+        return c.getResources().getIdentifier(st, "raw", c.getPackageName()) == 0 ? null : Uri.parse("android.resource://" + c.getPackageName() + "/raw/" + st);
+    }
+    /** true, solange nach dem laufenden Ton noch etwas kommt (Ansage oder Schleife) - so lange bleibt der Hintergrund-Lauf offen. */
+    private static boolean folgtNoch;
 
     /** 0.102 (Wunsch 10.12.): Alarm-Ton in Schleife, bis der Alarm weggeklickt/geoeffnet wird - hoechstens 5 Minuten. */
     static final long SCHLEIFE_MAX_MS = 5 * 60000L;
-    static synchronized boolean schleifeLaeuft() { return spieler != null && spieler.isLooping(); }
+    static synchronized boolean schleifeLaeuft() { return folgtNoch || (spieler != null && spieler.isLooping()); }
     /** Ton sofort aus (Knopf „Alarm aus“, Wegwischen, App geoeffnet). */
     static synchronized void stille() {
+        folgtNoch = false;
         if (spieler != null) { try { spieler.release(); } catch (Exception ignored) { } spieler = null; }
     }
 
-    static synchronized void abspielen(Context c, int ton, int laut, boolean pruefen, boolean schleife) {
+    static synchronized void abspielen(final Context c, final int ton, final int laut, final boolean pruefen, final boolean schleife, String ansage) {
+        final Uri rede = stimmeUri(c, ansage);   // mit Ansage: Ton einmal, dann die Stimme, danach (falls gewuenscht) der Ton in Schleife
+        folgtNoch = false;
         try {
             if (laut <= 0) return;
             if (pruefen) {
@@ -220,16 +231,47 @@ public class Wachter extends JobService {
             mp.setVolume(v, v);
             mp.prepare();
             final MediaPlayer fest = mp;
-            if (schleife) mp.setLooping(true);
+            if (schleife && rede == null) mp.setLooping(true);
             else mp.setOnCompletionListener(new MediaPlayer.OnCompletionListener() {
-                @Override public void onCompletion(MediaPlayer m) { freigeben(m); }
+                @Override public void onCompletion(MediaPlayer m) { if (rede == null) freigeben(m); else ansagen(c, rede, fest, ton, laut, pruefen, schleife); }
+            });
+            mp.start();
+            spieler = mp;
+            folgtNoch = rede != null;
+            new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+                @Override public void run() { if (rede == null) freigeben(fest); else ansagen(c, rede, fest, ton, laut, pruefen, schleife); }
+            }, schleife && rede == null ? SCHLEIFE_MAX_MS : 10000);
+        } catch (Exception e) { Protokoll.fehler(c, "Alarm-Ton", e); }
+    }
+    /** 0.141: Der Ton (davor) ist fertig: jetzt die Stimme. Wurde inzwischen „Alarm aus“ gedrueckt oder kam ein neuer Alarm, passiert nichts. */
+    private static synchronized void ansagen(final Context c, Uri rede, MediaPlayer davor, final int ton, final int laut, final boolean pruefen, final boolean schleife) {
+        if (spieler != davor) return;
+        freigeben(davor);
+        MediaPlayer mp = new MediaPlayer();
+        try {
+            mp.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
+            mp.setDataSource(c, rede);
+            float v = Math.max(0, Math.min(100, laut)) / 100f;
+            mp.setVolume(v, v);
+            mp.prepare();
+            final MediaPlayer fest = mp;
+            mp.setOnCompletionListener(new MediaPlayer.OnCompletionListener() {
+                @Override public void onCompletion(MediaPlayer m) { nachAnsage(c, fest, ton, laut, pruefen, schleife); }
             });
             mp.start();
             spieler = mp;
             new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
-                @Override public void run() { freigeben(fest); }
-            }, schleife ? SCHLEIFE_MAX_MS : 10000);
-        } catch (Exception e) { Protokoll.fehler(c, "Alarm-Ton", e); }
+                @Override public void run() { nachAnsage(c, fest, ton, laut, pruefen, schleife); }
+            }, 6000);
+        } catch (Exception e) {
+            Protokoll.fehler(c, "Alarm-Ansage", e);
+            spieler = mp; nachAnsage(c, mp, ton, laut, pruefen, schleife);
+        }
+    }
+    private static synchronized void nachAnsage(Context c, MediaPlayer rede, int ton, int laut, boolean pruefen, boolean schleife) {
+        if (spieler != rede) return;
+        folgtNoch = false; freigeben(rede);
+        if (schleife) abspielen(c, ton, laut, pruefen, true, null);
     }
     static synchronized void freigeben(MediaPlayer m) {
         try { m.release(); } catch (Exception ignored) { }
@@ -367,7 +409,7 @@ public class Wachter extends JobService {
         nm.notify(nr, b.build());
         if (klang != null && ton != TON_AUS) {
             int t = tonGueltig(c, ton) ? ton : klang.optInt("standardTon", 0);
-            abspielen(c, tonGueltig(c, t) ? t : 0, klang.optInt("lautstaerke", 80), true, schleife);
+            abspielen(c, tonGueltig(c, t) ? t : 0, klang.optInt("lautstaerke", 80), true, schleife, klang.optString("ansage", ""));
         }
     }
 
@@ -417,6 +459,12 @@ public class Wachter extends JobService {
 
     /** 0.107: Zwischenstufe eines Stufen-Alarms - Alarm-Ton einmal statt in Schleife. */
     private boolean stufeEinmal = false;
+    /** 0.141: Ansage des gerade gemeldeten Alarms, leer = keine. */
+    private String ansageLauf = "";
+    private JSONObject mitAnsage(JSONObject k) {
+        if (ansageLauf.isEmpty()) return k;
+        try { return new JSONObject(k.toString()).put("ansage", ansageLauf); } catch (Exception e) { return k; }
+    }
     private JSONObject einmalKlang() {
         try { return new JSONObject(klangLauf.toString()).put("wiederholen", false); } catch (Exception e) { return klangLauf; }
     }
@@ -448,10 +496,10 @@ public class Wachter extends JobService {
         boolean alarm = "alarm".equals(art);
         if (ton > 0 || alarm) {
             long warten = letzterTon + 2000 - System.currentTimeMillis();
-            if (warten > 0) { try { Thread.sleep(Math.min(warten, 2000)); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); } }
-            letzterTon = System.currentTimeMillis();
+            if (warten > 0) { try { Thread.sleep(Math.min(warten, 5000)); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); } }
+            letzterTon = System.currentTimeMillis() + (alarm && !ansageLauf.isEmpty() ? 2500 : 0);   // 0.141: die Ansage ausreden lassen
         }
-        zeigen(this, kanal, titel, text, nr, ton, tonName, alarm ? (stufeEinmal ? einmalKlang() : klangLauf) : null, ziel);
+        zeigen(this, kanal, titel, text, nr, ton, tonName, alarm ? mitAnsage(stufeEinmal ? einmalKlang() : klangLauf) : null, ziel);
         gemeldetLauf++;
         try { verlaufMerken(this, new JSONObject().put("t", System.currentTimeMillis()).put("art", art).put("titel", titel).put("text", text), null); }
         catch (Exception ignored) { }
@@ -627,6 +675,7 @@ public class Wachter extends JobService {
                                 JSONObject mk = marken.optJSONObject(j);
                                 if (mk == null) continue;
                                 String art = mk.optString("art");
+                                ansageLauf = mk.optString("ansage", "");
                                 // 0.111: Alarm in US-Dollar - Euro-Kurs mit EUR/USD in $ umrechnen (Bewegung in % bleibt waehrungsfrei)
                                 boolean usd = "USD".equals(mk.optString("waehrung")) && !art.equals("prozent");
                                 double kv = eur;

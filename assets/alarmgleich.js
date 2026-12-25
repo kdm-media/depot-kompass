@@ -5,14 +5,15 @@
  * In den Chart passen nur Marken und Stufen in der Währung des Charts: Coins und US-Aktien in Dollar, Aktien an Euro-Börsen in Euro. Zonen, „Bewegung in %“ und Euro-Alarme auf Coins bleiben in der App. */
 
 // ------------------------------------------------------------ Töne: gleiche Liste wie im Chart (toene.js), Stelle = Nummer der App
-const TON_CHART = [null, "zweihoch", "zweitief", "dreifach", "glocke", "aufwaerts", "abwaerts", "klopfen", "sirene", "gong", "kasse", "tropfen", "trommel", "gewinn", "summer", "doppel"];
+const TON_CHART = [null, "zweihoch", "zweitief", "dreifach", "glocke", "aufwaerts", "abwaerts", "klopfen", "sirene", "gong", "kasse", "tropfen", "trommel", "gewinn", "summer", "doppel",
+  "wahwah", "rauflang", "runterlang", "raufzwei", "runterzwei", "raufdrei", "runterdrei", "rauftreppe", "runtertreppe", "raufklopf", "runterklopf"];   // 0.141: ab 16
 const TON_AUS = 99;
 const tonNachChart = (n) => +n === TON_AUS ? "aus" : TON_CHART[+n] || null;
 const tonAusChart = (t) => t === "aus" ? TON_AUS : Math.max(0, TON_CHART.indexOf(t || " "));
 /** Töne je Ereignis. Ohne eigene Wahl: steigt und fällt verschieden – außer es ist ein Standard-Ton gewählt, dann gilt der. */
 function alarmRichtung() {
   const e = EIN().alarmRichtung || {}, eigen = tonGueltig(alarmKlang().standardTon);
-  return { hoch: eigen ? 0 : 5, runter: eigen ? 0 : 6, tp: 13, sl: 14, ...e };
+  return { hoch: eigen ? 0 : 23, runter: eigen ? 0 : 24, tp: 13, sl: 14, ...e };   // 0.141: rauf steigt hörbar, runter fällt hörbar (vorher 5 und 6)
 }
 const alarmRolle = (a) => /^\s*(🛑\s*)?(stop|sl\b)/i.test(a.name || "") ? "sl" : /^\s*([🎯💰]\s*)?(ziel|tp\b|take|teilverkauf)/iu.test(a.name || "") ? "tp" : "";
 const alarmSeiteHoch = (a) => a.art === "ueber" ? "hoch" : a.art === "unter" ? "runter" : a.art === "stufen" ? (a.ziel >= a.start ? "hoch" : "runter") : a.art === "prozent" ? (a.prozent < 0 ? "runter" : "hoch") : "";
@@ -22,6 +23,20 @@ const tonVomWert = (kennung, seite) => tonGueltig((EIN().alarmToeneRicht || {})[
 function alarmTonFuer(a, kennung) {
   const r = alarmRichtung(), rolle = alarmRolle(a), seite = alarmSeiteHoch(a);
   return tonGueltig(a.ton) || (rolle && tonGueltig(r[rolle])) || (seite && tonVomWert(kennung, seite)) || tonGueltig((EIN().alarmToene || {})[kennung]) || (seite && tonGueltig(r[seite])) || 0;
+}
+/** 0.141: Ansage nach dem Ton, z. B. „st_de_btc_hoch“ = „Bitcoin steigt“ (res/raw). Leer = ausgeschaltet oder Alarm ohne Richtung. */
+const ANSAGE_NAMEN = ["BTC", "ETH", "SOL", "XRP", "HYPE", "ONDO"];
+function alarmAnsage(a, basis) {
+  if (EIN().alarmAnsage !== true) return "";
+  const was = alarmRolle(a) || alarmSeiteHoch(a), b = String(basis || "").toUpperCase();
+  return was ? `st_${sprache() === "en" ? "en" : "de"}_${ANSAGE_NAMEN.includes(b) ? b.toLowerCase() : "kurs"}_${was}` : "";
+}
+const alarmBasis = (bezug) => { const c = chartWert(bezug); return c && c.q !== "yahoo" ? c.sym.replace(/USDT$/, "") : ""; };
+/** Ton eines Alarms jetzt spielen, mit Ansage, wenn sie eingeschaltet ist. */
+function alarmHoeren(a) {
+  const n = alarmTonFuer(a, alarmWert(a.bezug)?.kennung), s = n === TON_AUS ? "" : alarmAnsage(a, alarmBasis(a.bezug));
+  if (s && APP?.tonMitAnsage) return APP.tonMitAnsage(n, alarmKlang().lautstaerke, s);
+  tonAnhoeren(n);
 }
 const toeneGeaendert = () => { (S.einstellungen ||= {}).toeneG = Date.now(); };
 
@@ -63,7 +78,7 @@ function alarmeVereinen(a, b) {
 }
 const alarmeStand = (s) => JSON.stringify([(s.alarme || []).map((a) => a.id + "|" + (a.g || 0) + "|" + alarmDruck(a) + (a.aus ? "|" + a.aus.t : "")).sort(), Object.keys(s.alarmWeg || {}).sort()]);
 const alarmeAnders = (s, v) => alarmeStand(s) !== alarmeStand(v);
-const TOENE_FELDER = ["alarmToene", "alarmToeneRicht", "alarmRichtung", "alarmChart", "toeneG"];
+const TOENE_FELDER = ["alarmToene", "alarmToeneRicht", "alarmRichtung", "alarmChart", "alarmAnsage", "toeneG"];
 /** Töne: der Stand mit der jüngeren Änderung gilt. Eigene Tondateien gibt es nur auf dem Handy, das sie hat. */
 function toeneVereinen(von, nach) {
   const v = von.einstellungen || {}, n = nach.einstellungen ||= {};
@@ -162,8 +177,10 @@ function alarmeMitChart(j) {
 function toeneZuChart(alt) {
   const r = alarmRichtung(), w = { signal: "glocke", lautstaerke: 0.6, hoch: "aufwaerts", runter: "abwaerts", ...(alt || {}) }, sy = { ...(alt?.symbole || {}) };
   for (const k of ["hoch", "runter", "tp", "sl"]) { const t = tonNachChart(tonGueltig(r[k])); if (t) w[k] = t; }
+  if (typeof EIN().alarmAnsage === "boolean") w.ansage = EIN().alarmAnsage;
+  const fremd = (t) => t && t !== "aus" && !TON_CHART.includes(t) ? t : null;   // 0.141: ein Ton, den erst eine neuere Chart-Version kennt, bleibt stehen
   for (const [kenn, basis] of tonWerte()) {
-    const g = (s) => tonNachChart(tonVomWert(kenn, s)), h = g("hoch"), u = g("runter");
+    const g = (s) => tonNachChart(tonVomWert(kenn, s)), h = g("hoch") || fremd(sy[basis]?.hoch), u = g("runter") || fremd(sy[basis]?.runter);
     if (h || u) sy[basis] = { ...(h ? { hoch: h } : {}), ...(u ? { runter: u } : {}) }; else if (!((EIN().alarmToene || {})[kenn] >= 101)) delete sy[basis];
   }
   return { ...w, symbole: sy };
@@ -177,7 +194,8 @@ function tonWerte() {
 }
 function toeneAusChart(t) {
   const e = S.einstellungen ||= {}, r = {}, einfach = { ...(e.alarmToene || {}) }, richt = { ...(e.alarmToeneRicht || {}) };
-  for (const k of ["hoch", "runter", "tp", "sl"]) { const n = tonAusChart(t.werte?.[k]); if (n) r[k] = n; }
+  for (const k of ["hoch", "runter", "tp", "sl"]) { const n = tonAusChart(t.werte?.[k]); if (n) r[k] = n; else if (t.werte?.[k]) r[k] = 0; }   // 0 = unbekannter Ton: hier Standard, im Chart bleibt er
+  if (typeof t.werte?.ansage === "boolean") e.alarmAnsage = t.werte.ansage;
   e.alarmRichtung = { ...(e.alarmRichtung || {}), ...r };
   for (const [kenn, basis] of tonWerte()) {
     const s = t.werte?.symbole?.[basis], h = tonAusChart(s?.hoch), u = tonAusChart(s?.runter);
@@ -185,14 +203,15 @@ function toeneAusChart(t) {
   }
   e.alarmToene = einfach; e.alarmToeneRicht = richt; e.toeneG = t.g;
 }
-const toeneDruck = (w) => JSON.stringify([w?.hoch, w?.runter, w?.tp, w?.sl, Object.entries(w?.symbole || {}).map(([k, s]) => k + s.hoch + "/" + s.runter).sort()]);
+const toeneDruck = (w) => JSON.stringify([w?.ansage === true, w?.hoch, w?.runter, w?.tp, w?.sl, Object.entries(w?.symbole || {}).map(([k, s]) => k + s.hoch + "/" + s.runter).sort()]);
 
 let chartAlUhr = 0, chartAlLaeuft = false; // ui.chartAl = { zeit, zahl, fehler } für die Anzeige
 const chartWeg = () => APP?.chartAlarme ? "direkt" : APP?.handyAbruf && handyStand()?.schluessel && abglMerk().auto !== false && abglMerk().chart ? "handy" : "";
-async function chartRuf(daten) {
-  if (chartWeg() === "handy") return handyRuf({ was: "alarme", daten });
+async function chartRuf(daten, was = "alarme") {   // 0.141: auch "bilder" (chartbilder.js)
+  if (chartWeg() === "handy") return handyRuf({ was, daten });
+  const wie = was === "bilder" ? "chartBilder" : "chartAlarme"; if (!APP[wie]) return { verbunden: false };
   const id = "ca" + Math.random().toString(36).slice(2).replace(/[^a-z0-9]/g, "");
-  const j = await new Promise((ok) => { kursWarten[id] = ok; APP.chartAlarme(JSON.stringify(daten), id); setTimeout(() => window.kursAntwort(id, ""), 30000); });
+  const j = await new Promise((ok) => { kursWarten[id] = ok; APP[wie](JSON.stringify(daten), id); setTimeout(() => window.kursAntwort(id, ""), 30000); });
   return j && typeof j === "object" ? j : { error: "keine Antwort" };
 }
 const chartStoert = () => !!(ui.formular || ui.alarm || ui.notiz || ui.watch === "neu" || ui.termin || ui.vorschau || ui.vollsicherung || ui.wiederherstellen || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || ""));
@@ -214,9 +233,10 @@ async function chartAlarme() {
       j = await chartRuf({ jetzt: Date.now(), aendern: senden, ...(toene ? { toene } : {}) });
       if (j.error || !Array.isArray(j.alarme)) { ui.chartAl = { ...(ui.chartAl || {}), fehler: String(j.error || "keine Antwort") }; return; }
     }
-    ui.chartAl = { zeit: Date.now(), zahl: alarme().filter((a) => a.an !== false && alarmZuChart(a)).length, fehler: "" };
+    ui.chartAl = { zeit: Date.now(), zahl: alarme().filter((a) => a.an !== false && alarmZuChart(a)).length, fehler: "", nur: Array.isArray(j.nurChart) ? j.nurChart.slice(0, 50) : [] };
+    if (typeof chartBildNeu === "function") chartBildNeu(j.bild).catch(() => {});
     const neu = frisch.filter((a) => vor || Date.now() - a.aus.t < 36e5);
-    if (neu.length) { const a = neu.at(-1); meldung(`🔔 ${neu.length > 1 ? neu.length + " Alarme ausgelöst, zuletzt " : ""}${alarmWert(a.bezug)?.name || ""}: ${alarmBedingung(a)} · ${new Date(a.aus.t).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}`); if (APP.tonProbe) tonAnhoeren(alarmTonFuer(a, alarmWert(a.bezug)?.kennung)); }
+    if (neu.length) { const a = neu.at(-1); meldung(`🔔 ${neu.length > 1 ? neu.length + " Alarme ausgelöst, zuletzt " : ""}${alarmWert(a.bezug)?.name || ""}: ${alarmBedingung(a)} · ${new Date(a.aus.t).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}`); if (APP.tonProbe) alarmHoeren(a); }
     if ((anders || neuT) && !chartStoert()) zeichnen();
   } catch (e) { protokoll("Alarme mit dem Chart", String(e?.message || e)); } finally { chartAlLaeuft = false; }
 }
@@ -224,7 +244,12 @@ function chartAlarmeBald() { if (!chartWeg()) return; clearTimeout(chartAlUhr); 
 /** Eine Zeile unter der Alarm-Liste: was mit dem Chart geteilt ist. */
 function chartAlarmZeile() {
   const c = ui.chartAl; if (!chartWeg() || !c) return "";
-  return `<p class="klein" id="chart-alarme" style="margin:8px 4px">${c.fehler ? "🔗 <span>Chart Analyst gerade nicht erreichbar. Deine Änderungen werden nachgeholt.</span>" : `🔗 <span>Gleich mit dem Chart Analyst:</span> <b>${c.zahl}</b> <span>Alarme · Stand</span> ${new Date(c.zeit).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}`}</p>`;
+  return `<p class="klein" id="chart-alarme" style="margin:8px 4px">${c.fehler ? "🔗 <span>Chart Analyst gerade nicht erreichbar. Deine Änderungen werden nachgeholt.</span>" : `🔗 <span>Gleich mit dem Chart Analyst:</span> <b>${c.zahl}</b> <span>Alarme · Stand</span> ${new Date(c.zeit).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}`}</p>${chartNurZeilen(c.nur)}`;
+}
+/** 0.141: Alarme, die es nur im Chart gibt (Bruch + Retest). Hier nur zum Lesen, ändern geht im Chart. */
+function chartNurZeilen(l) {
+  l = (l || []).filter((x) => x && !x.aus && typeof x.text === "string"); if (!l.length) return "";
+  return `<section class="karte" id="chart-nur" style="margin-top:8px"><b>Nur im Chart Analyst</b> <span>(${l.length})</span><p class="klein" style="margin:2px 0 6px">Diese Alarme prüft der Chart Analyst. Ändern kannst du sie dort.</p>${l.map((x) => `<p style="margin:4px 0" data-kein-tr>🔔 ${esc(sprache() === "en" && x.en ? x.en : x.text)}</p>`).join("")}</section>`;
 }
 setInterval(() => { if (!document.hidden && typeof S !== "undefined" && chartWeg()) chartAlarme(); }, 20000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) chartAlarmeBald(); });

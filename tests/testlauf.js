@@ -1687,7 +1687,7 @@ async function neu0139Test() {
   const wieder = kopie(drueben); S = Object.assign(S, alarmeVereinen(S, wieder)); alarmeMerken(); pruefe(alarme().length === 1, "Gelöschter kommt zurück");
   // Toene
   neuStand(); const t = (o, k = "") => alarmTonFuer({ art: "ueber", name: "x", ...o }, k);
-  pruefe([t({}), t({ art: "unter" }), t({ name: "Ziel 1" }), t({ name: "Teilverkauf 2" }), t({ name: "Stop", art: "unter" }), t({ name: "Stopp-Test", ton: 3 }), t({ art: "zone" })].join() === "5,6,13,13,14,3,0", "Töne: " + [t({}), t({ art: "unter" }), t({ name: "Ziel 1" }), t({ name: "Stop", art: "unter" })].join());
+  pruefe([t({}), t({ art: "unter" }), t({ name: "Ziel 1" }), t({ name: "Teilverkauf 2" }), t({ name: "Stop", art: "unter" }), t({ name: "Stopp-Test", ton: 3 }), t({ art: "zone" })].join() === "23,24,13,13,14,3,0", "Töne: " + [t({}), t({ art: "unter" }), t({ name: "Ziel 1" }), t({ name: "Stop", art: "unter" })].join());
   S.einstellungen.alarmToene = { "BTC-EUR": 4 }; S.einstellungen.alarmToeneRicht = { TSTU: { hoch: 10, runter: 12 } };
   pruefe([t({}, "BTC-EUR"), t({ name: "Stop" }, "BTC-EUR"), t({}, "TSTU"), t({ art: "unter" }, "TSTU")].join() === "4,14,10,12", "Ton je Wert");
   S.einstellungen.alarmToene = {}; S.einstellungen.alarmToeneRicht = {}; S.einstellungen.alarmKlang = { standardTon: 8 }; pruefe(t({}) === 0 && t({ name: "Stop" }) === 14, "eigener Standard-Ton bleibt"); S.einstellungen.alarmRichtung = { hoch: 99 }; pruefe(t({}) === 99 && tonNachChart(99) === "aus" && tonAusChart("aus") === 99, "kein Ton");
@@ -1711,6 +1711,64 @@ async function neu0139Test() {
   for (const s of window.__fehlend) if (/[a-zäöü]{3}/i.test(s) && !/^(Marke|schon|Testwert|US-Wert|Bitcoin|BTC-EUR)$/.test(s)) f.push("Englisch fehlt: " + s.slice(0, 80)); window.__fehlend = null; S.einstellungen.sprache = "de";
   for (const x of WAS_NEU["0.140"].concat(WAS_NEU_KURZ["0.140"])) pruefe(trKern(x, "en"), "Englisch Was-ist-neu: " + x.slice(0, 40));
   if (altAb) window.Android.chartAlarme = altAb; else delete window.Android.chartAlarme; ui.chartAl = ui.watchReiter = null; localStorage.clear();
+  return f;
+}
+/** 0.141 (Wunsch 25.12.2026): Töne, die hörbar steigen oder fallen, Ansage nach dem Ton, Alarme nur im Chart (Bruch + Retest) zum Lesen, Bilder aus dem Chart. */
+async function neu0141Test() {
+  const f = [], pruefe = (ok, t) => { if (!ok) f.push(t); }, warte = (ms) => new Promise((r) => setTimeout(r, ms)), q = (s) => document.querySelector(s);
+  localStorage.clear(); S = leererGesamtstand(); S.einstellungen.einfuehrung = 99; S.einstellungen.eurUsd = { kurs: 1.25, datum: heute() }; oeffnen("d1"); ui.einfuehrung = null;
+  S.watchlist = [{ id: "w1", name: "Bitcoin", kennung: "BTC", ticker: "BTC-EUR", art: "Krypto", kurs: 40000 }, { id: "w2", name: "Euro-Wert", kennung: "TST.DE", ticker: "TST.DE", art: "Aktie", kurs: 80 }, { id: "w3", name: "Dogecoin", kennung: "DOGE", ticker: "DOGE-EUR", art: "Krypto", kurs: .1 }];
+  S.alarme = [{ id: "a1", name: "x", bezug: "w:w1", art: "ueber", wert: 60000, waehrung: "USD", an: true, erstellt: heute() }, { id: "a2", name: "Stop", bezug: "w:w1", art: "unter", wert: 30000, waehrung: "USD", an: true, erstellt: heute() },
+    { id: "a3", name: "x", bezug: "w:w2", art: "unter", wert: 70, an: true, erstellt: heute() }, { id: "a4", name: "x", bezug: "w:w3", art: "zone", von: .01, bis: .02, an: true, erstellt: heute() }];
+  // Liste: gleiche Länge, jeder Name einmal, Nummern passen zum Chart
+  pruefe(ALARM_TOENE.length === 26 && TON_CHART.length === 27 && new Set(TON_CHART).size === 27 && new Set(ALARM_TOENE).size === 26, "Tonliste: " + ALARM_TOENE.length + "/" + TON_CHART.length);
+  pruefe([16, 17, 18, 23, 24, 26].map(tonNachChart).join() === "wahwah,rauflang,runterlang,rauftreppe,runtertreppe,runterklopf" && tonAusChart("raufzwei") === 19, "Nummern");
+  for (let i = 17; i <= 26; i++) pruefe((i % 2 ? /^⬆ Rauf/ : /^⬇ Runter/).test(ALARM_TOENE[i - 1]) && (i % 2 ? /^rauf/ : /^runter/).test(TON_CHART[i]), "Richtung bei Ton " + i);
+  pruefe(alarmTonFuer(S.alarme[0], "BTC-EUR") === 23 && alarmTonFuer(S.alarme[2], "TST.DE") === 24 && alarmTonFuer(S.alarme[1], "BTC-EUR") === 14, "Vorgabe steigt/fällt/Stop");
+  // Ein Ton, den die App nicht kennt, bleibt im Chart stehen
+  const neu = { hoch: "zukunft", runter: "runterdrei", tp: "gewinn", sl: "summer", ansage: true, symbole: { BTC: { hoch: "zukunft", runter: "runterklopf" }, DOGE: { hoch: "zukunft", runter: "morgen" }, FREMD: { hoch: "zukunft", runter: "gong" } } };
+  toeneAusChart({ g: 7, werte: neu }); const z = toeneZuChart(JSON.parse(JSON.stringify(neu)));
+  pruefe(z.hoch === "zukunft" && z.runter === "runterdrei" && z.ansage === true && JSON.stringify(z.symbole) === JSON.stringify(neu.symbole) && toeneDruck(z) === toeneDruck(neu), "unbekannter Ton geht verloren: " + JSON.stringify(z));
+  pruefe(alarmTonFuer({ art: "ueber", name: "x" }, "") === 0 && EIN().alarmAnsage === true, "unbekannter Ton: hier Standard");
+  S.einstellungen.alarmToene = {}; S.einstellungen.alarmToeneRicht = {}; pruefe(!toeneZuChart({ symbole: { BTC: { hoch: "gong", runter: "gong" } } }).symbole.BTC, "zurückgesetzter Ton bleibt im Chart"); S.einstellungen.alarmToeneRicht = { "BTC-EUR": { hoch: 17, runter: 26 } };
+  // Ansage: Name der Datei, Übergabe an den Hintergrund
+  let j = null; const alt = {}; for (const k of ["wachterSetzen", "tonMitAnsage", "tonProbe", "chartAlarme"]) alt[k] = APP[k]; const gespielt = [];
+  Object.assign(APP, { wachterSetzen: (x) => { j = JSON.parse(x || "null"); return true; }, tonMitAnsage: (n, l, s) => gespielt.push([n, s].join()), tonProbe: (n) => gespielt.push(String(n)), chartAlarme: () => {} });
+  S.einstellungen.hinweise = { ...hinweise(), an: true };
+  const marken = () => { j = null; wachterAbgleich(); const m = {}; for (const w of j?.werte || []) for (const k of w.marken || []) m[k.id] = k.ansage || ""; return m; };
+  let m = marken(); pruefe(m.a1 === "st_de_btc_hoch" && m.a2 === "st_de_btc_sl" && m.a3 === "st_de_kurs_runter" && m.a4 === "", "Ansage je Alarm: " + JSON.stringify(m));
+  S.einstellungen.sprache = "en"; m = marken(); pruefe(m.a1 === "st_en_btc_hoch", "Ansage englisch: " + m.a1); S.einstellungen.sprache = "de";
+  alarmHoeren(S.alarme[0]); alarmHoeren(S.alarme[3]); pruefe(gespielt.join("|") === "17,st_de_btc_hoch|0", "gespielt: " + gespielt.join("|"));
+  S.einstellungen.alarmAnsage = false; m = marken(); pruefe(Object.values(m).every((x) => !x) && j, "Ansage aus: " + JSON.stringify(m));
+  // Oberfläche: Schalter, Probe, Liste „Nur im Chart“
+  zeige("alarmeinst"); const k = q("#klang-ansage"); pruefe(k && !k.checked, "Schalter fehlt"); const g = S.einstellungen.toeneG; await warte(5); k.checked = true; k.dispatchEvent(new Event("change", { bubbles: true })); await warte(30);
+  pruefe(EIN().alarmAnsage === true && S.einstellungen.toeneG > g && q("#klang-ansage").checked, "Schalter speichert nicht"); gespielt.length = 0;
+  q('[data-ansage-probe="ueber"]').click(); q('[data-ansage-probe="unter"]').click(); pruefe(gespielt.join("|") === "17,st_de_btc_hoch|26,st_de_btc_runter", "Probe: " + gespielt.join("|"));
+  pruefe(q('[data-ton-ereignis="hoch"]').options.length === 28, "Auswahl: " + q('[data-ton-ereignis="hoch"]').options.length);
+  ui.chartAl = { zeit: Date.now(), zahl: 2, fehler: "", nur: [{ id: "r1", kn: 4, sym: "XRPUSDT", aus: null, text: "XRP bricht unter 0,78 <b>x</b>", en: "XRP breaks below 0.78" }, { id: "r2", aus: { t: 1 }, text: "alt", en: "old" }] };
+  ui.watchReiter = "alarme"; zeige("watchlist"); let l = q("#chart-nur"); pruefe(l && /\(1\)/.test(l.textContent) && /XRP bricht unter 0,78 <b>x<\/b>/.test(l.textContent) && !/alt/.test(l.textContent), "Nur im Chart: " + l?.textContent);
+  S.einstellungen.sprache = "en"; window.__fehlend = new Set(); zeichnen(); await warte(20); l = q("#chart-nur"); pruefe(/Only in the Chart Analyst/.test(l?.innerText || "") && /XRP breaks below/.test(l?.innerText || ""), "englisch: " + l?.innerText); zeige("alarmeinst"); await warte(20);
+  for (const s of window.__fehlend) if (/[a-zäöü]{3}/i.test(s) && !/^(Euro-Wert|Bitcoin|Dogecoin|Stop|BTC-EUR|DOGE-EUR|TST\.DE)$/.test(s)) f.push("Englisch fehlt: " + s.slice(0, 80)); window.__fehlend = null; S.einstellungen.sprache = "de";
+  for (const x of WAS_NEU["0.141"].concat(WAS_NEU_KURZ["0.141"], ALARM_TOENE.slice(15))) pruefe(trKern(x, "en"), "Englisch fehlt: " + x.slice(0, 40));
+  ui.chartAl.nur = []; zeige("watchlist"); pruefe(!q("#chart-nur"), "leere Liste sichtbar");
+  // Bilder aus dem Chart: Liste, beim Wert gleich offen, groß, in die Notizen, löschen
+  const jpg = (() => { const c = document.createElement("canvas"); c.width = 320; c.height = 150; const x = c.getContext("2d"); x.fillStyle = "#123456"; x.fillRect(0, 0, 320, 150); return c.toDataURL("image/jpeg", .8).split(",")[1]; })();
+  const jetzt = Date.now(), b1 = `${jetzt - 5000}-aaaaaaaa`, b2 = `${jetzt - 9e6}-bbbbbbbb`, b3 = `${jetzt - 9e7}-cccccccc`; let da = [{ id: b1, sym: "BTCUSDT", tf: "4h", text: "Zone <i>hält</i>" }, { id: b2, sym: "BTCUSDT", tf: "1h", text: "" }, { id: b3, sym: "TST.DE", tf: "1d", text: "Euro" }, { id: "../x", sym: "BTCUSDT", tf: "1h" }, { id: `${jetzt}-dddddddd`, sym: "<b>", tf: "1h" }]; const rufe = [];
+  const antwort = (id, o) => setTimeout(() => window.kursAntwort(id, btoa(unescape(encodeURIComponent(JSON.stringify(o))))), 5); let aus = false;
+  alt.chartBilder = APP.chartBilder; alt.tonProbe ??= null; APP.chartBilder = (d, id) => { const a = JSON.parse(d); rufe.push(a); if (aus) return antwort(id, { error: "keine Antwort" }); if (a?.weg) { da = da.filter((x) => x.id !== a.weg); return antwort(id, { ok: true }); } if (a?.id) return antwort(id, a.id === b2 ? { id: b2, b64: "PHN2Zz4=" } : { id: a.id, b64: jpg }); antwort(id, { bilder: da, platz: 40 }); };
+  const text = () => document.getElementById("inhalt").innerText, melde = () => document.getElementById("meldung").textContent;
+  S.depots.d1.instrumente.i7 = { name: "Bestand", ticker: "AAPL" }; Object.assign(cbStand, { liste: null, zeit: 0, neu: "", offen: "", fuer: "" }); zeige("notizen"); pruefe(!q("#chart-bilder"), "Karte ohne Liste"); await chartBildNeu(b1); await warte(60);
+  pruefe(cbStand.liste?.length === 3 && q("#chart-bilder")?.querySelectorAll("[data-cb-auf]").length === 3, "Liste: " + JSON.stringify(cbStand.liste)); pruefe(/Neues Bild aus dem Chart: BTC · 4h/.test(melde()), "Meldung: " + melde()); pruefe(/Zone <i>hält<\/i>/.test(text()) && !q("#chart-bilder i"), "Text nicht maskiert");
+  const n0 = rufe.length; await chartBildNeu(b1); pruefe(rufe.length === n0, "gleiches Bild nochmal geladen"); ui.watch = "w1"; ui.watchReiter = "werte"; zeige("watchlist"); ui.watch = "w1"; zeichnen(); await warte(80);
+  pruefe(q("#chart-bilder")?.querySelectorAll("[data-cb-auf]").length === 2 && q(`[data-cb-gross="${b1}"]`)?.naturalWidth === 320, "beim Wert: " + (q("#chart-bilder")?.innerText || "keine Karte")); ui.watch = "w3"; zeichnen(); pruefe(!q("#chart-bilder"), "fremder Wert zeigt Bilder"); ui.watch = "w1"; zeichnen(); await warte(30);
+  q(`[data-cb-gross="${b1}"]`).click(); pruefe(q("#chart-bild-gross img") && window.zurueck() === true && !q("#chart-bild-gross") && ui.watch === "w1", "groß und Zurück-Taste"); q(`[data-cb-auf="${b2}"]`).click(); await warte(60); pruefe(/ließ sich nicht laden/.test(text()), "falsche Datei wird gezeigt");
+  q(`[data-cb-auf="${b1}"]`).click(); await warte(30); q(`[data-cb-notiz="${b1}"]`).click(); await warte(250); let nz = S.notizen.filter((n) => n.chartBild === b1); pruefe(nz.length === 1 && nz[0].bezug === "w:w1" && nz[0].bezugName === "Bitcoin" && /^data:image\/jpeg/.test(nz[0].bild.daten) && nz[0].text === "Zone <i>hält</i>", "Notiz: " + JSON.stringify(nz.map((n) => [n.bezug, n.bezugName, n.titel])));
+  q(`[data-cb-notiz="${b1}"]`).click(); await warte(60); pruefe(S.notizen.filter((n) => n.chartBild === b1).length === 1, "doppelte Notiz"); pruefe(cbBezug("AAPL") === "i7" && cbBezug("ETHUSDT") === "", "Wert für die Notiz: " + cbBezug("AAPL"));
+  const cf = window.confirm; window.confirm = () => false; q(`[data-cb-weg="${b1}"]`).click(); await warte(30); pruefe(da.length === 5, "ohne Ja gelöscht"); window.confirm = () => true; q(`[data-cb-weg="${b1}"]`).click(); await warte(60); window.confirm = cf; pruefe(!da.some((x) => x.id === b1) && q("#chart-bilder")?.querySelectorAll("[data-cb-auf]").length === 1 && S.notizen.some((n) => n.chartBild === b1), "Löschen");
+  aus = true; await chartBilderLaden(true); await warte(30); pruefe(/gerade nicht erreichbar/.test(q("#chart-bilder")?.innerText || "") && cbStand.liste.length === 2, "Chart weg: Liste bleibt"); aus = false;
+  S.einstellungen.sprache = "en"; window.__fehlend = new Set(); cbStand.offen = b2; ui.watch = null; zeige("notizen"); await warte(80); pruefe(/Pictures from the chart/.test(text()) && /Tap to enlarge/.test(text()), "Bilder englisch"); for (const s of window.__fehlend) if (/Bild|Chart/.test(s)) f.push("Englisch fehlt: " + s.slice(0, 80)); window.__fehlend = null; S.einstellungen.sprache = "de";
+  APP.chartBilder = (d, id) => antwort(id, { error: "Gegenstelle ohne Verbindungs-API (Chart Analyst ab 0.2.54)" }); await chartBilderLaden(true); await warte(30); pruefe(cbStand.liste === null && !q("#chart-bilder"), "alter Chart: keine Karte"); Object.assign(cbStand, { liste: null, zeit: 0, fehler: "", neu: "", offen: "" }); cbStand.da.clear();
+  for (const k of Object.keys(alt)) if (alt[k]) APP[k] = alt[k]; else delete APP[k]; ui.chartAl = ui.watchReiter = null; localStorage.clear();
   return f;
 }
 /** 0.137 (Wunsch 24.12.2026): offene Position aus dem Bild merken, Zustand offen/geschlossen, Stop oder Liquidation. Bilder 28c, 30a-d erfunden, Sollwerte Python (tests/soll in LOGBUCH). */
@@ -4293,6 +4351,8 @@ async function seitePruefen(q) {
     } else if (q.get("modus") === "screenshot") {
       const f = await screenshotTest();
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
+    } else if (q.get("modus") === "neu0141") {
+      const f = await neu0141Test(); text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "neu0139") {
       const f = await neu0139Test(); text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "neu0137") {

@@ -780,7 +780,7 @@ public class MainActivity extends Activity {
             abrufen(u, id);
         }
 
-        /** 0.80: eigenen Alarm-Ton vorhoeren (res/raw/ton_1..15). */
+        /** 0.80: eigenen Alarm-Ton vorhoeren (res/raw/ton_1..26). */
         @JavascriptInterface
         public void tonVorhoeren(final int ton) {
             if (ton < 1 || ton > Wachter.TOENE) return;
@@ -804,6 +804,14 @@ public class MainActivity extends Activity {
             Wachter.vibrationProbe(MainActivity.this, vibration);
             new Thread(new Runnable() {
                 @Override public void run() { Wachter.abspielen(MainActivity.this, Wachter.tonGueltig(MainActivity.this, ton) ? ton : 0, laut, false); }
+            }).start();
+        }
+
+        /** 0.141: Ton mit Ansage („Bitcoin steigt“) ausprobieren. */
+        @JavascriptInterface
+        public void tonMitAnsage(final int ton, final int laut, final String ansage) {
+            new Thread(new Runnable() {
+                @Override public void run() { Wachter.abspielen(MainActivity.this, Wachter.tonGueltig(MainActivity.this, ton) ? ton : 0, laut, false, false, ansage); }
             }).start();
         }
 
