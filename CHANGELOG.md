@@ -2,6 +2,9 @@
 
 Alle Versionen sind **Alpha** (Testphase). Neueste oben.
 
+## 0.142 – 25.12.2026 – Steuer-Nachweis über alle Depots
+- 📄 Steuer-Nachweis über alle eigenen Depots: jeder Verkauf einzeln mit Kauftag, Verkaufstag, Haltedauer, Erlös, Kosten und Ergebnis. Zum Drucken oder als Liste, unter Mehr → Steuer-Übersicht. Fehlt ein Kaufbeleg oder ist etwas vielleicht doppelt eingelesen, steht es direkt in der Zeile.
+
 ## 0.141 – 25.12.2026 – Töne, die hörbar steigen oder fallen
 - ⬆⬇ Hören, ob es steigt oder fällt: Zehn neue Töne gehen deutlich nach oben oder nach unten. Ohne eigene Wahl steigt der Ton, wenn der Kurs steigt, und fällt, wenn er fällt. Dazu kommt eine Wah-Wah-Gitarre.
 - 🗣 Ansage nach dem Ton: Auf Wunsch sagt eine Stimme zum Beispiel „Bitcoin steigt“. Sie liegt fertig in der App, nichts geht ins Internet. Einschalten kannst du sie in den Alarm-Einstellungen.

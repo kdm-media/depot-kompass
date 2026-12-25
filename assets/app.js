@@ -765,53 +765,115 @@ function gvKalender() {
 }
 
 // ------------------------------------------------------------ Steuer (Uebersicht, keine Beratung)
-/** Je Jahr: Aktien-Topf, sonstige (ETF/ETC/Fonds …), Dividenden + Zinsen, Krypto nach FIFO
- *  (< 1 Jahr steuerpflichtig, danach frei), bereits einbehaltene Steuer. Durchschnittseinstand
- *  fuer Wertpapiere (wie die Broker), FIFO-Posten fuer Krypto (wie das Finanzamt). */
-function steuerJahre(depotIds) {
-  const j = {};
-  const jahr = (d) => j[d.slice(0, 4)] ??= { aktienPlus: 0, aktienMinus: 0, sonstige: 0, hebel: 0, ertraege: 0, kryptoPflichtig: 0, kryptoFrei: 0, steuer: 0 };
+/** 0.142: jede Veraeusserung und jeder Ertrag als eigene Zeile - Grundlage fuer Uebersicht UND Nachweis,
+ *  damit beide nie auseinanderlaufen. Durchschnittseinstand fuer Wertpapiere (wie die Broker),
+ *  FIFO-Posten je Depot fuer Krypto (< 1 Jahr steuerpflichtig, danach frei).
+ *  luecke = Hinweis, warum der Zeile ein Beleg fehlt. topf „fehlt“ zaehlt nirgends mit. */
+function steuerPosten(depotIds) {
+  const aus = [];
   for (const id of depotIds) {
     const d = S.depots[id], pos = {}, posten = {};
     for (const b of [...d.buchungen].sort((x, y) => (x.datum || "").localeCompare(y.datum || "") || x.nr - y.nr)) {
       if (!b.datum) continue;
-      const i = d.instrumente[b.instrument] || {}, st = +b.stueck || 0, geb = +b.gebuehr || 0, steu = +b.steuer || 0;
-      if (KONTO_TYPEN.has(b.typ)) { if (b.typ === "zinsen") { jahr(b.datum).ertraege += +b.betrag || 0; jahr(b.datum).steuer += steu; } continue; }
-      if (b.typ === "dividende") { const y = jahr(b.datum); y.ertraege += +b.betrag || 0; y.steuer += steu; continue; }
+      const i = d.instrumente[b.instrument] || {}, st = +b.stueck || 0, geb = +b.gebuehr || 0, kurs = +b.kurs || 0;
+      let steu = +b.steuer || 0;                                   // steht nur in der ersten Zeile einer Buchung
+      const zeile = (o) => { aus.push({ jahr: b.datum.slice(0, 4), tag: b.datum, depot: d.name || "", name: posName(i, b.instrument) || b.name || b.instrument || "", kennung: i.isin || i.wkn || i.ticker || "",
+        art: i.art || "Aktie", kauf: "", stueck: 0, erloes: 0, einstand: 0, gebuehr: 0, gv: 0, luecke: "", ...o, steuer: steu }); steu = 0; };
+      if (KONTO_TYPEN.has(b.typ)) { if (b.typ === "zinsen") zeile({ topf: "ertraege", name: "Zinsen", kennung: "", art: "Zinsen", gv: +b.betrag || 0 }); continue; }
+      if (b.typ === "dividende") { zeile({ topf: "ertraege", art: "Dividende", gv: +b.betrag || 0 }); continue; }
       if (i.art === "Krypto") {
         const l = posten[b.instrument] ??= [];
-        if (b.typ === "kauf") l.push({ tag: b.datum, st, kosten: st * (+b.kurs || 0) + geb });
-        else if (b.typ === "einbuchung") l.push({ tag: b.datum, st, kosten: b.einstand != null ? +b.einstand : 0 });
+        if (b.typ === "kauf") l.push({ tag: b.datum, st, kosten: st * kurs + geb, luecke: "" });
+        else if (b.typ === "einbuchung") l.push({ tag: b.datum, st, kosten: b.einstand != null ? +b.einstand : 0, luecke: b.einstand != null ? "Kauftag ist der Tag der Einbuchung" : "Kaufpreis unbekannt, mit 0 € gerechnet" });
         else if (b.typ === "verkauf" || b.typ === "ausbuchung") {
           let rest = st;
           while (rest > 1e-12 && l.length) {
             const p = l[0], n = Math.min(rest, p.st), kosten = p.kosten * n / p.st;
             if (b.typ === "verkauf") {
-              const g = n * (+b.kurs || 0) - geb * n / st - kosten;
-              if (b.datum >= fristEnde(p.tag)) jahr(b.datum).kryptoFrei += g; else jahr(b.datum).kryptoPflichtig += g;
+              const g = geb * n / st;
+              zeile({ topf: b.datum >= fristEnde(p.tag) ? "kryptoFrei" : "kryptoPflichtig", kauf: p.tag, stueck: n, erloes: n * kurs, einstand: kosten, gebuehr: g, gv: n * kurs - g - kosten, luecke: p.luecke });
             }
             p.kosten -= kosten; p.st -= n; rest -= n;
             if (p.st <= 1e-12) l.shift();
           }
-          if (b.typ === "verkauf") jahr(b.datum).steuer += steu;
+          if (b.typ === "verkauf" && (rest > 1e-9 || !st)) zeile({ topf: "fehlt", stueck: rest, erloes: rest * kurs, luecke: "Kauf fehlt, Ergebnis nicht berechenbar" });
         }
         continue;
       }
-      const p = pos[b.instrument] ??= { st: 0, ein: 0 };
-      if (b.typ === "kauf") { p.st += st; p.ein += st * (+b.kurs || 0) + geb; }
-      else if (b.typ === "einbuchung") { p.st += st; p.ein += b.einstand != null ? +b.einstand : st * (+b.kurs || 0); }
-      else if (b.typ === "verkauf" || b.typ === "ausbuchung") {
+      const p = pos[b.instrument] ??= { st: 0, ein: 0, seit: "", luecke: "" };
+      if (b.typ === "kauf" || b.typ === "einbuchung") {
+        if (p.st <= 1e-9) { p.seit = b.datum; p.luecke = ""; }
+        p.st += st;
+        if (b.typ === "kauf") p.ein += st * kurs + geb;
+        else { p.ein += b.einstand != null ? +b.einstand : st * kurs; if (b.einstand == null) p.luecke = "Kaufpreis unbekannt, Kurs der Einbuchung genommen"; }
+      } else if (b.typ === "verkauf" || b.typ === "ausbuchung") {
         const m = Math.min(st, Math.max(0, p.st)), abg = p.st > 0 ? p.ein * m / p.st : 0;
         if (b.typ === "verkauf") {
-          const g = m * (+b.kurs || 0) - geb - abg, y = jahr(b.datum);
-          if ((i.art || "Aktie") === "Aktie") { if (g >= 0) y.aktienPlus += g; else y.aktienMinus += g; } else if (b.ohneBezug || i.art === "Perp") y.hebel += g; else y.sonstige += g;
-          y.steuer += steu;
+          const hebel = b.ohneBezug || i.art === "Perp";
+          zeile({ topf: (i.art || "Aktie") === "Aktie" ? "aktien" : hebel ? "hebel" : "sonstige", kauf: p.seit, stueck: m, erloes: m * kurs, einstand: abg, gebuehr: geb, gv: m * kurs - geb - abg, luecke: p.luecke });
+          if (st - m > 1e-9 && !hebel) zeile({ topf: "fehlt", stueck: st - m, erloes: (st - m) * kurs, luecke: "Kauf fehlt, Ergebnis nicht berechenbar" });
         }
         p.ein -= abg; p.st -= m;
       }
     }
   }
+  return aus;
+}
+/** Je Jahr: Aktien-Topf, sonstige (ETF/ETC/Fonds …), Dividenden + Zinsen, Krypto, bereits einbehaltene Steuer - Summe der Zeilen aus steuerPosten. */
+function steuerJahre(depotIds, zeilen = steuerPosten(depotIds)) {
+  const j = {};
+  for (const z of zeilen) {
+    const y = j[z.jahr] ??= { aktienPlus: 0, aktienMinus: 0, sonstige: 0, hebel: 0, ertraege: 0, kryptoPflichtig: 0, kryptoFrei: 0, steuer: 0 };
+    y.steuer += z.steuer;
+    if (z.topf === "aktien") y[z.gv >= 0 ? "aktienPlus" : "aktienMinus"] += z.gv; else if (z.topf !== "fehlt") y[z.topf] += z.gv;
+  }
   return j;
+}
+
+/** 0.142 (Wunsch 25.12.2026): Steuer-Nachweis ueber alle eigenen Depots - Datei zum Drucken (HTML) und Liste (CSV). Immer deutsch, weil er fuer ein deutsches Finanzamt gedacht ist. */
+const NACHWEIS_TOEPFE = [["aktien", "Aktien"], ["sonstige", "ETF, ETC, Fonds und andere Wertpapiere"], ["hebel", "Hebel-Trades (Futures, Perps)"], ["kryptoPflichtig", "Krypto, bis zu einem Jahr gehalten"], ["kryptoFrei", "Krypto, länger als ein Jahr gehalten"], ["ertraege", "Dividenden und Zinsen (brutto)"], ["fehlt", "Verkäufe ohne Kaufbeleg (nicht mitgerechnet)"]];
+function steuerNachweis(jahr, depotIds = eigeneDepots()) {
+  const zeilen = steuerPosten(depotIds).filter((z) => z.jahr === jahr), gesehen = {};
+  for (const z of zeilen) {                                         // derselbe Verkauf in zwei Depots = vermutlich doppelt eingelesen
+    if (z.topf === "ertraege" ? !(z.gv > 0) : !(z.stueck > 0)) continue;
+    const k = [z.tag, z.kauf, z.kennung || z.name, z.stueck.toFixed(8), z.erloes.toFixed(2), z.gv.toFixed(2), z.topf].join("|"), vor = gesehen[k];
+    if (vor && vor.depot !== z.depot) z.doppelt = vor.depot; else gesehen[k] = z;
+  }
+  return { jahr, zeilen, summe: steuerJahre(depotIds, zeilen)[jahr], depots: depotIds.map((id) => S.depots[id].name || id), luecken: zeilen.filter((z) => z.luecke).length, doppelt: zeilen.filter((z) => z.doppelt).length };
+}
+const nwZahl = (x, max = 2) => (Math.abs(x) < 5e-9 ? 0 : x).toLocaleString("de-DE", { minimumFractionDigits: Math.min(2, max), maximumFractionDigits: max, useGrouping: false });
+const nwTag = (d) => d ? d.split("-").reverse().join(".") : "";
+const nwTage = (z) => z.kauf ? Math.round((Date.parse(z.tag) - Date.parse(z.kauf)) / 864e5) : "";
+const nwHinweis = (z) => [z.luecke, z.doppelt ? `Steht genauso in „${z.doppelt}“, vielleicht doppelt eingelesen` : ""].filter(Boolean).join("; ");
+function nachweisCsv(n) {
+  const q = (x) => { let s = String(x ?? ""); if (/^[=+\-@\t\r]/.test(s) && !/^-?\d+(,\d+)?$/.test(s)) s = "'" + s; return /[";\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const name = Object.fromEntries(NACHWEIS_TOEPFE);
+  return "﻿" + [["Bereich", "Name", "Kennung", "Art", "Gekauft", "Verkauft oder gezahlt", "Haltetage", "Stück", "Erlös EUR", "Anschaffungskosten EUR", "Verkaufsgebühr EUR", "Ergebnis EUR", "Einbehaltene Steuer EUR", "Depot", "Hinweis"],
+    ...NACHWEIS_TOEPFE.flatMap(([t]) => n.zeilen.filter((z) => z.topf === t)).map((z) => [name[z.topf], z.name, z.kennung, z.art, nwTag(z.kauf), nwTag(z.tag), nwTage(z), z.topf === "ertraege" ? "" : nwZahl(z.stueck, 8), ...(z.topf === "ertraege" ? ["", "", ""] : [nwZahl(z.erloes), nwZahl(z.einstand), nwZahl(z.gebuehr)]), z.topf === "fehlt" ? "" : nwZahl(z.gv), nwZahl(z.steuer), z.depot, nwHinweis(z)])]
+    .map((z) => z.map(q).join(";")).join("\r\n") + "\r\n";
+}
+function nachweisHtml(n) {
+  const x = n.summe, sum = (t, k) => n.zeilen.filter((z) => z.topf === t).reduce((s, z) => s + z[k], 0), eu = (w) => nwZahl(w).replace(/\B(?=(\d{3})+(?!\d)(?=,))/g, ".") + " €";
+  const kopf = [["Aktien, Gewinne", x.aktienPlus], ["Aktien, Verluste", x.aktienMinus], ["ETF, ETC, Fonds und andere Wertpapiere", x.sonstige], ["Hebel-Trades (Futures, Perps)", x.hebel], ["Dividenden und Zinsen (brutto)", x.ertraege], ["Krypto, bis zu einem Jahr gehalten", x.kryptoPflichtig], ["Krypto, länger als ein Jahr gehalten", x.kryptoFrei], ["Bereits einbehaltene Steuer", x.steuer]];
+  const teil = ([t, titel]) => { const l = n.zeilen.filter((z) => z.topf === t); if (!l.length) return ""; const e = t === "ertraege", f = t === "fehlt";
+    return `<h2>${titel} <small>${l.length} ${l.length === 1 ? "Zeile" : "Zeilen"}</small></h2><table><thead><tr><th>Name</th><th>Depot</th>${e ? "<th>Gezahlt am</th>" : "<th>Gekauft</th><th>Verkauft</th><th class=z>Tage</th><th class=z>Stück</th><th class=z>Erlös</th><th class=z>Anschaffung</th><th class=z>Gebühr</th>"}${f ? "" : "<th class=z>Ergebnis</th>"}<th class=z>Steuer</th></tr></thead><tbody>${l.map((z) => `<tr><td>${esc(z.name)}${z.kennung ? `<small>${esc(z.kennung)}</small>` : ""}${nwHinweis(z) ? `<em>${esc(nwHinweis(z))}</em>` : ""}</td><td>${esc(z.depot)}</td>${e ? `<td>${nwTag(z.tag)}</td>` : `<td>${nwTag(z.kauf) || "–"}</td><td>${nwTag(z.tag)}</td><td class=z>${nwTage(z)}</td><td class=z>${nwZahl(z.stueck, 8)}</td><td class=z>${eu(z.erloes)}</td><td class=z>${eu(z.einstand)}</td><td class=z>${eu(z.gebuehr)}</td>`}${f ? "" : `<td class=z>${eu(z.gv)}</td>`}<td class=z>${eu(z.steuer)}</td></tr>`).join("")}</tbody><tfoot><tr><td colspan=${e ? 3 : 6}>Summe</td>${e ? "" : `<td class=z>${eu(sum(t, "erloes"))}</td><td class=z>${eu(sum(t, "einstand"))}</td><td class=z>${eu(sum(t, "gebuehr"))}</td>`}${f ? "" : `<td class=z>${eu(sum(t, "gv"))}</td>`}<td class=z>${eu(sum(t, "steuer"))}</td></tr></tfoot></table>`; };
+  return `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><meta name="viewport" content="width=device-width"><title>Steuer-Nachweis ${n.jahr}</title><style>
+@page{size:A4 landscape;margin:12mm}*{box-sizing:border-box}body{font:13px/1.4 system-ui,sans-serif;color:#111;background:#fff;max-width:1150px;margin:0 auto;padding:20px}h1{font-size:26px;margin:0 0 4px}h2{font-size:17px;margin:26px 0 6px;break-after:avoid}h2 small{font-weight:400;color:#555}p{margin:4px 0}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:5px 7px;border-bottom:1px solid #ccc;vertical-align:top}th{border-bottom:2px solid #111;font-size:12px}.z{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}td small,td em{display:block;color:#555;font-size:11px}td em{color:#8a3b00}tfoot td{font-weight:700;border-top:2px solid #111;border-bottom:0}thead{display:table-header-group}tfoot{display:table-row-group}tr{break-inside:avoid}.kurz{max-width:560px}.achtung{border:1px solid #8a3b00;padding:8px 12px;margin:14px 0}li{margin:3px 0}@media screen{.breit{overflow-x:auto}}</style></head><body>
+<h1>Steuer-Nachweis ${n.jahr}</h1><p>Alle Verkäufe, Dividenden und Zinsen vom 01.01.${n.jahr} bis 31.12.${n.jahr}, in Euro.</p><p>Depots: ${n.depots.map(esc).join(", ")}</p><p>Erstellt am ${nwTag(heute())} mit Depot-Kompass aus den eingelesenen Buchungen.</p>
+${n.luecken || n.doppelt ? `<div class="achtung"><b>Vor dem Abgeben prüfen</b>${n.luecken ? `<p>${n.luecken} ${n.luecken === 1 ? "Zeile hat" : "Zeilen haben"} keinen vollständigen Kaufbeleg.</p>` : ""}${n.doppelt ? `<p>${n.doppelt} ${n.doppelt === 1 ? "Zeile steht" : "Zeilen stehen"} vielleicht doppelt.</p>` : ""}<p>Der Grund steht jeweils direkt in der Zeile.</p></div>` : ""}
+<h2>Zusammenfassung</h2><table class="kurz"><tbody>${kopf.map(([a, w]) => `<tr><td>${a}</td><td class=z>${eu(w)}</td></tr>`).join("")}</tbody></table><div class="breit">${NACHWEIS_TOEPFE.map(teil).join("")}</div>
+<h2>So ist gerechnet</h2><ul><li>Krypto: Die ältesten Stücke gelten als zuerst verkauft (FIFO), getrennt je Depot. Nach mehr als einem Jahr steht der Verkauf im Bereich „länger als ein Jahr gehalten“.</li><li>Wertpapiere: Durchschnittspreis aller Käufe. „Gekauft“ ist der erste Kauf der Position. Banken rechnen nach FIFO, deshalb können Beträge abweichen. Maßgeblich ist die Steuerbescheinigung der Bank.</li><li>Kaufgebühren stecken in den Anschaffungskosten, Verkaufsgebühren stehen einzeln.</li><li>Nicht enthalten: Staking-Erträge, Teilfreistellung, Vorabpauschale und die Verlusttöpfe der Banken.</li></ul>
+<p><b>Aus eigenen Angaben erstellt, ohne Gewähr. Keine Steuerberatung.</b> Hebe die Original-Abrechnungen der Broker und Börsen auf.</p></body></html>`;
+}
+
+function steuerNachweisKarte(jahr) {
+  const n = steuerNachweis(jahr);
+  return `<section class="karte" id="steuer-nachweis"><h3 style="margin-top:0">📄 Steuer-Nachweis</h3>
+      <p class="klein">Jeder Verkauf einzeln, über alle eigenen Depots: gekauft, verkauft, Haltedauer, Erlös, Kosten, Ergebnis.</p>
+      <table class="tabelle"><tr><td>Zeilen</td><td><b>${n.zeilen.length}</b></td></tr><tr><td>Eigene Depots</td><td><b>${n.depots.length}</b></td></tr>
+        <tr><td>Ohne vollständigen Kaufbeleg</td><td class="${n.luecken ? "warn-t" : "plus-t"}"><b>${n.luecken}</b></td></tr><tr><td>Vielleicht doppelt eingelesen</td><td class="${n.doppelt ? "warn-t" : "plus-t"}"><b>${n.doppelt}</b></td></tr></table>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="knopf haupt" data-steuernachweis="html">Zum Drucken (HTML)</button><button class="knopf" data-steuernachweis="csv">Als Liste (CSV)</button></div>
+      <p class="klein">Der Nachweis ist immer auf Deutsch. Lücken stehen direkt in der Zeile. Ob er deinem Finanzamt reicht, sagt dir das Finanzamt oder ein Steuerberater.</p></section>`;
 }
 
 function steuerSeite() {
@@ -838,7 +900,8 @@ function steuerSeite() {
         ${zeile("Bereits einbehaltene Steuer", -x.steuer, kap > 0 ? "Anteil an den Kapitalerträgen" : "", kap)}
       </table>
       <p class="klein">Aus deinen Buchungen: Wertpapiere mit Durchschnittseinstand, Krypto nach FIFO (älteste zuerst). Staking-Erträge, Teilfreistellung und Verlusttöpfe der Banken sind nicht berücksichtigt. <b>Ungefähre Übersicht – alle Angaben ohne Gewähr. Keine Steuerberatung.</b></p>
-    </section>` : `<section class="karte"><p class="klein" style="margin:0">Noch keine Verkäufe, Dividenden oder Zinsen.</p></section>`}`;
+    </section>
+    ${steuerNachweisKarte(y)}` : `<section class="karte"><p class="klein" style="margin:0">Noch keine Verkäufe, Dividenden oder Zinsen.</p></section>`}`;
 }
 
 // ------------------------------------------------------------ Haltefristen
@@ -4810,6 +4873,11 @@ document.addEventListener("click", async (e) => {
     const d = S.depots[x.dataset.depotWeg];
     if (!d || !confirm(`Depot „${d.name}“ mit allen ${d.buchungen.length} Buchungen löschen? Das lässt sich nur mit einer Sicherung rückgängig machen.`)) return;
     delete S.depots[x.dataset.depotWeg]; ui.depotEdit = null; oeffnen(Object.keys(S.depots)[0]); sichern(); meldung("Depot gelöscht."); return zeige("uebersicht");
+  }
+  if ((x = t("[data-steuernachweis]"))) {                          // 0.142: bewusst unverschluesselt, sonst kann ihn niemand oeffnen
+    if (!confirm("Diese Datei ist nicht verschlüsselt, damit du sie drucken oder weitergeben kannst. Sie enthält deine Verkäufe und Beträge. Jetzt speichern?")) return;
+    const alle = steuerJahre(eigeneDepots()), n = steuerNachweis(ui.steuerJahr && alle[ui.steuerJahr] ? ui.steuerJahr : Object.keys(alle).sort().at(-1)), csv = x.dataset.steuernachweis === "csv";
+    return exportieren(`Steuer-Nachweis-${n.jahr}.${csv ? "csv" : "html"}`, csv ? "text/csv" : "text/html", csv ? nachweisCsv(n) : nachweisHtml(n));
   }
   if ((x = t("[data-steuerjahr]"))) { ui.steuerJahr = x.dataset.steuerjahr; return zeichnen(); }
   if ((x = t("[data-chartart]"))) { ui.chartArt = x.dataset.chartart; return zeichnen(); }

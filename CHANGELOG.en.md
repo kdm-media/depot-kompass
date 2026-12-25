@@ -2,6 +2,9 @@
 
 All versions are **alpha** (test phase). Newest first.
 
+## 0.142 – 2026-12-25 – Tax record across all portfolios
+- 📄 Tax record across all your own portfolios: every sale on its own with purchase date, sale date, holding period, proceeds, costs and result. To print or as a list, under More → Tax overview. If a purchase record is missing or something may have been imported twice, the line says so.
+
 ## 0.141 – 2026-12-25 – Sounds that audibly rise or fall
 - ⬆⬇ Hear whether it rises or falls: ten new sounds clearly go up or down. Without your own choice the sound rises when the price rises and falls when it falls. There is also a wah-wah guitar.
 - 🗣 Voice after the sound: if you like, a voice says for example “Bitcoin is rising”. It is stored in the app, nothing goes online. Turn it on in the alarm settings.

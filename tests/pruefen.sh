@@ -53,6 +53,8 @@ R=$(python3 cdp_lauf.py "http://127.0.0.1:$PORT/tests/testseite.html?modus=scree
 echo "Screenshot-Import (Texterkennung, Export ersetzt Screenshots): ${R:-keine Antwort}"; [[ "$R" == "TEST OK" ]] || FEHLER=1
 R=$(titel "http://127.0.0.1:$PORT/tests/testseite.html?modus=neu090" 60000)
 echo "0.90 (Aktiensplit, Sparplan, Chartmarken, Fehler-Hinweis, Ad-hoc DE+EN): ${R:-keine Antwort}"; [[ "$R" == "TEST OK" ]] || FEHLER=1
+R=$(python3 cdp_lauf.py "http://127.0.0.1:$PORT/tests/testseite.html?modus=neu0142&attrappe=1" --zeit 120 | head -1)
+echo "0.142 (Steuer-Nachweis über alle Depots, Vergleich mit der alten Rechnung): ${R:-keine Antwort}"; [[ "$R" == "TEST OK" ]] || FEHLER=1
 R=$(python3 cdp_lauf.py "http://127.0.0.1:$PORT/tests/testseite.html?modus=neu0141&attrappe=1" --zeit 120 | head -1)
 echo "0.141 (Töne rauf/runter, Ansage, Alarme nur im Chart): ${R:-keine Antwort}"; [[ "$R" == "TEST OK" ]] || FEHLER=1
 R=$(python3 cdp_lauf.py "http://127.0.0.1:$PORT/tests/testseite.html?modus=neu0139&attrappe=1" --zeit 120 | head -1)

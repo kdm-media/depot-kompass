@@ -1713,6 +1713,103 @@ async function neu0139Test() {
   if (altAb) window.Android.chartAlarme = altAb; else delete window.Android.chartAlarme; ui.chartAl = ui.watchReiter = null; localStorage.clear();
   return f;
 }
+/** Rechnung bis 0.141, nur zum Vergleich: Die Uebersicht darf sich durch den Nachweis nicht veraendert haben. */
+function steuerJahreAlt(depotIds) {
+  const j = {};
+  const jahr = (d) => j[d.slice(0, 4)] ??= { aktienPlus: 0, aktienMinus: 0, sonstige: 0, hebel: 0, ertraege: 0, kryptoPflichtig: 0, kryptoFrei: 0, steuer: 0 };
+  for (const id of depotIds) {
+    const d = S.depots[id], pos = {}, posten = {};
+    for (const b of [...d.buchungen].sort((x, y) => (x.datum || "").localeCompare(y.datum || "") || x.nr - y.nr)) {
+      if (!b.datum) continue;
+      const i = d.instrumente[b.instrument] || {}, st = +b.stueck || 0, geb = +b.gebuehr || 0, steu = +b.steuer || 0;
+      if (KONTO_TYPEN.has(b.typ)) { if (b.typ === "zinsen") { jahr(b.datum).ertraege += +b.betrag || 0; jahr(b.datum).steuer += steu; } continue; }
+      if (b.typ === "dividende") { const y = jahr(b.datum); y.ertraege += +b.betrag || 0; y.steuer += steu; continue; }
+      if (i.art === "Krypto") {
+        const l = posten[b.instrument] ??= [];
+        if (b.typ === "kauf") l.push({ tag: b.datum, st, kosten: st * (+b.kurs || 0) + geb });
+        else if (b.typ === "einbuchung") l.push({ tag: b.datum, st, kosten: b.einstand != null ? +b.einstand : 0 });
+        else if (b.typ === "verkauf" || b.typ === "ausbuchung") {
+          let rest = st;
+          while (rest > 1e-12 && l.length) {
+            const p = l[0], n = Math.min(rest, p.st), kosten = p.kosten * n / p.st;
+            if (b.typ === "verkauf") {
+              const g = n * (+b.kurs || 0) - geb * n / st - kosten;
+              if (b.datum >= fristEnde(p.tag)) jahr(b.datum).kryptoFrei += g; else jahr(b.datum).kryptoPflichtig += g;
+            }
+            p.kosten -= kosten; p.st -= n; rest -= n;
+            if (p.st <= 1e-12) l.shift();
+          }
+          if (b.typ === "verkauf") jahr(b.datum).steuer += steu;
+        }
+        continue;
+      }
+      const p = pos[b.instrument] ??= { st: 0, ein: 0 };
+      if (b.typ === "kauf") { p.st += st; p.ein += st * (+b.kurs || 0) + geb; }
+      else if (b.typ === "einbuchung") { p.st += st; p.ein += b.einstand != null ? +b.einstand : st * (+b.kurs || 0); }
+      else if (b.typ === "verkauf" || b.typ === "ausbuchung") {
+        const m = Math.min(st, Math.max(0, p.st)), abg = p.st > 0 ? p.ein * m / p.st : 0;
+        if (b.typ === "verkauf") {
+          const g = m * (+b.kurs || 0) - geb - abg, y = jahr(b.datum);
+          if ((i.art || "Aktie") === "Aktie") { if (g >= 0) y.aktienPlus += g; else y.aktienMinus += g; } else if (b.ohneBezug || i.art === "Perp") y.hebel += g; else y.sonstige += g;
+          y.steuer += steu;
+        }
+        p.ein -= abg; p.st -= m;
+      }
+    }
+  }
+  return j;
+}
+/** 0.142 (Wunsch 25.12.2026): Steuer-Nachweis ueber alle eigenen Depots. Nur erfundene Daten. */
+async function neu0142Test() {
+  const f = [], pruefe = (ok, t) => { if (!ok) f.push(t); }, q = (s) => document.querySelector(s), nah = (a, b) => Math.abs(a - b) < 1e-6;
+  localStorage.clear(); S = leererGesamtstand(); S.einstellungen.einfuehrung = 99; oeffnen("d1"); ui.einfuehrung = null; const d1 = S.depots.d1; d1.name = "Depot <Eins>";
+  Object.assign(d1.instrumente, { a: { name: "Aktie A", isin: "TEST00000001", art: "Aktie" }, k: { name: "Coin K", ticker: "KKK-EUR", art: "Krypto" }, e: { name: "=1+1", art: "ETF" }, h: { name: "Perp H", art: "Perp" } });
+  let nr = 100; const b = (d, typ, instrument, datum, o) => d.buchungen.push({ nr: nr++, typ, instrument, datum, ...o });
+  b(d1, "kauf", "a", "2024-01-10", { stueck: 10, kurs: 100, gebuehr: 1 }); b(d1, "verkauf", "a", "2025-03-01", { stueck: 4, kurs: 150, gebuehr: 1, steuer: 20 });
+  b(d1, "kauf", "k", "2024-01-10", { stueck: 1, kurs: 1000, gebuehr: 10 }); b(d1, "kauf", "k", "2025-01-10", { stueck: 1, kurs: 2000, gebuehr: 0 }); b(d1, "verkauf", "k", "2025-02-01", { stueck: 1.5, kurs: 3000, gebuehr: 15, steuer: 3 });
+  b(d1, "verkauf", "k", "2025-06-01", { stueck: 2, kurs: 1000, gebuehr: 0 });
+  b(d1, "einbuchung", "e", "2025-01-01", { stueck: 2, kurs: 50 }); b(d1, "verkauf", "e", "2025-05-05", { stueck: 2, kurs: 60, gebuehr: 0 });
+  b(d1, "dividende", "a", "2025-04-04", { betrag: 12.5, steuer: 2 }); b(d1, "zinsen", undefined, "2025-04-05", { betrag: 3, steuer: 0.5 });
+  S.depots.d2 = { ...JSON.parse(JSON.stringify(d1)), name: "Zwei", instrumente: { a: { name: "Aktie A", isin: "TEST00000001", art: "Aktie" } }, buchungen: [] }; const d2 = S.depots.d2;
+  b(d2, "kauf", "a", "2024-01-10", { stueck: 10, kurs: 100, gebuehr: 1 }); b(d2, "verkauf", "a", "2025-03-01", { stueck: 4, kurs: 150, gebuehr: 1, steuer: 20 });
+  S.depots.d3 = { ...JSON.parse(JSON.stringify(d2)), name: "Fremd", rolle: "beobachtet" };
+  const n = steuerNachweis("2025"), top = (t) => n.zeilen.filter((z) => z.topf === t);
+  pruefe(n.depots.join() === "Depot <Eins>,Zwei", "Depots: " + n.depots);
+  // von Hand: 4 × 150 − 1 − 1001 × 4/10 = 198,60
+  pruefe(top("aktien").length === 2 && nah(top("aktien")[0].gv, 198.6) && top("aktien")[0].kauf === "2024-01-10" && top("aktien")[0].steuer === 20, "Aktie: " + JSON.stringify(top("aktien")));
+  pruefe(n.doppelt === 1 && top("aktien")[1].doppelt === "Depot <Eins>", "doppelt: " + n.doppelt);
+  // Krypto: 1 Stück frei (3000 − 10 − 1010 = 1980), 0,5 Stück pflichtig (1500 − 5 − 1000 = 495); Steuer nur einmal
+  pruefe(top("kryptoFrei").length === 1 && nah(top("kryptoFrei")[0].gv, 1980) && nwTage(top("kryptoFrei")[0]) === 388, "Krypto frei: " + JSON.stringify(top("kryptoFrei")));
+  pruefe(top("kryptoPflichtig").length === 2 && nah(top("kryptoPflichtig")[0].gv, 495) && nah(top("kryptoPflichtig")[1].gv, 500 - 1000), "Krypto pflichtig: " + JSON.stringify(top("kryptoPflichtig")));
+  pruefe(nah(n.zeilen.filter((z) => z.name === "Coin K").reduce((s, z) => s + z.steuer, 0), 3), "Steuer doppelt gezählt");
+  pruefe(top("fehlt").length === 1 && nah(top("fehlt")[0].stueck, 1.5) && /Kauf fehlt/.test(top("fehlt")[0].luecke), "Fehlbestand: " + JSON.stringify(top("fehlt")));
+  pruefe(n.luecken === 2 && /Kaufpreis unbekannt/.test(top("sonstige")[0].luecke), "Lücken: " + n.luecken);
+  pruefe(nah(n.summe.aktienPlus, 397.2) && nah(n.summe.kryptoFrei, 1980) && nah(n.summe.kryptoPflichtig, -5) && nah(n.summe.sonstige, 20) && nah(n.summe.ertraege, 15.5) && nah(n.summe.steuer, 45.5), "Summe: " + JSON.stringify(n.summe));
+  // Dateien
+  const csv = nachweisCsv(n), z = csv.split("\r\n"); pruefe(csv.startsWith("﻿Bereich;Name") && z.length === n.zeilen.length + 2 && z.every((x, i) => i === z.length - 1 || x.split(";").length === 15), "CSV-Aufbau: " + z.length);
+  pruefe(csv.includes(";'=1+1;") && csv.includes("198,60") && csv.includes("10.01.2024"), "CSV-Inhalt");
+  const h = nachweisHtml(n), doc = new DOMParser().parseFromString(h, "text/html"); pruefe(!/<Eins>/.test(h) && /Depot &lt;Eins&gt;/.test(h) && !doc.querySelector("script") && doc.querySelectorAll("tbody tr").length === n.zeilen.length + 8, "HTML: " + doc.querySelectorAll("tbody tr").length);
+  pruefe(/1\.980,00 €/.test(doc.body.textContent) && /2 Zeilen haben keinen vollständigen/.test(doc.body.textContent) && !/undefined|NaN/.test(h + csv), "HTML-Inhalt"); window.__nachweis = h;
+  // Zufall gegen die alte Rechnung: 40 Depots mit je 300 Buchungen
+  let saat = 7; const zu = () => (saat = (saat * 16807) % 2147483647) / 2147483647, ids = [];
+  for (let k = 0; k < 40; k++) { const d = S.depots["z" + k] = { ...JSON.parse(JSON.stringify(d1)), name: "Z" + k, buchungen: [] }; ids.push("z" + k);
+    for (let m = 0; m < 300; m++) { const typ = ["kauf", "kauf", "verkauf", "verkauf", "einbuchung", "ausbuchung", "dividende", "zinsen"][Math.floor(zu() * 8)], ins = ["a", "k", "e", "h"][Math.floor(zu() * 4)];
+      b(d, typ, typ === "zinsen" ? undefined : ins, `202${3 + Math.floor(zu() * 4)}-0${1 + Math.floor(zu() * 9)}-1${Math.floor(zu() * 10)}`, { stueck: +(zu() * 5).toFixed(4), kurs: +(zu() * 900).toFixed(2), gebuehr: +(zu() * 3).toFixed(2), steuer: +(zu() * 4).toFixed(2), betrag: +(zu() * 30).toFixed(2), ...(zu() < .3 ? { einstand: +(zu() * 500).toFixed(2) } : {}), ...(ins === "h" && zu() < .5 ? { ohneBezug: true } : {}) }); } }
+  const neu = steuerJahre(ids), altR = steuerJahreAlt(ids); pruefe(Object.keys(neu).sort().join() === Object.keys(altR).sort().join() && Object.keys(neu).length === 4, "Jahre: " + Object.keys(neu));
+  for (const j in altR) for (const k in altR[j]) pruefe(Math.abs(neu[j][k] - altR[j][k]) < 1e-6, `alt/neu ${j} ${k}: ${neu[j][k]} statt ${altR[j][k]}`);
+  for (const id of ids) delete S.depots[id];
+  // Oberfläche: Karte, Nachfrage, Datei
+  ui.steuerJahr = "2025"; zeige("steuer"); pruefe(/Ohne vollständigen Kaufbeleg\s*2/.test(q("#steuer-nachweis")?.innerText || ""), "Karte: " + q("#steuer-nachweis")?.innerText);
+  const cf = window.confirm, ex = APP?.exportieren, raus = []; if (APP) APP.exportieren = (...x) => raus.push(x); window.confirm = () => false; q('[data-steuernachweis="html"]').click(); pruefe(!raus.length, "ohne Ja gespeichert"); window.confirm = () => true;
+  q('[data-steuernachweis="html"]').click(); q('[data-steuernachweis="csv"]').click(); window.confirm = cf; if (APP) APP.exportieren = ex;
+  pruefe(raus.length === 2 && raus[0][0] === "Steuer-Nachweis-2025.html" && raus[0][1] === "text/html" && raus[1][0] === "Steuer-Nachweis-2025.csv" && raus[1][2].startsWith("﻿"), "Export: " + raus.map((x) => x[0]));
+  S.einstellungen.sprache = "en"; window.__fehlend = new Set(); zeichnen(); await new Promise((r) => setTimeout(r, 30)); pruefe(/Tax record/.test(q("#steuer-nachweis").innerText) && /Without a complete purchase record/.test(q("#steuer-nachweis").innerText), "englisch: " + q("#steuer-nachweis").innerText);
+  for (const s of window.__fehlend) if (/[a-zäöü]{3}/i.test(s) && !/^Depot <Eins>$/.test(s)) f.push("Englisch fehlt: " + s.slice(0, 80)); window.__fehlend = null; S.einstellungen.sprache = "de";
+  for (const x of WAS_NEU["0.142"].concat(WAS_NEU_KURZ["0.142"])) pruefe(trKern(x, "en"), "Englisch fehlt: " + x.slice(0, 40));
+  ui.steuerJahr = null; localStorage.clear();
+  return f;
+}
+
 /** 0.141 (Wunsch 25.12.2026): Töne, die hörbar steigen oder fallen, Ansage nach dem Ton, Alarme nur im Chart (Bruch + Retest) zum Lesen, Bilder aus dem Chart. */
 async function neu0141Test() {
   const f = [], pruefe = (ok, t) => { if (!ok) f.push(t); }, warte = (ms) => new Promise((r) => setTimeout(r, ms)), q = (s) => document.querySelector(s);
@@ -4351,6 +4448,8 @@ async function seitePruefen(q) {
     } else if (q.get("modus") === "screenshot") {
       const f = await screenshotTest();
       text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
+    } else if (q.get("modus") === "neu0142") {
+      const f = await neu0142Test(); text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "neu0141") {
       const f = await neu0141Test(); text = f.length ? "FEHLER " + f.join(" ; ") : "OK";
     } else if (q.get("modus") === "neu0139") {

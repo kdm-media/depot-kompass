@@ -5,9 +5,9 @@ Android-Handy, offline, ohne Konto, ohne Tracking, ohne Abo.
 
 🇬🇧 [English version below](#english)
 
-Webseite: <https://depot-kompass.pages.dev> · Status: **Alpha** (Testphase) · Lizenz: **PolyForm Noncommercial 1.0.0** (Code offen, nicht-kommerziell frei)
+Webseite: <https://depot-kompass.pages.dev> · Status: **Alpha** (Testphase) · Lizenz: **PolyForm Noncommercial 1.0.0** (nicht-kommerziell frei)
 
-**Download & Quellcode:** Android-App (APK) unter [Releases](../../releases/latest) · Desktop-Version für Linux, Windows und macOS (Docker) im Ordner [`desktop/`](desktop/) · der komplette Quellcode liegt hier im Repository.
+**Download:** Android-App (APK) unter [Releases](../../releases/latest) · Desktop-Version für Linux, Windows und macOS (Docker) im Ordner [`desktop/`](desktop/).
 **Kontakt & Fehler melden:** nur per Ticket auf unserem Discord-Server: <https://discord.gg/wFvFpeKpm>
 
 > **Keine Anlageberatung, keine Steuerberatung, keine Garantie.** Die App rechnet nur mit
@@ -32,7 +32,7 @@ und **alles wird auf dem Handy gerechnet**. Kein Server, kein Konto, keine Werbu
 4. **Verschlüsselt ab Werk:** App-PIN mit AES-256 (Android Keystore), Sicherungen und Exporte nur verschlüsselt.
    **PIN weg = Daten weg** – es gibt keine Hintertür.
 5. **KI nur, wenn du willst:** ab Werk aus, mit eigenem Schlüssel, und vor dem Senden siehst du genau den Text, der rausgeht.
-6. **Offener Quellcode** (PolyForm Noncommercial), damit jeder nachprüfen kann, was die App tut.
+6. **Klare Lizenz** (PolyForm Noncommercial): privat und nicht-kommerziell frei nutzbar.
 
 ## Funktionen
 
@@ -208,7 +208,7 @@ cd desktop && docker compose up -d --build
 
 ## Lizenz
 
-**PolyForm Noncommercial 1.0.0** – siehe [LICENSE](LICENSE). Der Code ist offen: Du darfst die App
+**PolyForm Noncommercial 1.0.0** – siehe [LICENSE](LICENSE). Du darfst die App
 **privat und nicht-kommerziell** nutzen, verändern und weitergeben (auch Schulen, Vereine, Forschung).
 **Kommerzielle Nutzung** – z. B. verkaufen, in ein Bezahlprodukt einbauen, für Kunden betreiben – nur mit
 schriftlicher Erlaubnis des Depot-Kompass-Teams.
@@ -246,7 +246,7 @@ on your Android phone, offline, without an account, without tracking, without a 
 
 Website: <https://depot-kompass.pages.dev/en/> · Status: **alpha** · License: **PolyForm Noncommercial 1.0.0** (source available, free for noncommercial use)
 
-**Download & source code:** Android app (APK) under [Releases](../../releases/latest) · desktop version for Linux, Windows and macOS (Docker) in the [`desktop/`](desktop/) folder · the complete source code is in this repository.
+**Download:** Android app (APK) under [Releases](../../releases/latest) · desktop version for Linux, Windows and macOS (Docker) in the [`desktop/`](desktop/) folder.
 **Contact & bug reports:** only via a ticket on our Discord server: <https://discord.gg/wFvFpeKpm>
 
 > **Not investment or tax advice, no guarantee.** The app only calculates with your own data.
